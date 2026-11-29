@@ -57,10 +57,9 @@ The CLI links the quire-rs engine. Depending on the selected operation and
 available configuration, it may invoke `quoin` to install default modules,
 `git` to identify a repository for validation, or
 `engineering-assurance` for export production; that export process may use
-`pandoc`, `typst`, or `mmdr`. On Linux, the self-test runner invokes
-`/usr/bin/strace`, `bwrap`, and `/bin/sh` to execute embedded cases in its
-write sandbox; it uses `/bin/kill` if a case exceeds its time limit. The
-current embedded case declares no additional required executables. Running
-cases is supported on Linux; other operating systems are rejected before a
-case starts. It does not require a source checkout or network access to run
-embedded cases.
+`pandoc`, `typst`, or `mmdr`. On Linux, `quire selftest --run` executes the
+installed release's self-test runner files against the running binary and uses
+`/bin/kill` to end each test's process group. Running self-tests is supported
+on Linux; other operating systems are rejected before a test starts. It does
+not require a source checkout or network access once the runner files are
+installed.

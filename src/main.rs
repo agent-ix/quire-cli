@@ -54,7 +54,7 @@ enum Command {
     PublishCheck(commands::publish_check::Args),
     /// Analyze source changes and select potentially affected tests.
     Impact(commands::impact::Args),
-    /// List and run the self-test cases embedded in this binary.
+    /// Run configured tests of the normal suite against this binary.
     Selftest(commands::selftest::Args),
     /// Parse a markdown document to JSON.
     Parse(commands::parse::Args),

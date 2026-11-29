@@ -8,7 +8,7 @@ Commands:
   clauses        Evaluate or compare rights-aware module clause sets
   publish-check  Refuse a module that carries restricted clause text
   impact         Analyze source changes and select potentially affected tests
-  selftest       List and run the self-test cases embedded in this binary
+  selftest       Run configured tests of the normal suite against this binary
   parse          Parse a markdown document to JSON
   export         Export a Markdown artifact as PDF or DOCX through producer-execute
   extract        Extract structured records + edges from a document

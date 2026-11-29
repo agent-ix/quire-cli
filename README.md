@@ -110,6 +110,21 @@ cargo build --release && target/release/quire --help
 
 During development, `target/debug/quire` is fine for local testing.
 
+## Self-tests
+
+`quire selftest --run` runs a configured subset of quire's own command tests
+against the installed binary and writes a run record. The tests ship as a
+separate release asset for Linux, installed once; the run itself needs no
+network and no source checkout.
+
+```bash
+quire selftest --list
+quire selftest --run --out selftest.json
+```
+
+See [How to run quire's self-tests](docs/how-to-run-quire-self-tests.md) to
+install the runner files and read the record.
+
 ## Usage Instructions
 
 See the [Quire CLI guides](docs/index.md) for how-tos on matrix, relation,

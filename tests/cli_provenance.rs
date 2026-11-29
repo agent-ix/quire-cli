@@ -107,7 +107,9 @@ fn it_123_version_reports_the_cli_and_the_engine() {
     // word "engine" appeared — so mutating the format string to
     // `"(engine )"` left this test green and shipped a `--version` that named
     // no engine at all. That is the whole defect, passing its own gate.
-    let engine = quire_cli::engine::ENGINE_VERSION;
+    // Read from the build script, not the library: this test ships in a
+    // self-test runner, which links no library code.
+    let engine = env!("QUIRE_ENGINE_VERSION");
     assert!(
         line.contains(engine),
         "`--version` must name the resolved engine version `{engine}`: {line}",
@@ -416,7 +418,7 @@ fn it_129_the_envelope_shape_is_pinned_by_a_golden_snapshot() {
 
     let redacted = raw
         .replace(env!("CARGO_PKG_VERSION"), "<cli>")
-        .replace(quire_cli::engine::ENGINE_VERSION, "<engine>");
+        .replace(env!("QUIRE_ENGINE_VERSION"), "<engine>");
     let snapshot = include_str!("snapshots/extract-envelope.json");
 
     assert_eq!(

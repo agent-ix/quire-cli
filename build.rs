@@ -6,12 +6,15 @@
 
 use std::path::{Path, PathBuf};
 
+mod build_selftest;
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
     let manifest_dir =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     embed_cli_anomaly_documents(&manifest_dir);
+    configure_selftest(&manifest_dir);
     let version = find_lockfile(&manifest_dir)
         .and_then(|lock| {
             println!("cargo:rerun-if-changed={}", lock.display());
@@ -23,6 +26,44 @@ fn main() {
         // number.
         .unwrap_or_else(|| "unknown".to_string());
     println!("cargo:rustc-env=QUIRE_ENGINE_VERSION={version}");
+}
+
+/// Embed the configured self-test table, name the target the runners must
+/// match, and mark a runner build.
+fn configure_selftest(manifest_dir: &Path) {
+    println!("cargo:rerun-if-changed=build_selftest.rs");
+    println!("cargo:rerun-if-env-changed=QUIRE_SELFTEST_RUNNER_BUILD");
+    println!("cargo:rustc-check-cfg=cfg(selftest_runner)");
+    if std::env::var_os("QUIRE_SELFTEST_RUNNER_BUILD").is_some() {
+        println!("cargo:rustc-cfg=selftest_runner");
+    }
+    println!(
+        "cargo:rustc-env=QUIRE_TARGET={}",
+        std::env::var("TARGET").expect("TARGET")
+    );
+
+    let list = manifest_dir.join("selftest-tests.txt");
+    println!("cargo:rerun-if-changed={}", list.display());
+    let text = std::fs::read_to_string(&list)
+        .unwrap_or_else(|error| panic!("reading {}: {error}", list.display()));
+    let tests = build_selftest::listed_tests(&text, |target| {
+        let source = manifest_dir.join("tests").join(format!("{target}.rs"));
+        println!("cargo:rerun-if-changed={}", source.display());
+        std::fs::read_to_string(&source)
+            .map_err(|error| format!("reading {}: {error}", source.display()))
+    })
+    .unwrap_or_else(|error| panic!("{}: {error}", list.display()));
+
+    let mut generated = String::from("const SELF_TEST_CASES: &[SelfTestCase] = &[\n");
+    for test in tests {
+        generated.push_str(&format!(
+            "    SelfTestCase {{ target: {:?}, id: {:?}, criteria: &{:?} }},\n",
+            test.target, test.id, test.criteria
+        ));
+    }
+    generated.push_str("];\n");
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    std::fs::write(out_dir.join("selftest_cases.rs"), generated).expect("writing self-test table");
 }
 
 /// Embed authored Quire CLI anomaly records under stable, source-qualified paths.

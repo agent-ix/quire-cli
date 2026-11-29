@@ -1,0 +1,37 @@
+# The tests `quire selftest` ships (FR-047): one `<test target> <test name>` per
+# line, naming tests of the normal suite under `tests/`. Their criteria are read
+# from each test's `#[trace(...)]` attribute at build time.
+#
+# A listed target is built into one runner executable, so a listed test must
+# drive the binary through `common::quire`, write or compile in its own inputs,
+# and use no quire-cli or quire-rs library code, git, network, external tool or
+# sibling checkout.
+
+# the self-test command and version
+cli_selftest list_prints_the_configured_normal_suite_tests
+cli_selftest unknown_case_is_rejected_before_a_result_file_is_created
+cli_provenance it_123_version_reports_the_cli_and_the_engine
+
+# parse, lookup, edit, fix
+cli_parse it_002_parse_emits_quire_document_json
+cli_parse it_013_empty_doc_parses_to_empty_json
+cli_lookup lookup_by_block_id_returns_stable_block
+cli_lookup lookup_missing_selector_exits_1_without_stdout
+cli_edit edit_by_heading_replaces_body_and_leaves_rest_byte_identical
+cli_fix write_applies_and_is_idempotent
+
+# validate, including OKF bundles
+cli_validate it_047_valid_markdown_exits_0_no_output
+cli_validate it_048_broken_markdown_exits_1_with_line_numbered_diagnostic
+cli_validate it_050_unknown_archetype_reports_unknown
+cli_validate it_052_missing_section_reports_missing
+cli_okf okf_untyped_document_is_error
+cli_okf okf_tolerates_unknown_type_and_broken_link
+
+# coverage, matrix, symbols, trace
+cli_coverage_strict it150_strict_rejects_unread_status_and_preserves_the_report
+cli_coverage_strict strict_rejects_an_unclaimed_criterion_in_a_shared_test_case
+cli_matrix it166_a_populated_scope_renders_every_criterion_in_every_format
+cli_matrix it174_strict_requires_at_least_one_criterion_all_backed
+cli_symbols it_131_the_json_record_carries_every_field_and_is_byte_stable
+cli_trace forward_query_lists_the_declaration_under_formalizes_only
