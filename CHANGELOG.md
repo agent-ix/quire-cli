@@ -9,6 +9,19 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.54.0] — 2026-11-29
+
+### Fixed
+
+- When `validate` finds no modules, it bootstraps them with
+  `quoin module ensure-defaults` (Quoin 0.30.1 or newer) and names that command
+  in its diagnostic, instead of the removed `quoin plugin ensure-defaults`.
+
+### Added
+
+- How-to guides for the newer commands, including running self-tests and where
+  the Mermaid renderer and verify tools come from.
+
 ### Changed
 
 - **`quire selftest` runs a configured subset of the normal test suite.** The
