@@ -10,7 +10,7 @@ use common::quire;
 use ix_trace_rs::trace;
 
 // NFR-006-AC-2: the `quire --help` snapshot is pinned.
-#[trace("NFR-006-AC-2")]
+#[trace("NFR-006-AC-2", "NFR-006-M-2")]
 #[test]
 fn it_032_help_output_matches_pinned_snapshot() {
     let snapshot = include_str!("snapshots/help.txt");

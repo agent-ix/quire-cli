@@ -116,7 +116,7 @@ fn it_025_diagnostics_format_json_produces_json_lines() {
 // that *at least one* line parses for *one* class, which an implementation
 // mixing a bare `anyhow` message into the stream still satisfies; this walks
 // each class and requires every non-empty line to carry `kind` + `severity`.
-#[trace("NFR-005-AC-1", "NFR-005-AC-2", "FR-006-AC-1")]
+#[trace("NFR-005-AC-1", "NFR-005-AC-2", "FR-006-AC-1", "NFR-005-M-2")]
 #[test]
 fn it_031_every_error_class_renders_as_diagnostic_json() {
     let doc = std::env::temp_dir().join(format!("quire-cli-it-031-{}.md", std::process::id()));

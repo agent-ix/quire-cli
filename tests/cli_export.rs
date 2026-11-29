@@ -3860,7 +3860,10 @@ fn pandoc_reference_docx(rig: &Rig) -> PathBuf {
     "NFR-011-AC-1",
     "NFR-011-AC-2",
     "NFR-011-AC-3",
-    "NFR-011-AC-4"
+    "NFR-011-AC-4",
+    "NFR-011-M-1",
+    "NFR-011-M-2",
+    "NFR-011-M-4"
 )]
 #[test]
 fn real_exports_give_equal_text_and_structure_across_directories_and_zones() {
