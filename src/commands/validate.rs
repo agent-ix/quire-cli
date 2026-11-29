@@ -52,7 +52,7 @@ pub struct Args {
     /// discovery. Scoped mode also searches the default install root
     /// (~/.ix/filament/modules) and the IX_FILAMENT_MODULES_PATH /
     /// IX_SCHEMA_PATH env vars; when nothing is found it lazy-installs the
-    /// default module set via `quoin plugin ensure-defaults`.
+    /// default module set via `quoin module ensure-defaults`.
     #[arg(long, value_name = "DIR", conflicts_with = "repo")]
     pub scope: Option<String>,
 
@@ -684,6 +684,7 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
 /// the module env vars and the default install root, with a one-shot lazy
 /// install of the default set when nothing is found.
 #[implements("FR-004-AC-13")]
+#[implements("FR-004-AC-14")]
 pub(crate) fn load_scoped_with_defaults(ctx: &Ctx, scope: &Path) -> anyhow::Result<Registry> {
     // Scoped discovery. Load once; if nothing is found, lazy-install the
     // default module set via quoin and reload exactly once before failing —
@@ -702,12 +703,12 @@ pub(crate) fn load_scoped_with_defaults(ctx: &Ctx, scope: &Path) -> anyhow::Resu
         if installed {
             invalid_request!(
                 "no modules found after installing the default set via quoin; \
-                 check `quoin plugin ensure-defaults`"
+                 check `quoin module ensure-defaults`"
             );
         }
         invalid_request!(
             "no modules found for scoped validation, and automatic install via \
-             quoin was unavailable; install quoin and run `quoin plugin \
+             quoin was unavailable; install quoin >= 0.30.1 and run `quoin module \
              ensure-defaults` (modules install to ~/.ix/filament/modules), or set \
              IX_FILAMENT_MODULES_PATH"
         );
@@ -725,40 +726,86 @@ fn load_scoped_registry(scope: &Path) -> anyhow::Result<Registry> {
 }
 
 /// Best-effort lazy install of the default Filament module set by shelling out
-/// to `quoin plugin ensure-defaults`. Returns `true` only when quoin ran and
+/// to `quoin module ensure-defaults`. Returns `true` only when quoin ran and
 /// exited successfully. A missing `quoin` (or any failure) returns `false`, so
 /// the caller falls through to the standard "no modules" guidance. The child's
 /// stdout is captured (never forwarded) to preserve the stdout-silent contract.
+#[implements("FR-004-AC-14")]
 fn lazy_init_default_modules(ctx: &Ctx) -> bool {
     ix_cli_kit::streams::Record::error(
         "Diagnostic",
-        "no spec modules found; installing the default set via `quoin plugin ensure-defaults`",
+        "no spec modules found; installing the default set via `quoin module ensure-defaults`",
     )
     .emit(ctx.diagnostics);
-    let output = match std::process::Command::new("quoin")
-        .args(["plugin", "ensure-defaults"])
-        .output()
-    {
-        Ok(output) => output,
-        Err(_) => {
-            ix_cli_kit::streams::Record::error(
-                "Diagnostic",
-                "quoin not found on PATH; cannot auto-install default modules",
-            )
-            .emit(ctx.diagnostics);
-            return false;
+    let version_output = std::process::Command::new("quoin")
+        .arg("--version")
+        .output();
+    let version = version_output
+        .ok()
+        .filter(|result| result.status.success())
+        .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_owned());
+    let result = run_default_module_install(version.as_deref(), || {
+        let output = std::process::Command::new("quoin")
+            .args(["module", "ensure-defaults"])
+            .output()
+            .map_err(|_| {
+                "quoin not found on PATH; cannot auto-install default modules".to_owned()
+            })?;
+        if output.status.success() {
+            return Ok(());
         }
-    };
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        ix_cli_kit::streams::Record::error(
-            "Diagnostic",
-            &format!("quoin failed to install default modules: {}", stderr.trim()),
-        )
-        .emit(ctx.diagnostics);
+        let version_hint = version
+            .as_deref()
+            .filter(|version| !version.is_empty())
+            .map(|version| format!(" ({version}; Quoin 0.30.1 or newer is required)"))
+            .unwrap_or_else(|| " (Quoin 0.30.1 or newer is required)".to_owned());
+        Err(format!(
+            "quoin failed to install default modules{version_hint}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    });
+    if let Err(message) = result {
+        ix_cli_kit::streams::Record::error("Diagnostic", &message).emit(ctx.diagnostics);
         return false;
     }
     true
+}
+
+#[implements("FR-004-AC-14")]
+fn run_default_module_install(
+    version_output: Option<&str>,
+    install: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if let Some(version) = version_output.filter(|version| quoin_version_is_too_old(version)) {
+        return Err(format!(
+            "{} is too old to install default modules; install Quoin 0.30.1 or newer, \
+             then retry `quire validate`",
+            version.trim()
+        ));
+    }
+    install()
+}
+
+#[implements("FR-004-AC-14")]
+fn quoin_version_is_too_old(output: &str) -> bool {
+    let Some(version) = output.split_whitespace().find(|token| {
+        token
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_ascii_digit())
+    }) else {
+        return false;
+    };
+    let mut parts = version.split('.').filter_map(|part| {
+        let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+        (!digits.is_empty())
+            .then(|| digits.parse::<u64>().ok())
+            .flatten()
+    });
+    let (Some(major), Some(minor), Some(patch)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    (major, minor, patch) < (0, 30, 1)
 }
 
 fn scoped_registry_roots(scope: &Path) -> Vec<PathBuf> {
@@ -1169,6 +1216,35 @@ mod tests {
             validation_remedy(ValidationReason::RowWidth),
             "correct the table row so its cell count matches the table header"
         );
+    }
+
+    #[trace("FR-004-AC-14")]
+    #[test]
+    fn old_quoin_reports_upgrade_and_skips_default_module_command() {
+        let mut install_calls = 0;
+        let result = run_default_module_install(Some("quoin 0.29.4"), || {
+            install_calls += 1;
+            Ok(())
+        });
+
+        assert_eq!(
+            result,
+            Err("quoin 0.29.4 is too old to install default modules; install Quoin 0.30.1 or newer, then retry `quire validate`".to_owned())
+        );
+        assert_eq!(install_calls, 0);
+    }
+
+    #[trace("FR-004-AC-14")]
+    #[test]
+    fn supported_quoin_runs_default_module_install() {
+        let mut install_calls = 0;
+        let result = run_default_module_install(Some("quoin 0.30.1"), || {
+            install_calls += 1;
+            Ok(())
+        });
+
+        assert_eq!(result, Ok(()));
+        assert_eq!(install_calls, 1);
     }
 }
 

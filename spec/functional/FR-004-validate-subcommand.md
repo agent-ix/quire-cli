@@ -132,7 +132,9 @@ Quire loads module search roots from the scope, `--scope/.ix/modules`, the
 `IX_FILAMENT_MODULES_PATH` / `IX_SCHEMA_PATH` env vars, and the default install
 root `~/.ix/filament/modules`. If that search yields **zero** modules, `validate`
 lazy-installs the default module set by shelling out once to
-`quoin plugin ensure-defaults` and reloading the registry a single time; only
+`quoin module ensure-defaults` and reloading the registry a single time; Quoin
+0.30.1 or newer is required for this command. An older installed Quoin is
+identified by version and Quire reports the minimum version and upgrade action; only
 this child performs network I/O (the [NFR-004](../non-functional/NFR-004-no-network.md)
 exception, [ADR-0001](../assets/adr/0001-validate-lazy-init-module-bootstrap.md)).
 When the set is still empty (e.g. `quoin` not installed), it exits 3 with an
@@ -190,7 +192,7 @@ silently ignored the flag.
 | FR-004-AC-11 | With `--strict`, the same unknown-`object:` warning becomes exit-failing: `validate` exits **3**, the warning still appears on stderr; stdout stays empty. A document with NO warnings and no errors still exits 0 under `--strict` | Test |
 | FR-004-AC-12 | Under `--diagnostics-format json`, a warning is emitted as a distinct JSON object carrying a `severity`/`kind` field marking it a warning (not an error), so machine consumers can tell warnings from errors. An error retains its error `kind` | Test |
 | FR-004-AC-13 | Scoped validation discovers modules from the default install root `~/.ix/filament/modules` and from `IX_FILAMENT_MODULES_PATH` (in addition to `--scope`, `--scope/.ix/modules`, and the legacy `IX_SCHEMA_PATH`) with no env var required and no network: a document validates against a module provided only via the default-root/env discovery path, and the run opens no inet socket | Test |
-| FR-004-AC-14 | When scoped discovery finds zero modules and `quoin` is not available on PATH, `validate` exits 3 with an actionable diagnostic naming `quoin plugin ensure-defaults` (and `IX_FILAMENT_MODULES_PATH`); empty stdout. When `quoin` IS available, the empty-discovery path shells out to `quoin plugin ensure-defaults` once and reloads before validating (the [NFR-004](../non-functional/NFR-004-no-network.md) network exception, [ADR-0001](../assets/adr/0001-validate-lazy-init-module-bootstrap.md)) | Test (quoin-absent path) + Demonstration (lazy install) |
+| FR-004-AC-14 | When scoped discovery finds zero modules and `quoin` is not available on PATH, `validate` exits 3 with an actionable diagnostic naming `quoin module ensure-defaults` (and `IX_FILAMENT_MODULES_PATH`); empty stdout. When Quoin 0.30.1 or newer is available, the empty-discovery path shells out to `quoin module ensure-defaults` once and reloads before validating. An older version is named in an actionable minimum-version diagnostic and the install command is not run. This path uses the [NFR-004](../non-functional/NFR-004-no-network.md) network exception and [ADR-0001](../assets/adr/0001-validate-lazy-init-module-bootstrap.md) | Test (quoin-absent and version-gate paths) + Demonstration (lazy install) |
 | FR-004-AC-15 | With `--summary`, a run over a bundle whose documents emit findings from two different grammars prints a histogram containing a row for **each** grammar (`[ears:*]` and `[ac:*]` both appear), and the exit code is identical to the same run without `--summary` | Test |
 | FR-004-AC-16 | `--severity <grammar>:<check>=off` suppresses that check entirely: the warning disappears from stderr AND its row disappears from the `--summary` histogram, while every other check's row is unchanged | Test |
 | FR-004-AC-17 | `--severity <grammar>:<check>=error` promotes that check: a run that exits 0 without the override exits 3 with the override, and the finding is reported as an error rather than a warning | Test |

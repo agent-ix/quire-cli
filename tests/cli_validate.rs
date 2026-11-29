@@ -439,7 +439,7 @@ fn it_102_scope_glob_surfaces_invalid_document() {
 
 // FR-004-AC-14: the quoin-absent path — scoped validation with zero
 // discoverable modules and no `quoin` on PATH exits 1 with an actionable
-// diagnostic naming `quoin plugin ensure-defaults`; stdout stays empty. HOME
+// diagnostic naming `quoin module ensure-defaults`; stdout stays empty. HOME
 // is pointed at an empty dir so the default install root resolves to a missing
 // path, isolating the test from the host's real ~/.ix.
 #[trace("FR-004-AC-14")]
@@ -465,7 +465,7 @@ fn it_082_scoped_no_modules_without_quoin_reports_actionable_error() {
         .failure()
         .code(3)
         .stdout(predicate::str::is_empty())
-        .stderr(predicate::str::contains("quoin plugin ensure-defaults"));
+        .stderr(predicate::str::contains("quoin module ensure-defaults"));
 
     let _ = std::fs::remove_dir_all(&base);
 }
