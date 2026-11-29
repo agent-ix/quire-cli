@@ -1222,7 +1222,7 @@ source = "git+https://github.com/agent-ix/ix-trace-rs?rev=2ce4ebf47f726b9d763882
 [[package]]
 name = "ix-trace-rs"
 version = "0.1.2"
-source = "git+https://github.com/agent-ix/ix-trace-rs?branch=main#3cd3285055e32e4c08fb124d76e489b9dd412b6b"
+source = "git+https://github.com/agent-ix/ix-trace-rs?branch=main#4d2747f82a155a2d4cdae060f1f29b2c6a3bf206"
 
 [[package]]
 name = "jiff"
@@ -1715,7 +1715,7 @@ dependencies = [
 
 [[package]]
 name = "quire-cli"
-version = "0.54.0"
+version = "0.54.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1751,7 +1751,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.64.0#d8bf2fce1ceb642986929e58eed50d10e7eb7b97"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.64.1#67adafff42bc82278ea5d2546631520fe8ceb159"
 dependencies = [
  "quire-code-parse",
 ]
@@ -1797,8 +1797,8 @@ dependencies = [
 
 [[package]]
 name = "quire-rs"
-version = "0.64.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.64.0#d8bf2fce1ceb642986929e58eed50d10e7eb7b97"
+version = "0.64.1"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.64.1#67adafff42bc82278ea5d2546631520fe8ceb159"
 dependencies = [
  "agent-ix-semantic-schema",
  "globset",
