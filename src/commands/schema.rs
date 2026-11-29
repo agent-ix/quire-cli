@@ -10,9 +10,9 @@
 //! Unknown archetypes exit 1 with `UnknownArchetype` on stderr; stdout is
 //! empty. All contract derivation lives in quire-rs (StR-004 thin boundary).
 
-use ix_trace_rs::implements;
 use anyhow::Context;
 use clap::Parser;
+use ix_trace_rs::implements;
 
 use quire_cli::safety;
 

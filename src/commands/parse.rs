@@ -2,9 +2,9 @@
 //!
 //! Surfaces `quire_rs::parse_document` (upstream FR-005/006/008).
 
-use ix_trace_rs::implements;
 use anyhow::Context;
 use clap::Parser;
+use ix_trace_rs::implements;
 
 use quire_cli::io;
 

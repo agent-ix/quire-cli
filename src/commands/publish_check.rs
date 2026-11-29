@@ -4,9 +4,9 @@
 //! module, asks the engine, and maps the verdict to an exit code: no
 //! restricted set exits 0, any restricted set exits 2 naming each one.
 
-use ix_trace_rs::implements;
 use anyhow::Context;
 use clap::{Parser, ValueEnum};
+use ix_trace_rs::implements;
 use quire_rs::{check_publishable, RestrictedClauseSet};
 use serde_json::json;
 

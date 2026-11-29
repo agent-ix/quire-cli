@@ -76,8 +76,8 @@ impl Step {
         }
     }
 
-#[implements("FR-032-AC-3")]
-#[implements("FR-035-AC-3")]
+    #[implements("FR-032-AC-3")]
+    #[implements("FR-035-AC-3")]
     fn arguments(self, plan: Plan) -> Vec<String> {
         let Plan {
             with_identity,

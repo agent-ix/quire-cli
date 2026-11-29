@@ -5,8 +5,8 @@
 //! install coordinates live; the shared engine returns a report for this
 //! command to render.
 
-use ix_trace_rs::implements;
 use clap::Parser;
+use ix_trace_rs::implements;
 
 use ix_cli_kit::self_update::{self, SelfUpdateConfig, SelfUpdateOpts};
 
