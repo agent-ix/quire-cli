@@ -376,8 +376,7 @@ fn matrix_retains_retired_status_without_hiding_a_live_gap() {
     assert_eq!(criteria[1]["status"], "untagged");
 }
 
-/// Trace: FR-017-AC-7, FR-017-AC-13
-/// Provenance: PLAT-1149, agent-ix/quire-rs#514
+#[trace("FR-017-AC-7", "FR-017-AC-13")]
 #[test]
 fn strict_rejects_an_unclaimed_criterion_in_a_shared_test_case() {
     let dir = fixture(true);
@@ -426,7 +425,7 @@ traceability:
     - name: comment
       language: rust
       pattern: '#\[trace\("([^"]+)"\)\]'
-      template: '#[trace("{ids}")]'
+      template: '#[trace({ids})]'
 "#,
     )
     .unwrap();
@@ -439,7 +438,11 @@ traceability:
     let rows = report["unbacked_rows"].as_array().unwrap();
     let unbacked_criteria: Vec<_> = rows
         .iter()
-        .filter(|row| row["row_id"].as_str().is_some_and(|id| id.starts_with("FR-001-AC-")))
+        .filter(|row| {
+            row["row_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("FR-001-AC-"))
+        })
         .collect();
     assert_eq!(unbacked_criteria.len(), 1, "{report}");
     assert_eq!(unbacked_criteria[0]["row_id"], "FR-001-AC-2");
