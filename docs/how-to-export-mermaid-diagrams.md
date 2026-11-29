@@ -9,7 +9,7 @@ Use Quire CLI to export Markdown documents with Mermaid diagrams as PDF or DOCX 
 
 ## Before you start
 
-Install Quoin, Quire CLI, `mmdr`, and Pandoc. PDF export also needs Typst. Keep the Markdown input committed in a Git repository because Quire reads it from the source commit.
+Install Quoin, Quire CLI, `mmdr`, and Pandoc. PDF export also needs Typst. `mmdr` is the renderer from the `mermaid-rs-renderer` project; install it yourself, as Pandoc and Typst. The verify step also needs `pdfimages` (Poppler) and `unzip`. Keep the Markdown input committed in a Git repository because Quire reads it from the source commit.
 
 Install the default artifact modules if Quire has not installed them yet:
 
