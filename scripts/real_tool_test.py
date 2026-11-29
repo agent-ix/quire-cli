@@ -277,7 +277,9 @@ def main() -> int:
                 config = {
                     **base_config,
                     "test_source": test["source"],
-                    "command": " ".join(command),
+                    # The wrapper and target paths are local to the machine and
+                    # this record is committed, so keep only the cargo command.
+                    "command": " ".join(["cargo", *cargo_args]),
                     "execution_state": "executed" if state else "not-executed",
                 }
                 if result is None:
