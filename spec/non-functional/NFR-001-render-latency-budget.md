@@ -16,12 +16,11 @@ relationships:
 > (mirrors quire-rs [NFR-001](ix://agent-ix/quire-rs/NFR-001) retirement). The per-artifact latency
 > need is retained at the stakeholder level for the surviving subcommands
 > (`validate`/`parse`/`extract`/`lookup`/`edit`); see the revised [StR-001](../stakeholder/StR-001-static-binary-hot-path.md). This
-> render-latency NFR is kept for history only. Only its three acceptance-criterion
-> rows are withdrawn (explicit `Withdrawn` tombstones below). The metric rows
-> NFR-001-M-1..3 stay listed until the engine can retire metric rows: quire 0.53.5
-> still computes them as untagged even with Method `Withdrawn`
-> ([PLAT-2059](https://linear.app/agent-ix/issue/PLAT-2059)). IDs are never reused.
-> Recorded in `spec.md` §2bis.
+> render-latency NFR is kept for history only. Its three metric rows
+> (NFR-001-M-1..3) and three acceptance-criterion rows are withdrawn (Method
+> `Withdrawn`); quire builds before
+> [quire-rs#799](https://github.com/agent-ix/quire-rs/pull/799) still report
+> NFR-001-M-1..3 as untagged. IDs are never reused. Recorded in `spec.md` §2bis.
 
 ## Statement
 
@@ -36,9 +35,9 @@ history only.
 
 | Metric | Target | Threshold | Method |
 |--------|--------|-----------|--------|
-| Render p50 latency (cold-start) | 20 ms | 20 ms | hyperfine benchmark |
-| Render p95 latency (cold-start) | 50 ms | 50 ms | hyperfine benchmark |
-| Render p99 latency (cold-start) | 100 ms | 100 ms | hyperfine benchmark |
+| Render p50 latency (cold-start) | 20 ms | 20 ms | Withdrawn |
+| Render p95 latency (cold-start) | 50 ms | 50 ms | Withdrawn |
+| Render p99 latency (cold-start) | 100 ms | 100 ms | Withdrawn |
 
 ## Verification
 
