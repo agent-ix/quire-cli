@@ -9,6 +9,20 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.54.1] — 2026-11-29
+
+### Fixed
+
+- Adopt quire-rs 0.64.1 (tag `v0.64.1`). A schema holding a number outside the
+  finite `f64` range no longer panics `validate`; the schema is refused with the
+  number and its JSON pointer.
+
+### Removed
+
+- FR-020-AC-10 and the release compatibility table in FR-020. The criterion
+  only checked past releases' version strings and lockfiles; the reader's
+  accept and refuse behaviour stays covered by FR-020-AC-9.
+
 ## [0.54.0] — 2026-11-29
 
 ### Fixed
