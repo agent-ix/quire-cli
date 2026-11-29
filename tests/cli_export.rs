@@ -3863,6 +3863,7 @@ fn pandoc_reference_docx(rig: &Rig) -> PathBuf {
     "NFR-011-AC-4",
     "NFR-011-M-1",
     "NFR-011-M-2",
+    "NFR-011-M-3",
     "NFR-011-M-4"
 )]
 #[test]
