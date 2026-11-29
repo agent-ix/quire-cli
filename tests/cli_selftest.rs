@@ -61,6 +61,7 @@ fn unknown_case_is_rejected_before_a_result_file_is_created() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+    assert!(output.stdout.is_empty(), "a refusal prints no output");
     assert!(!result_path.exists(), "no record for a refused selection");
 }
 
@@ -177,7 +178,8 @@ mod runners {
     fn run_drives_every_configured_runner_against_this_binary_from_an_empty_home() {
         // The stand-in reports what the command gave it.
         let install = Install::with_body(&format!(
-            "echo \"binary=$QUIRE_SELFTEST_BINARY entries=$(ls -A \"$HOME\" | wc -l)\" >&2\n{PASS}"
+            "echo \"binary=$QUIRE_SELFTEST_BINARY home=$(ls -A \"$HOME\" | wc -l) \
+             cwd=$(ls -A . | wc -l) ceiling=$([ \"$GIT_CEILING_DIRECTORIES\" = \"$(dirname \"$PWD\")\" ] && echo parent)\" >&2\n{PASS}"
         ));
         let output = install.run(&["--out", "run.json"]);
         assert!(output.status.success(), "{}", stderr(&output));
@@ -200,7 +202,10 @@ mod runners {
         let seen = first["stderr"].as_str().expect("stderr");
         let binary = fs::canonicalize(super::common::quire_binary()).expect("binary");
         assert!(
-            seen.contains(&format!("binary={} entries=0", binary.display())),
+            seen.contains(&format!(
+                "binary={} home=0 cwd=0 ceiling=parent",
+                binary.display()
+            )),
             "{seen}"
         );
     }
@@ -349,7 +354,9 @@ mod configuration {
         // A comment; with a semicolon.\n\
         #[trace(\"FR-001-AC-1\", \"FR-002-AC-2\")]\n#[test]\nfn traced() {}\n\
         #[test]\nfn untraced() {}\n\
-        #[trace(\"FR-001\")]\n#[test]\nfn requirement_only() {}\n";
+        #[trace(\"FR-001\")]\n#[test]\nfn requirement_only() {}\n\
+        #[trace(\"FR-001-AC-1\")]\n#[cfg(not(selftest_runner))]\n#[test]\nfn kept_out() {}\n\
+        #[trace(\"FR-001-AC-1\")]\n#[ignore]\n#[test]\nfn ignored() {}\n";
 
     fn read(list: &str) -> Result<Vec<ListedTest>, String> {
         listed_tests(list, |_| Ok(SOURCE.to_owned()))
@@ -373,9 +380,41 @@ mod configuration {
             ("cli_x traced\ncli_y traced\n", "listed twice"),
             ("traced\n", "is not `<target> <test>`"),
             ("# nothing\n", "names no test"),
+            ("cli_x kept_out\n", "no runner would run"),
+            ("cli_x ignored\n", "no runner would run"),
         ] {
             let error = read(list).expect_err(list);
             assert!(error.contains(why), "{list:?}: {error}");
+        }
+    }
+
+    /// Every criterion the shipped record can name is a row of a spec table.
+    #[trace("FR-047-AC-10")]
+    #[test]
+    fn every_listed_criterion_is_defined_in_the_spec() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut spec = String::new();
+        for directory in ["spec/functional", "spec/non-functional"] {
+            for entry in std::fs::read_dir(root.join(directory)).expect("spec directory") {
+                let path = entry.expect("spec entry").path();
+                if path.is_file() {
+                    spec.push_str(&std::fs::read_to_string(path).expect("spec document"));
+                }
+            }
+        }
+        let tests = listed_tests(super::LIST, |target| {
+            std::fs::read_to_string(root.join(format!("tests/{target}.rs")))
+                .map_err(|error| error.to_string())
+        })
+        .expect("configured list");
+        for test in tests {
+            for criterion in test.criteria {
+                assert!(
+                    spec.contains(&format!("\n| {criterion} |")),
+                    "{} traces {criterion}, which no spec table defines",
+                    test.id
+                );
+            }
         }
     }
 }

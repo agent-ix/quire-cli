@@ -21,7 +21,8 @@ pub struct ListedTest {
 
 /// Parse `<target> <test>` lines, reading each target's source with `source`.
 ///
-/// A malformed line, a missing or untraced test, a traced id that is not an
+/// A malformed line, a missing or untraced test, a test a runner would not run
+/// (`#[ignore]` or a `selftest_runner` cfg), a traced id that is not an
 /// acceptance criterion, a repeated test name and an empty list are errors.
 pub fn listed_tests(
     list: &str,
@@ -36,8 +37,17 @@ pub fn listed_tests(
         let (target, id) = line
             .split_once(' ')
             .ok_or_else(|| format!("self-test line {line:?} is not `<target> <test>`"))?;
-        let criteria = traced_criteria(&source(target)?, id)
-            .ok_or_else(|| format!("no traced test {id} in {target}"))?;
+        let untraced = || format!("no traced test {id} in {target}");
+        let attributes = test_attributes(&source(target)?, id).ok_or_else(untraced)?;
+        if attributes.contains("selftest_runner") || attributes.contains("#[ignore") {
+            return Err(format!(
+                "self-test {id} in {target} is one no runner would run"
+            ));
+        }
+        let criteria = traced_criteria(&attributes);
+        if criteria.is_empty() {
+            return Err(untraced());
+        }
         if let Some(other) = criteria.iter().find(|c| !c.contains("-AC-")) {
             return Err(format!(
                 "self-test {id} traces {other}, which is not an acceptance criterion"
@@ -58,14 +68,15 @@ pub fn listed_tests(
     Ok(tests)
 }
 
-/// The ids traced by the top-level `#[test]` function `name`, read from the
-/// attributes and comments directly above it.
-fn traced_criteria(source: &str, name: &str) -> Option<Vec<String>> {
+/// The attributes above the top-level `#[test]` function `name`, without
+/// comments.
+fn test_attributes(source: &str, name: &str) -> Option<String> {
     let lines = source.lines().collect::<Vec<_>>();
     let signature = format!("fn {name}(");
     let at = lines.iter().position(|line| line.starts_with(&signature))?;
+    let before = lines.get(..at)?;
     // Walk back to the end of the previous item.
-    let start = lines[..at]
+    let start = before
         .iter()
         .rposition(|line| {
             let line = line.trim();
@@ -73,22 +84,24 @@ fn traced_criteria(source: &str, name: &str) -> Option<Vec<String>> {
                 && (line.is_empty() || line.ends_with('}') || line.ends_with(';'))
         })
         .map_or(0, |end| end + 1);
-    let attributes = lines[start..at]
+    let attributes = before
+        .get(start..)?
         .iter()
         .filter(|line| !line.trim_start().starts_with("//"))
         .copied()
         .collect::<Vec<_>>()
         .join("\n");
-    if !attributes.contains("#[test]") {
-        return None;
-    }
-    let criteria = attributes
+    attributes.contains("#[test]").then_some(attributes)
+}
+
+/// The ids named by the `#[trace(...)]` attributes in `attributes`.
+fn traced_criteria(attributes: &str) -> Vec<String> {
+    attributes
         .split("#[trace(")
         .skip(1)
         .filter_map(|rest| rest.split_once(")]"))
         .flat_map(|(ids, _)| ids.split(','))
         .map(|id| id.trim().trim_matches('"').to_owned())
         .filter(|id| !id.is_empty())
-        .collect::<Vec<_>>();
-    (!criteria.is_empty()).then_some(criteria)
+        .collect()
 }

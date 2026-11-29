@@ -10,6 +10,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,8 @@ use serde::Serialize;
 use crate::commands::{failure, Ctx};
 
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long output is still read after the runner and its group are gone.
+const DRAIN_GRACE: Duration = Duration::from_secs(2);
 /// The target triple this binary, and so its matching runners, were built for.
 const TARGET: &str = env!("QUIRE_TARGET");
 
@@ -470,7 +473,8 @@ struct ProcessOutput {
 
 /// Run a runner from an empty working directory and `HOME`, with only the
 /// environment named here, in its own process group; the group is killed when
-/// the runner exits or outlives `timeout`.
+/// the runner exits or outlives `timeout`. Git may not discover a repository
+/// above the working directory, whatever `TMPDIR` the caller had.
 #[implements("FR-047-AC-5", "FR-047-AC-7")]
 fn execute_isolated(
     mut command: Command,
@@ -479,9 +483,14 @@ fn execute_isolated(
 ) -> anyhow::Result<ProcessOutput> {
     let work = tempfile::tempdir().context("creating the test's temporary directory")?;
     let home = tempfile::tempdir().context("creating the test's empty HOME")?;
+    let temporary_root = work
+        .path()
+        .parent()
+        .context("the temporary directory has no parent")?;
     command
         .current_dir(work.path())
         .env_clear()
+        .env("GIT_CEILING_DIRECTORIES", temporary_root)
         .env("HOME", home.path())
         .env("PATH", "/usr/bin:/bin")
         .env("TMPDIR", work.path())
@@ -520,24 +529,59 @@ fn execute_isolated(
         }
         child.wait().context("reaping the timed-out runner")?;
     }
-    let join = |reader: thread::JoinHandle<std::io::Result<Vec<u8>>>| {
-        reader
-            .join()
-            .map_err(|_| anyhow::anyhow!("runner output reader panicked"))?
-            .context("reading runner output")
-    };
+    let deadline = Instant::now() + DRAIN_GRACE;
     Ok(ProcessOutput {
         status,
-        stdout: join(stdout)?,
-        stderr: join(stderr)?,
+        stdout: stdout.collect(deadline)?,
+        stderr: stderr.collect(deadline)?,
     })
 }
 
-fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<std::io::Result<Vec<u8>>> {
+/// A pipe being read on its own thread.
+struct Drain {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    done: mpsc::Receiver<std::io::Result<()>>,
+}
+
+fn drain(mut pipe: impl Read + Send + 'static) -> Drain {
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let (sender, done) = mpsc::channel();
+    let sink = Arc::clone(&bytes);
     thread::spawn(move || {
-        let mut bytes = Vec::new();
-        pipe.read_to_end(&mut bytes).map(|_| bytes)
-    })
+        let mut chunk = [0_u8; 8192];
+        let result = loop {
+            match pipe.read(&mut chunk) {
+                Ok(0) => break Ok(()),
+                Ok(read) => match (sink.lock(), chunk.get(..read)) {
+                    (Ok(mut sink), Some(read)) => sink.extend_from_slice(read),
+                    _ => break Err(std::io::Error::other("runner output buffer is unusable")),
+                },
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => break Err(error),
+            }
+        };
+        // The receiver is gone once collection stopped waiting.
+        let _ = sender.send(result);
+    });
+    Drain { bytes, done }
+}
+
+impl Drain {
+    /// What the pipe carried, waiting no later than `deadline`: a process that
+    /// left the runner's group can hold the pipe open indefinitely.
+    fn collect(self, deadline: Instant) -> anyhow::Result<Vec<u8>> {
+        let wait = deadline.saturating_duration_since(Instant::now());
+        match self.done.recv_timeout(wait) {
+            Ok(result) => result.context("reading runner output")?,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => bail!("runner output reader panicked"),
+        }
+        let mut bytes = self
+            .bytes
+            .lock()
+            .map_err(|_| anyhow::anyhow!("runner output reader panicked"))?;
+        Ok(std::mem::take(&mut *bytes))
+    }
 }
 
 #[cfg(test)]
@@ -555,6 +599,35 @@ mod tests {
             assert!(error.to_string().contains("unsupported-platform"));
             assert_eq!(failure::outcome(&error), ix_cli_kit::exit::Outcome::Refused);
         }
+    }
+
+    /// A descendant that leaves the process group and keeps the output pipe
+    /// open cannot hold the run: what the runner wrote is still judged.
+    #[cfg(target_os = "linux")]
+    #[trace("FR-047-AC-7")]
+    #[test]
+    fn an_escaped_descendant_holding_the_output_does_not_hang_the_run() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let runner = dir.path().join("escapes");
+        fs::write(
+            &runner,
+            "#!/bin/sh\nsetsid sleep 15 &\necho 'test result: ok. 1 passed; 0 failed'\n",
+        )
+        .expect("runner");
+        fs::set_permissions(&runner, fs::Permissions::from_mode(0o755)).expect("chmod");
+        let case = SelfTestCase {
+            target: "escapes",
+            id: "escapes",
+            criteria: &["FR-047-AC-7"],
+        };
+
+        let started = Instant::now();
+        let result = run_case(&case, &runner, &runner, Duration::from_secs(5));
+
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(result.status, CaseStatus::Pass, "{}", result.detail);
     }
 
     /// A test over its limit is an `error`, its descendants die with it, and

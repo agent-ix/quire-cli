@@ -4,8 +4,8 @@
 #
 # A listed target is built into one runner executable, so a listed test must
 # drive the binary through `common::quire`, write or compile in its own inputs,
-# and use no quire-cli or quire-rs library code, git, network, external tool or
-# sibling checkout.
+# and use no quire-cli or quire-rs library code, network or sibling checkout. Its
+# result must not depend on git or another external tool being installed.
 
 # the self-test command and version
 cli_selftest list_prints_the_configured_normal_suite_tests

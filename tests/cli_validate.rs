@@ -49,6 +49,7 @@ fn it_048_broken_markdown_exits_1_with_line_numbered_diagnostic() {
         .assert()
         .failure()
         .code(3)
+        .stdout(predicate::str::is_empty())
         .stderr(
             predicate::str::is_match(r"line \d+")
                 .unwrap()
@@ -240,6 +241,7 @@ fn it_052_missing_section_reports_missing() {
         .assert()
         .failure()
         .code(3)
+        .stdout(predicate::str::is_empty())
         .stderr(predicate::str::contains("missing").and(predicate::str::contains("Specification")));
 }
 

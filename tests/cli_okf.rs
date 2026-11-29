@@ -44,6 +44,7 @@ fn okf_untyped_document_is_error() {
         .assert()
         .failure()
         .code(3)
+        .stdout(predicate::str::is_empty())
         .stderr(predicate::str::contains("type").and(predicate::str::contains("[frontmatter]")));
 }
 
@@ -64,6 +65,7 @@ fn okf_tolerates_unknown_type_and_broken_link() {
         .arg(validate_module())
         .assert()
         .success()
+        .stdout(predicate::str::is_empty())
         .stderr(
             predicate::str::contains("[unknown-type]")
                 .and(predicate::str::contains("[dangling-reference]")),

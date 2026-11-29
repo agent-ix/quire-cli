@@ -44,10 +44,14 @@ run record.
   entry names a test target and a test of the normal suite under `tests/`.
 - A listed test's criteria SHALL be the ids of its trace attribute. The build
   SHALL fail when a listed test is absent, is untraced, traces an id that is
-  not an acceptance criterion, or is listed twice.
+  not an acceptance criterion, is listed twice, or is one a runner would not run
+  (`#[ignore]` or a runner-build exclusion). A listed criterion SHALL be a row
+  of a spec table.
 - A listed test SHALL drive the `quire` binary under test as a subprocess,
   write or compile in its own inputs, and use no `quire-cli` or `quire-rs`
-  library code, Git, network, external tool or source checkout.
+  library code, network or source checkout. It SHALL NOT require Git or another
+  external tool, and its result SHALL NOT depend on one: the `quire` binary may
+  start `git` where it is installed.
 - `quire selftest` SHALL NOT embed or materialize a separate set of cases.
 
 ### Runner files
@@ -72,11 +76,13 @@ run record.
   SHALL reject an unknown id by name before starting any test.
 - Each test SHALL run in its own process group, from an empty temporary
   directory, with an empty `HOME`, and with `QUIRE_SELFTEST_BINARY` naming the
-  running `quire` executable.
+  running `quire` executable. Git discovery SHALL NOT reach above that
+  temporary directory's parent.
 - A test that passes SHALL be recorded as `pass`, a test that fails as `fail`,
   and a test whose runner reports no outcome for it as `error`.
 - A test that runs for 60 seconds SHALL be recorded as `error`, its process
-  group SHALL be killed, and the remaining tests SHALL run.
+  group SHALL be killed, and the remaining tests SHALL run. A process that left
+  the group and still holds the test's output SHALL NOT hold up the run.
 - On an operating system other than Linux, `quire selftest --run` SHALL fail
   with `unsupported-platform` before starting any test. `--list` MAY still list
   the configured tests.
@@ -105,13 +111,13 @@ run record.
 | FR-047-AC-2 | Given an absent runner, or a runner that does not hold a selected test, `quire selftest --run` starts no test, writes no record and exits non-zero; for an absent runner the message names the release asset and its install directory. | Test |
 | FR-047-AC-3 | Given repeated `--case` options, only the named tests run, once each, in configuration order; an unknown id is rejected by name before any test starts. | Test |
 | FR-047-AC-4 | Given installed runners, `quire selftest --run` runs every configured test and records each result with its id, status and traced criteria. | Test |
-| FR-047-AC-5 | Each test runs with an empty `HOME` and with `QUIRE_SELFTEST_BINARY` naming the running `quire` executable, with no source checkout. | Test |
+| FR-047-AC-5 | Each test runs from an empty temporary directory, with an empty `HOME`, with `QUIRE_SELFTEST_BINARY` naming the running `quire` executable, and with Git discovery stopped at the temporary root, with no source checkout. | Test |
 | FR-047-AC-6 | A failing test is recorded `fail`, a runner that reports no outcome is recorded `error`, the other tests still run, and the command exits non-zero. | Test |
-| FR-047-AC-7 | A test over its time limit is recorded `error` with a timeout detail, its descendants are killed, and the command goes on. | Test |
+| FR-047-AC-7 | A test over its time limit is recorded `error` with a timeout detail, its descendants are killed, and the command goes on; a descendant that left the process group and holds the output does not hang the command. | Test |
 | FR-047-AC-8 | The record is retained in the evidence store or at `--out`, as stated under "The run record"; with neither, no test starts. | Test |
 | FR-047-AC-9 | The record's anomaly set holds each anomaly document of `quire-cli` and `quire-rs` with exact text and source-rooted path, and its `producerVersion` equals `toolVersion`. | Test |
-| FR-047-AC-10 | A list entry that is absent, untraced, traced to a non-criterion id or repeated, and a list with no entry, are each refused. | Test |
-| FR-047-AC-11 | The release workflow builds one runner per listed target for each Linux target, publishes them as a release asset, and fails when the packaged self-test against the release binary does not pass or a seeded fault is not detected. | Test |
+| FR-047-AC-10 | A list entry that is absent, untraced, traced to a non-criterion id, repeated or not run by a runner, and a list with no entry, are each refused; every listed criterion is a row of a spec table. | Test |
+| FR-047-AC-11 | The release workflow builds one runner per listed target for each Linux target, publishes them as a release asset, and fails when the packaged self-test, run against the release binary with networking disabled, an empty `HOME` and no root privileges, does not pass, or when a seeded fault is not detected. | Test |
 | FR-047-AC-12 | On macOS, Windows or another operating system, `quire selftest --run` fails with `unsupported-platform` before starting a test. | Test |
 
 ## Dependencies
