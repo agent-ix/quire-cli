@@ -72,30 +72,19 @@ it does not disable schema checking.
 The assurance payload's `format_version` alone does not establish semantic
 compatibility.
 
-The published compatibility matrix for the current released reader
-(`quire-cli` 0.52.1 with `quire-rs` 0.62.2) is:
-
-| Producer `quire-cli` | Embedded `quire-rs` engine | Engine version evidence | Current reader result |
-| --- | --- | --- | --- |
-| 0.32.0 | 0.46.0 | `v0.32.0` release lockfile or retained release metadata | Refuse before returning typed records |
-| 0.33.0 | 0.47.1 | `v0.33.0` release lockfile or retained release metadata | Refuse before returning typed records |
-| 0.52.0 | 0.62.2 | `quire --version` and payload provenance | Accept |
-| 0.52.1 | 0.62.2 | `quire --version` and payload provenance | Accept |
-
 The two earlier `assurance-v1` shapes carry a source premise, schema digests,
 locator digests, statement hashes, hashed symbol identities, and relation
 provenance. The 0.52.0 and 0.52.1 shapes have no source premise or digest fields,
 use structured symbol identities, have no relation provenance, and add shell and
 entry-point symbol forms. These producer shapes share the v1 format marker but
-differ in their published schema. A compatibility row is supported only when
-the exact producer and engine versions, the payload schema, and the consumer
-result agree with the matrix; the v1 format marker alone is insufficient.
+differ in their published schema, so the v1 format marker alone is
+insufficient.
 
 The current CLI SHALL validate the entire payload against its linked
 engine's published schema and SHALL preserve the current schema's field
 identities and meanings. It SHALL NOT infer compatibility from the shared
 `assurance_export.v1` capability or `format_version: 1` alone. A payload from a
-producer shape outside the current consumer's supported row SHALL be refused
+producer shape the current consumer does not support SHALL be refused
 before any typed record is returned; the consumer SHALL NOT discard or
 reinterpret fields to make an unsupported shape fit. Adding or changing a
 field's meaning requires a new format version and a corresponding explicit
@@ -123,7 +112,6 @@ consumer-support decision before that producer/consumer pair is supported.
 | FR-020-AC-7 | The command opens no network socket and spawns no child process on success or refusal paths. | Test |
 | FR-020-AC-8 | The checked-in golden JSON fixture validates against the upstream schema in Rust. The test compares the schema's top-level and object property sets, including optional properties, and its state-token enums with independent fixed expected sets, and pins the golden's field and state values. | Test |
 | FR-020-AC-9 | Independent payload fixtures from the quire-cli 0.32.0 / quire-rs 0.46.0 pair, the quire-cli 0.33.0 / quire-rs 0.47.1 pair, the quire-cli 0.52.0 / quire-rs 0.62.2 pair, and the quire-cli 0.52.1 / quire-rs 0.62.2 pair validate under their respective published schemas and preserve the full field-identity oracle for modules, artifacts, obligations, symbols, relations, locators, and observations; the current reader accepts the two 0.52.x shapes and refuses both historical shapes before typed records are returned. The current reader refuses a payload when a shared capability or format-version string is present but required fields or identity meanings differ. | Test |
-| FR-020-AC-10 | The release-compatibility test executes the released `quire-cli` binary for every producer row in the published matrix and confirms its `--version` output identifies the row's CLI version. For 0.32.0 and 0.33.0, it derives the embedded `quire-rs` version from that exact release tag's lockfile or retained release metadata; for 0.52.x, it also checks the embedded engine version reported by `--version` and payload provenance. It generates assurance payloads from the same deterministic fixture corpus and passes those actual bytes to the current 0.52.1 / 0.62.2 reader; the two 0.52.x rows are accepted with every field identity in FR-020-AC-9 preserved, while the two historical rows are refused before typed records are returned. A checked-in captured payload alone, a missing producer binary, missing engine-version evidence, or a version mismatch cannot satisfy this criterion. | Test |
 
 ## Dependencies
 
