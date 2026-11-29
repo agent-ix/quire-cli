@@ -1,7 +1,7 @@
 //! `quire provenance --json` — evidence-grade identity of the executable.
 
-use ix_trace_rs::implements;
 use clap::Parser;
+use ix_trace_rs::implements;
 
 use crate::commands::Ctx;
 

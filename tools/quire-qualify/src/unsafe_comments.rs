@@ -5,8 +5,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use ix_trace_rs::implements;
 use crate::{source, walk, Error, Result};
+use ix_trace_rs::implements;
 
 const BASELINE: &str = "scripts/unsafe_comment_baseline.txt";
 

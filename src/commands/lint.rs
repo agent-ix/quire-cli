@@ -12,9 +12,9 @@
 //! writes stdout. All rule evaluation lives in quire-rs (StR-004 thin
 //! boundary).
 
-use ix_trace_rs::implements;
 use anyhow::Context;
 use clap::Parser;
+use ix_trace_rs::implements;
 
 use quire_cli::io;
 use quire_cli::safety;

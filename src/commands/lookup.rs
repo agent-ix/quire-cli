@@ -4,9 +4,9 @@
 //! surface for heading lookup. ID and block-id lookup are direct walks
 //! over the parsed `QuireSection` tree.
 
-use ix_trace_rs::implements;
 use anyhow::Context;
 use clap::Parser;
+use ix_trace_rs::implements;
 
 use quire_cli::io;
 use quire_rs::{QuireDocument, QuireSection};
