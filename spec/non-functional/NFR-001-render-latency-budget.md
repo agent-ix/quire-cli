@@ -15,11 +15,13 @@ relationships:
 > **RETIRED (render removal — 2026-06-04):** There is no render path to bench
 > (mirrors quire-rs [NFR-001](ix://agent-ix/quire-rs/NFR-001) retirement). The per-artifact latency
 > need is retained at the stakeholder level for the surviving subcommands
-> (`validate`/`parse`/`extract`/`lookup`/`edit`); see the revised [StR-002](../stakeholder/StR-002-sub-50ms-budget.md). This
-> render-latency NFR is kept for history only. Its three criterion IDs are
-> retained as explicit `Withdrawn` tombstones below, so the retired checks do
-> not remain live coverage obligations. IDs are never reused. Recorded in
-> `spec.md` §2bis.
+> (`validate`/`parse`/`extract`/`lookup`/`edit`); see the revised [StR-001](../stakeholder/StR-001-static-binary-hot-path.md). This
+> render-latency NFR is kept for history only. Only its three acceptance-criterion
+> rows are withdrawn (explicit `Withdrawn` tombstones below). The metric rows
+> NFR-001-M-1..3 stay listed until the engine can retire metric rows: quire 0.53.5
+> still computes them as untagged even with Method `Withdrawn`
+> ([PLAT-2059](https://linear.app/agent-ix/issue/PLAT-2059)). IDs are never reused.
+> Recorded in `spec.md` §2bis.
 
 ## Statement
 

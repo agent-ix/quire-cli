@@ -69,12 +69,12 @@ retained and immutable, but they are dropped from the required-coverage tally.
 
 | ID | Criteria | Verification |
 |----|----------|--------------|
-| FR-001-AC-1 | (RETIRED) `quire render FR --module $ISO --data ctx.json` against the canonical ISO FR archetype produces byte-identical output to `minijinja-cli templates/fr.md.j2 ctx.json` for the same context | Demonstration |
-| FR-001-AC-2 | (RETIRED) `quire render FR --module $ISO --data -` reads context from stdin and produces equivalent output | Demonstration |
-| FR-001-AC-3 | (RETIRED) `quire render NONEXISTENT --module $ISO --data ctx.json` exits 1; stderr begins with a `UnknownArchetype` diagnostic; no stdout output | Demonstration |
-| FR-001-AC-4 | (RETIRED) `quire render FR --module $ISO --data invalid.json` (failing schema) exits 1; stderr lists violations per FR-017; stdout is empty | Demonstration |
-| FR-001-AC-5 | (RETIRED) `quire render FR --module $ISO --data ctx.json --out /tmp/fr.md` writes the file and produces no stdout | Demonstration |
-| FR-001-AC-6 | (RETIRED) All 8 ISO archetypes (FR, NFR, StR, US, IT, TC, AC, CON) render byte-identically through this subcommand vs. the Python Jinja2 reference (parity matrix vendored from `quire-rs/tests/render_parity/`) | Demonstration |
+| FR-001-AC-1 | Withdrawn: the `quire render` command was removed, so there is no ISO FR render output to compare with `minijinja-cli` (id not reused). | Withdrawn |
+| FR-001-AC-2 | Withdrawn: the `quire render` command was removed, so there is no `--data -` stdin render context (id not reused). | Withdrawn |
+| FR-001-AC-3 | Withdrawn: the `quire render` command was removed, so there is no unknown-archetype render refusal (id not reused). | Withdrawn |
+| FR-001-AC-4 | Withdrawn: the `quire render` command was removed, so there is no schema validation of a render context (id not reused). | Withdrawn |
+| FR-001-AC-5 | Withdrawn: the `quire render` command was removed, so there is no `--out` render output (id not reused). | Withdrawn |
+| FR-001-AC-6 | Withdrawn: the `quire render` command was removed, so there is no ISO archetype render parity to demonstrate (id not reused). | Withdrawn |
 
 ## Dependencies
 
