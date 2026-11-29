@@ -897,6 +897,8 @@ fn forward_query_lists_the_declaration_under_formalizes_only() {
 /// FR-045-AC-10: a module without the QSL marker form keeps the existing trace
 /// JSON bytes even when the scope contains a `.native` file.
 #[trace("FR-045-AC-10")]
+// Links the library, so it stays out of the self-test runner.
+#[cfg(not(selftest_runner))]
 #[test]
 fn an_undeclared_formalizes_form_preserves_existing_trace_json_bytes() {
     let dir = TempDir::new().expect("tmp");

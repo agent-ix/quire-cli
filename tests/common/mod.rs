@@ -1,18 +1,67 @@
 //! Shared helpers for process-boundary integration tests.
+//!
+//! A test listed in `selftest-tests.txt` is also shipped in a self-test runner
+//! and run against the installed binary, which `quire selftest --run` names in
+//! `QUIRE_SELFTEST_BINARY`. Runners are built with `cfg(selftest_runner)`,
+//! which compiles in no path into the build tree.
 
 #![allow(dead_code)]
 
 use std::path::PathBuf;
 use std::process::Command;
 
-use assert_cmd::prelude::*;
-
+/// A command for the `quire` executable under test.
 pub fn quire() -> Command {
-    Command::cargo_bin("quire").expect("quire binary built")
+    Command::new(quire_binary())
 }
 
+/// The `quire` executable under test: the one `QUIRE_SELFTEST_BINARY` names,
+/// else the one Cargo built beside this test.
+pub fn quire_binary() -> PathBuf {
+    std::env::var_os("QUIRE_SELFTEST_BINARY").map_or_else(built_binary, PathBuf::from)
+}
+
+#[cfg(not(selftest_runner))]
+fn built_binary() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_quire"))
+}
+
+#[cfg(selftest_runner)]
+fn built_binary() -> PathBuf {
+    panic!("a self-test runner needs QUIRE_SELFTEST_BINARY to name the installed quire")
+}
+
+#[cfg(not(selftest_runner))]
 pub fn fixture_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+/// A runner has no source tree: it writes the fixtures its shipped tests read,
+/// compiled in from `tests/fixtures`, under the temporary directory.
+#[cfg(selftest_runner)]
+pub fn fixture_root() -> PathBuf {
+    macro_rules! fixtures {
+        ($($path:literal),+ $(,)?) => {
+            [$(($path, include_str!(concat!("../fixtures/", $path)))),+]
+        };
+    }
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        let root = std::env::temp_dir().join(format!("quire-fixtures-{}", std::process::id()));
+        for (path, content) in fixtures![
+            "validate-mod/manifest.yaml",
+            "validate-mod/schemas/fr-frontmatter.schema.json",
+            "validate-mod/docs/valid-fr.md",
+            "validate-mod/docs/broken-fr.md",
+            "validate-mod/docs/missing-section-fr.md",
+        ] {
+            let target = root.join(path);
+            std::fs::create_dir_all(target.parent().expect("fixture parent")).expect("mkdir");
+            std::fs::write(&target, content).expect("write fixture");
+        }
+        root
+    })
+    .clone()
 }
 
 pub fn extract_module() -> PathBuf {

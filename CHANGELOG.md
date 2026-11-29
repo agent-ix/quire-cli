@@ -9,6 +9,17 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **`quire selftest` runs a configured subset of the normal test suite.** The
+  embedded case set is gone. Each Linux release publishes
+  `quire-selftest-runner-v<version>-<target>.tar.gz`; install it, then
+  `quire selftest --run` runs the listed tests against the installed binary,
+  offline. The `strace`/`bwrap` write sandbox, the `not-executed` status and
+  the quire-rs embedded case are removed.
+- Adopt quire-rs 0.64.0 (tag `v0.64.0`). Coverage output can carry the `waived`
+  cause and a `waived` flag on an unbacked row.
+
 ## [0.53.5] — 2026-11-28
 
 ### Changed

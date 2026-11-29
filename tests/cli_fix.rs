@@ -77,7 +77,8 @@ fn write_applies_and_is_idempotent() {
         .arg(dir.path())
         .arg("--write")
         .assert()
-        .success();
+        .success()
+        .stdout(predicate::str::is_empty());
 
     let rewritten = fs::read_to_string(dir.path().join("functional/FR-001-foo.md")).unwrap();
     assert!(
@@ -91,8 +92,14 @@ fn write_applies_and_is_idempotent() {
         .arg(dir.path())
         .arg("--write")
         .assert()
-        .success();
-    quire().arg("fix").arg(dir.path()).assert().success();
+        .success()
+        .stdout(predicate::str::is_empty());
+    quire()
+        .arg("fix")
+        .arg(dir.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
 }
 
 // FR-015-AC-3: a warn-only (unresolved) token warns, is never

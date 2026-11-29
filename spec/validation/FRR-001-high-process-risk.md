@@ -68,5 +68,5 @@ These features can affect the correctness or interpretation of validation, trace
 | Run fixtures across Markdown, JSON, TSV, strict, empty, and error states; compare rows, binders, order, and verdicts. | FR-026-AC-1 through FR-026-AC-17 |
 | Verify approval blocks from controlled valid, invalid, unsigned, and untrusted verdict fixtures against signer and verdict source data. | FR-038-AC-1 through FR-038-AC-21 |
 | Run trace and symbol fixtures with known formalizes edges and compare forward and inverse reports with the source. | FR-045-AC-1 through FR-045-AC-10 |
-| Run known passing and failing embedded cases; seed denied writes and verify the run record reports the correct case status and path. | FR-047-AC-1 through FR-047-AC-10 |
+| Run passing, failing, silent and over-time runners and a binary with a seeded fault; verify the run record reports each test's status. | FR-047-AC-1 through FR-047-AC-12 |
 | Run controlled source-change fixtures with known symbol-to-test paths and one deliberately unmapped change; compare selected tests and reason chains with the source and verify the unmapped area remains explicit. | FR-049-AC-1, FR-049-AC-3 |

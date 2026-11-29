@@ -137,3 +137,67 @@ fn tag_attestation_fails_closed_without_retained_release_evidence() {
         "attestation must retain the default success gate or use exactly success(), got {condition:?}"
     );
 }
+
+#[trace("FR-047-AC-11")]
+#[test]
+fn release_builds_and_publishes_the_self_test_runners() {
+    let workflow = parse_workflow(MANUAL_RELEASE_WORKFLOW);
+    let jobs = required(&workflow, "jobs");
+    let steps = |job: &str| {
+        required(required(jobs, job), "steps")
+            .as_sequence()
+            .expect("steps must be a sequence")
+    };
+    let position = |job: &str, name: &str| {
+        steps(job)
+            .iter()
+            .position(|step| step.get("name").and_then(Value::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("{job} has no step `{name}`"))
+    };
+
+    let checkout = required(required(&steps("build")[0], "with"), "sparse-checkout");
+    assert!(
+        checkout
+            .as_str()
+            .is_some_and(|paths| paths.lines().any(|p| p == "tests")),
+        "the build needs the test sources: {checkout:?}"
+    );
+
+    let package = position("build", "Package the self-test runners");
+    assert!(
+        position("build", "Stage binary") < package,
+        "building the tests rebuilds the release binary, so stage it first"
+    );
+    let package = &steps("build")[package];
+    assert_eq!(required_str(package, "if"), "matrix.musl");
+    assert_eq!(
+        required_str(required(package, "env"), "QUIRE_SELFTEST_RUNNER_BUILD"),
+        "1"
+    );
+    let script = required_str(package, "run");
+    assert!(script.contains("selftest-tests.txt"), "{script}");
+    assert!(
+        script.contains("quire-selftest-runner-v${VERSION}-${TARGET}.tar.gz"),
+        "{script}"
+    );
+
+    let permissions = required(required(jobs, "build"), "permissions")
+        .as_mapping()
+        .expect("build permissions must be a mapping");
+    assert_eq!(permissions.len(), 1, "{permissions:?}");
+    assert_eq!(
+        required_str(required(required(jobs, "build"), "permissions"), "contents"),
+        "read",
+        "the build job publishes nothing"
+    );
+
+    let download = position("package", "Download the self-test runners");
+    assert!(
+        download < position("package", "Build release tarballs + checksums"),
+        "runners must be in release/ before it is checksummed and published"
+    );
+    assert_eq!(
+        required_str(required(&steps("package")[download], "with"), "path"),
+        "release"
+    );
+}

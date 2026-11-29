@@ -816,10 +816,18 @@ fn it174_strict_requires_at_least_one_criterion_all_backed() {
         "{}",
         stderr(&out)
     );
-    assert!(
-        stdout(&out).contains("| tagged-by-ignored-test |"),
-        "{}",
-        stdout(&out)
+    // The report in full: an extra or a missing line is a failure.
+    let row = "| Criterion | Statement | Binders | Status | Requirement Criticality |\n\
+               |---|---|---|---|---|\n";
+    assert_eq!(
+        stdout(&out),
+        format!(
+            "## spec/FR-001.md\n\n{row}\
+             | FR-001-AC-1 | Tagged. | src/lib.rs:3:1 | tagged | unassigned |\n\
+             | FR-001-AC-2 | Exempt by method. | (none) | method-without-symbol | unassigned |\n\n\
+             ## spec/FR-002.md\n\n{row}\
+             | FR-002-AC-1 | Untagged. | src/lib.rs:8:1 (ignored) | tagged-by-ignored-test | unassigned |\n"
+        )
     );
 }
 

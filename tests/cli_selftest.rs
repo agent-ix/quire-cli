@@ -1,19 +1,34 @@
-//! Process-boundary tests for the embedded quire self-test suite.
+//! Process-boundary tests for `quire selftest` (FR-047).
+//!
+//! The runner executables a release ships are this suite's own test targets.
+//! These tests stand in shell scripts for them, so the command's selection,
+//! refusal, isolation and record behaviour is asserted without a release build.
 
 mod common;
 
-#[cfg(target_os = "linux")]
-use std::fs;
+#[cfg(not(selftest_runner))]
+#[path = "../build_selftest.rs"]
+mod build_selftest;
 
 use common::quire;
 use ix_trace_rs::trace;
-#[cfg(target_os = "linux")]
-use serde_json::Value;
 
-#[trace("FR-047-AC-1", "FR-047-AC-10")]
+const LIST: &str = include_str!("../selftest-tests.txt");
+
+/// `(target, test)` for every configured line, in configuration order.
+fn configured() -> Vec<(&'static str, &'static str)> {
+    LIST.lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.split_once(' ').expect("`<target> <test>`"))
+        .collect()
+}
+
+#[trace("FR-047-AC-1")]
 #[test]
-fn list_includes_quire_cli_and_linked_quire_rs_cases() {
+fn list_prints_the_configured_normal_suite_tests() {
+    let home = tempfile::tempdir().expect("empty HOME");
     let output = quire()
+        .env("HOME", home.path())
         .args(["selftest", "--list"])
         .output()
         .expect("selftest list starts");
@@ -22,15 +37,15 @@ fn list_includes_quire_cli_and_linked_quire_rs_cases() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let list = String::from_utf8(output.stdout).expect("case list is UTF-8");
-    assert!(list.contains("parse-empty-input\tquire-cli"), "{list}");
-    assert!(
-        list.contains("fr-032-placeholder-detection\tquire-rs"),
-        "{list}"
-    );
+    let listed = String::from_utf8(output.stdout).expect("case list is UTF-8");
+    let expected = configured()
+        .into_iter()
+        .map(|(_, id)| format!("{id}\n"))
+        .collect::<String>();
+    assert_eq!(listed, expected);
 }
 
-#[trace("FR-047-AC-10")]
+#[trace("FR-047-AC-3")]
 #[test]
 fn unknown_case_is_rejected_before_a_result_file_is_created() {
     let dir = tempfile::tempdir().expect("temporary directory");
@@ -46,111 +61,360 @@ fn unknown_case_is_rejected_before_a_result_file_is_created() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(
-        !result_path.exists(),
-        "the runner must reject unknown ids before creating an output file"
-    );
+    assert!(output.stdout.is_empty(), "a refusal prints no output");
+    assert!(!result_path.exists(), "no record for a refused selection");
 }
 
-#[trace("FR-047-AC-2", "FR-047-AC-4", "FR-047-AC-6")]
-// Execution-dependent self-test cases need the Linux containment sandbox.
-#[cfg(target_os = "linux")]
-#[test]
-fn explicit_output_is_the_only_run_record_stream_with_empty_home() {
-    let dir = tempfile::tempdir().expect("temporary directory");
-    let empty_home = dir.path().join("home");
-    fs::create_dir(&empty_home).expect("empty HOME");
-    let result_path = dir.path().join("run.json");
-    let output = quire()
-        .current_dir(&dir)
-        .env("HOME", &empty_home)
-        .args(["selftest", "--run", "--out"])
-        .arg(&result_path)
-        .output()
-        .expect("selftest process starts");
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(output.stdout.is_empty(), "run result leaked to stdout");
-    let record_bytes = fs::read(&result_path).expect("run result is retained at --out");
-    let record: Value = serde_json::from_slice(&record_bytes).expect("valid JSON record");
-    assert_eq!(record["schemaVersion"], 1);
-    assert_eq!(record["tool"], "quire");
-    assert_eq!(record["suite"], "SELFTEST");
-    assert!(record["toolVersion"]
-        .as_str()
-        .is_some_and(|s| !s.is_empty()));
-    let timestamp = record["timestamp"].as_str().expect("timestamp is a string");
-    assert!(
-        time::OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339)
-            .is_ok()
-    );
-    assert!(record["retainedLocation"]
-        .as_str()
-        .is_some_and(|location| std::path::Path::new(location).is_absolute()));
-    assert_eq!(record["results"].as_array().map(Vec::len), Some(2));
-    assert!(record["results"]
-        .as_array()
-        .is_some_and(|cases| { cases.iter().all(|case| case["status"] == "pass") }));
-    assert!(record["results"]
-        .as_array()
-        .is_some_and(|cases| { cases.iter().all(|case| case["stderr"].is_string()) }));
-}
+/// Runner stand-ins need a Unix shell, and only Linux runs self-tests.
+#[cfg(all(target_os = "linux", not(selftest_runner)))]
+mod runners {
+    use std::collections::BTreeMap;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Output;
 
-#[trace("FR-047-AC-11")]
-// Execution-dependent self-test cases need the Linux containment sandbox.
-#[cfg(target_os = "linux")]
-#[test]
-fn retained_anomaly_set_joins_only_the_two_owning_repositories() {
-    let dir = tempfile::tempdir().expect("temporary directory");
-    let output_path = dir.path().join("run.json");
-    let output = quire()
-        .current_dir(&dir)
-        .args(["selftest", "--run", "--out"])
-        .arg(&output_path)
-        .output()
-        .expect("selftest process starts");
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    use ix_trace_rs::trace;
+    use serde_json::Value;
+    use tempfile::TempDir;
 
-    let record: Value = serde_json::from_slice(&fs::read(output_path).expect("run record"))
-        .expect("valid run record");
-    let set = &record["anomalySet"];
-    assert_eq!(set["provided"], true);
-    assert_eq!(set["producerVersion"], record["toolVersion"]);
-    let documents = set["documents"].as_array().expect("document array");
-    assert!(!documents.is_empty());
-    assert!(documents.iter().all(|document| {
-        document["raw"].is_string()
-            && (document["path"]
-                .as_str()
-                .is_some_and(|path| path.starts_with("quire-cli/spec/anomalies/"))
-                || document["path"]
-                    .as_str()
-                    .is_some_and(|path| path.starts_with("quire-rs/spec/anomalies/")))
-    }));
-    assert!(documents.iter().all(|document| {
-        !document["path"]
-            .as_str()
-            .is_some_and(|path| path.contains("quoin"))
-    }));
-    assert!(documents.iter().any(|document| {
-        document["path"] == "quire-cli/spec/anomalies/AN-001-dispatch-only-verification.md"
-            && document["raw"]
-                == include_str!("../spec/anomalies/AN-001-dispatch-only-verification.md")
-    }));
-    for source in quire_rs::selftest::embedded_anomaly_documents() {
-        let path = format!("quire-rs/{}", source.path);
-        assert!(
-            documents
+    use super::{configured, quire};
+
+    const PASS: &str = "echo 'test result: ok. 1 passed; 0 failed; 0 ignored'";
+
+    struct Install {
+        dir: TempDir,
+    }
+
+    impl Install {
+        fn empty() -> Self {
+            Self {
+                dir: tempfile::tempdir().expect("temporary directory"),
+            }
+        }
+
+        /// A runner per configured target. Each lists its configured tests and
+        /// runs `body` for the one selected, with its id in `$2`.
+        fn with_body(body: &str) -> Self {
+            let install = Self::empty();
+            let mut targets: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+            for (target, id) in configured() {
+                targets.entry(target).or_default().push(id);
+            }
+            for (target, ids) in targets {
+                install.runner(target, &ids, body);
+            }
+            install
+        }
+
+        fn runner(&self, target: &str, ids: &[&str], body: &str) {
+            let directory = self.runner_directory();
+            fs::create_dir_all(&directory).expect("runner directory");
+            let listing = ids
                 .iter()
-                .any(|document| { document["path"] == path && document["raw"] == source.content }),
-            "missing source record {path}"
+                .map(|id| format!("echo '{id}: test'\n"))
+                .collect::<String>();
+            let path = directory.join(target);
+            fs::write(
+                &path,
+                format!("#!/bin/sh\nif [ \"$1\" = --list ]; then\n{listing}exit 0\nfi\n{body}\n"),
+            )
+            .expect("write runner");
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod runner");
+        }
+
+        fn runner_directory(&self) -> PathBuf {
+            self.dir
+                .path()
+                .join("cache/quire/selftest")
+                .join(format!("v{}", env!("CARGO_PKG_VERSION")))
+                .join(env!("QUIRE_TARGET"))
+        }
+
+        fn path(&self) -> &Path {
+            self.dir.path()
+        }
+
+        /// `quire selftest --run <args>` from a directory outside any checkout.
+        fn run(&self, args: &[&str]) -> Output {
+            let home = self.path().join("home");
+            fs::create_dir_all(&home).expect("HOME");
+            quire()
+                .current_dir(self.path())
+                .env("HOME", home)
+                .env("QUIRE_SELFTEST_CACHE_DIR", self.path().join("cache"))
+                .args(["selftest", "--run"])
+                .args(args)
+                .output()
+                .expect("selftest process starts")
+        }
+
+        fn record(&self) -> Value {
+            let bytes = fs::read(self.path().join("run.json")).expect("run record");
+            serde_json::from_slice(&bytes).expect("record is JSON")
+        }
+    }
+
+    fn stderr(output: &Output) -> String {
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    }
+
+    fn results(record: &Value) -> Vec<(&str, &str)> {
+        record["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .map(|case| {
+                (
+                    case["id"].as_str().expect("id"),
+                    case["status"].as_str().expect("status"),
+                )
+            })
+            .collect()
+    }
+
+    #[trace("FR-047-AC-4", "FR-047-AC-5", "FR-047-AC-8")]
+    #[test]
+    fn run_drives_every_configured_runner_against_this_binary_from_an_empty_home() {
+        // The stand-in reports what the command gave it.
+        let install = Install::with_body(&format!(
+            "echo \"binary=$QUIRE_SELFTEST_BINARY home=$(ls -A \"$HOME\" | wc -l) \
+             cwd=$(ls -A . | wc -l) ceiling=$([ \"$GIT_CEILING_DIRECTORIES\" = \"$(dirname \"$PWD\")\" ] && echo parent)\" >&2\n{PASS}"
+        ));
+        let output = install.run(&["--out", "run.json"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert!(output.stdout.is_empty(), "record leaked to stdout");
+
+        let record = install.record();
+        assert_eq!(record["tool"], "quire");
+        assert_eq!(record["suite"], "SELFTEST");
+        assert!(record["toolVersion"]
+            .as_str()
+            .is_some_and(|v| v.contains(env!("CARGO_PKG_VERSION"))));
+        let expected = configured()
+            .into_iter()
+            .map(|(_, id)| (id, "pass"))
+            .collect::<Vec<_>>();
+        assert_eq!(results(&record), expected);
+
+        let first = &record["results"][0];
+        assert_eq!(first["criteria"], serde_json::json!(["FR-047-AC-1"]));
+        let seen = first["stderr"].as_str().expect("stderr");
+        let binary = fs::canonicalize(super::common::quire_binary()).expect("binary");
+        assert!(
+            seen.contains(&format!(
+                "binary={} home=0 cwd=0 ceiling=parent",
+                binary.display()
+            )),
+            "{seen}"
         );
+    }
+
+    #[trace("FR-047-AC-3")]
+    #[test]
+    fn named_cases_run_once_each_in_configuration_order() {
+        let install = Install::with_body(PASS);
+        let ids = configured();
+        let (first, second) = (ids[0].1, ids[3].1);
+        let output = install.run(&[
+            "--case", second, "--case", first, "--case", second, "--out", "run.json",
+        ]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert_eq!(
+            results(&install.record()),
+            [(first, "pass"), (second, "pass")]
+        );
+    }
+
+    #[trace("FR-047-AC-2")]
+    #[test]
+    fn a_missing_runner_stops_the_run_before_any_test() {
+        let install = Install::empty();
+        let output = install.run(&["--out", "run.json"]);
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        let message = stderr(&output);
+        let asset = format!(
+            "quire-selftest-runner-v{}-{}.tar.gz",
+            env!("CARGO_PKG_VERSION"),
+            env!("QUIRE_TARGET")
+        );
+        assert!(message.contains(&asset), "{message}");
+        assert!(
+            message.contains(&install.runner_directory().display().to_string()),
+            "{message}"
+        );
+        assert!(!install.path().join("run.json").exists());
+    }
+
+    #[trace("FR-047-AC-2")]
+    #[test]
+    fn a_runner_without_the_configured_test_stops_the_run_before_any_test() {
+        let install = Install::with_body(PASS);
+        let (target, id) = configured()[0];
+        install.runner(target, &["some_other_test"], PASS);
+        let output = install.run(&["--out", "run.json"]);
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert!(stderr(&output).contains(id), "{}", stderr(&output));
+        assert!(!install.path().join("run.json").exists());
+    }
+
+    #[trace("FR-047-AC-6")]
+    #[test]
+    fn a_failing_or_silent_test_is_recorded_and_the_rest_still_run() {
+        let ids = configured();
+        let (failing, silent) = (ids[0].1, ids[1].1);
+        let install = Install::with_body(&format!(
+            "case \"$2\" in\n\
+             {failing}) echo 'test result: FAILED. 0 passed; 1 failed; 0 ignored'; exit 101 ;;\n\
+             {silent}) exit 0 ;;\n\
+             *) {PASS} ;;\nesac"
+        ));
+        let output = install.run(&["--out", "run.json"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let record = install.record();
+        let results = results(&record);
+        assert_eq!(results.len(), ids.len());
+        assert_eq!(results[0], (failing, "fail"));
+        assert_eq!(results[1], (silent, "error"));
+        assert!(results[2..].iter().all(|(_, status)| *status == "pass"));
+        assert!(record["results"][0]["detail"]
+            .as_str()
+            .is_some_and(|detail| detail.contains("1 failed")));
+    }
+
+    #[trace("FR-047-AC-8")]
+    #[test]
+    fn without_a_destination_no_test_starts() {
+        let install = Install::with_body("touch \"$0.ran\"");
+        let output = install.run(&[]);
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert!(stderr(&output).contains("--out"), "{}", stderr(&output));
+        let ran = fs::read_dir(install.runner_directory())
+            .expect("runners")
+            .filter_map(Result::ok)
+            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "ran"));
+        assert!(!ran, "a test started with nowhere to retain its record");
+    }
+
+    #[trace("FR-047-AC-8")]
+    #[test]
+    fn an_evidence_store_retains_the_record_and_echoes_it() {
+        let install = Install::with_body(PASS);
+        fs::create_dir_all(install.path().join("spec/evidence")).expect("evidence store");
+        let output = install.run(&[]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let runs = install.path().join("spec/evidence/runs/SELFTEST");
+        let retained = fs::read_dir(runs)
+            .expect("runs directory")
+            .next()
+            .expect("one record")
+            .expect("entry");
+        assert_eq!(
+            fs::read(retained.path()).expect("record"),
+            output.stdout,
+            "stdout carries the retained bytes"
+        );
+    }
+
+    #[trace("FR-047-AC-9")]
+    #[test]
+    fn the_record_carries_the_embedded_anomaly_documents() {
+        let install = Install::with_body(PASS);
+        let output = install.run(&["--out", "run.json"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let record = install.record();
+        let set = &record["anomalySet"];
+        assert_eq!(set["provided"], true);
+        assert_eq!(set["producerVersion"], record["toolVersion"]);
+        let documents = set["documents"].as_array().expect("document array");
+        assert!(documents.iter().any(|document| {
+            document["path"] == "quire-cli/spec/anomalies/AN-001-dispatch-only-verification.md"
+                && document["raw"]
+                    == include_str!("../spec/anomalies/AN-001-dispatch-only-verification.md")
+        }));
+        for source in quire_rs::selftest::embedded_anomaly_documents() {
+            let path = format!("quire-rs/{}", source.path);
+            assert!(
+                documents
+                    .iter()
+                    .any(|document| document["path"] == path && document["raw"] == source.content),
+                "missing source record {path}"
+            );
+        }
+    }
+}
+
+#[cfg(not(selftest_runner))]
+mod configuration {
+    use ix_trace_rs::trace;
+
+    use super::build_selftest::{listed_tests, ListedTest};
+
+    const SOURCE: &str = "fn helper() {}\n\n\
+        // A comment; with a semicolon.\n\
+        #[trace(\"FR-001-AC-1\", \"FR-002-AC-2\")]\n#[test]\nfn traced() {}\n\
+        #[test]\nfn untraced() {}\n\
+        #[trace(\"FR-001\")]\n#[test]\nfn requirement_only() {}\n\
+        #[trace(\"FR-001-AC-1\")]\n#[cfg(not(selftest_runner))]\n#[test]\nfn kept_out() {}\n\
+        #[trace(\"FR-001-AC-1\")]\n#[ignore]\n#[test]\nfn ignored() {}\n";
+
+    fn read(list: &str) -> Result<Vec<ListedTest>, String> {
+        listed_tests(list, |_| Ok(SOURCE.to_owned()))
+    }
+
+    #[trace("FR-047-AC-10")]
+    #[test]
+    fn a_listed_test_takes_its_criteria_from_its_trace_attribute() {
+        let tests = read("# comment\n\ncli_x traced\n").expect("list");
+        assert_eq!(tests.len(), 1);
+        assert_eq!(tests[0].criteria, ["FR-001-AC-1", "FR-002-AC-2"]);
+    }
+
+    #[trace("FR-047-AC-10")]
+    #[test]
+    fn an_unusable_list_is_refused() {
+        for (list, why) in [
+            ("cli_x absent\n", "no traced test absent"),
+            ("cli_x untraced\n", "no traced test untraced"),
+            ("cli_x requirement_only\n", "not an acceptance criterion"),
+            ("cli_x traced\ncli_y traced\n", "listed twice"),
+            ("traced\n", "is not `<target> <test>`"),
+            ("# nothing\n", "names no test"),
+            ("cli_x kept_out\n", "no runner would run"),
+            ("cli_x ignored\n", "no runner would run"),
+        ] {
+            let error = read(list).expect_err(list);
+            assert!(error.contains(why), "{list:?}: {error}");
+        }
+    }
+
+    /// Every criterion the shipped record can name is a row of a spec table.
+    #[trace("FR-047-AC-10")]
+    #[test]
+    fn every_listed_criterion_is_defined_in_the_spec() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut spec = String::new();
+        for directory in ["spec/functional", "spec/non-functional"] {
+            for entry in std::fs::read_dir(root.join(directory)).expect("spec directory") {
+                let path = entry.expect("spec entry").path();
+                if path.is_file() {
+                    spec.push_str(&std::fs::read_to_string(path).expect("spec document"));
+                }
+            }
+        }
+        let tests = listed_tests(super::LIST, |target| {
+            std::fs::read_to_string(root.join(format!("tests/{target}.rs")))
+                .map_err(|error| error.to_string())
+        })
+        .expect("configured list");
+        for test in tests {
+            for criterion in test.criteria {
+                assert!(
+                    spec.contains(&format!("\n| {criterion} |")),
+                    "{} traces {criterion}, which no spec table defines",
+                    test.id
+                );
+            }
+        }
     }
 }

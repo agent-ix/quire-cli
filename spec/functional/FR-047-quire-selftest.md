@@ -3,13 +3,11 @@ id: FR-047
 title: "Run quire self-tests against the installed binary"
 type: FR
 relationships:
-  - target: "ix://agent-ix/quoin/FR-229"
+  - target: "ix://agent-ix/quoin/FR-235"
     type: "references"
-  - target: "ix://agent-ix/quoin/FR-230"
+  - target: "ix://agent-ix/quoin/FR-236"
     type: "references"
-  - target: "ix://agent-ix/quoin/NFR-042"
-    type: "constrains"
-  - target: "ix://agent-ix/quoin/NFR-043"
+  - target: "ix://agent-ix/quoin/NFR-044"
     type: "constrains"
 ---
 
@@ -17,115 +15,115 @@ relationships:
 
 ## Description
 
-The `quire` CLI SHALL let a user list and run the quire-cli and quire-rs
-self-test cases shipped with the installed binary, so the user can verify
-those tools without checking out either source repository. Quoin
-[FR-229](ix://agent-ix/quoin/FR-229) defines shared case layout, execution,
-comparison, status, and trace-marker behavior. Quoin
-[FR-230](ix://agent-ix/quoin/FR-230) defines the versioned run-record format
-and canonical retention. This requirement defines the quire-specific entry
-point, case ownership, and embedding boundary. Quoin [FR-217](ix://agent-ix/quoin/FR-217)
-owns combined validation reporting.
+When a user requests `quire selftest --list` or `quire selftest --run`, the
+`quire` CLI SHALL list or run a configured subset of its normal test suite
+against the installed binary, so the user can check that binary without a
+source checkout. Quoin [FR-235](ix://agent-ix/quoin/FR-235) defines the same
+check for `quoin`, and Quoin [FR-236](ix://agent-ix/quoin/FR-236) defines the
+run record.
 
 ## Inputs
 
 - The installed `quire` binary
-- Case selection using the options defined by Quoin [FR-229](ix://agent-ix/quoin/FR-229)
-- An optional `--out <file>` path for the Quoin [FR-230](ix://agent-ix/quoin/FR-230)
-  run record; it is required when no repository evidence store is available
+- The self-test runner files of the same version and target, installed locally
+- Zero or more `--case <case-id>` options
+- An optional `--out <file>` destination for the run record; it is required when
+  no repository evidence store is available
 
 ## Outputs
 
-- The quire-cli and quire-rs case list for `quire selftest --list`
-- A Quoin FR-230 run record from `quire selftest --run`, written to `--out <file>`
-  when supplied or to standard output otherwise
+- The configured test ids from `quire selftest --list`
+- An FR-236 run record from `quire selftest --run`
+- A non-zero exit status when any selected test does not pass
 
 ## Behavior
 
-- `quire selftest --list` SHALL identify the cases available from the installed
-  binary.
-- The `quire` CLI SHALL run every available case when no `--case` option is
-  supplied. When one or more `--case <case-id>` options are supplied, it SHALL
-  run only the named cases, once each, in declaration order.
-- When a selected case id is unknown, the `quire` CLI SHALL reject it before
-  starting any case and SHALL name the id in its error.
-- The quire-cli repository SHALL own and embed its self-test cases. The linked
-  quire-rs crate SHALL expose quire-rs-owned cases, authored and maintained in
-  the quire-rs repository, to the installed `quire` binary.
-- The `quire` CLI SHALL include at least one quire-rs-owned case exposed by the
-  linked crate in its initial self-test case set.
-- The quire-rs repository SHALL own the case source. Its trace marker SHALL
-  identify an acceptance criterion in a quire-rs FR.
-- A case or its result SHALL NOT constitute or imply an accepted
-  `FeatureRiskRating`. Only the named-person workflow accepts a rating.
-- The quire-cli repository SHALL NOT copy cases from quire-rs or qa-corpus.
-- The quire-rs repository SHALL NOT copy cases from quire-cli or qa-corpus.
-- For every case, its repository SHALL maintain a `required-tools` file at
-  the case root. The file SHALL list required external executable names, one
-  bare name per line in lexical order; an empty file means no external tools
-  are required.
-- The runner SHALL resolve each name against the `PATH` inherited by
-  `quire selftest` in declaration order and SHALL consider it available only
-  when the first matching path is a regular executable file.
-- If any declared tool is unavailable, the runner SHALL skip that case script
-  and record `not-executed` with the missing executable name and reason in the
-  Quoin FR-230 run record. The runner SHALL NOT count the case as passing.
-- If every declared tool is available, the runner SHALL run the case. The
-  runner SHALL report execution failures according to Quoin
-  [FR-229](ix://agent-ix/quoin/FR-229).
-- The CLI SHALL implement the quire-cli case execution boundary required by
-  Quoin [FR-229](ix://agent-ix/quoin/FR-229): each case process SHALL run under
-  an operating-system-enforced write sandbox on Linux that permits
-  writes beneath its `$CASE_TMP` directory and denies writes elsewhere. The
-  sandbox SHALL expose denied write attempts to the runner so the run record
-  marks that case `error` and identifies the attempted path, even if the case
-  script handles the denial and exits successfully. On macOS, Windows, or any
-  other unsupported operating system, `quire selftest --run` SHALL fail closed
-  with `unsupported-platform` before starting a case and SHALL NOT report a
-  case as passed. `quire selftest --list` MAY list embedded cases on an
-  unsupported operating system; listing SHALL NOT imply that they can run
-  there.
-- `quire selftest --run` SHALL write each run record in the format and with
-  the retention behavior defined by Quoin
-  [FR-230](ix://agent-ix/quoin/FR-230). The `quire` command SHALL NOT assign
-  process-risk ratings or generate the combined
-  validation report, whose behavior is defined by Quoin
-  [FR-217](ix://agent-ix/quoin/FR-217), [FR-218](ix://agent-ix/quoin/FR-218),
-  [FR-219](ix://agent-ix/quoin/FR-219), and
-  [FR-220](ix://agent-ix/quoin/FR-220).
-- Each run record SHALL carry the authored anomaly documents embedded by
-  quire-cli and exposed by its linked quire-rs crate. The documents SHALL retain
-  their exact raw text and use stable source-qualified paths rooted at
-  `quire-cli/` or `quire-rs/`. The anomaly set's `producerVersion` SHALL equal
-  the run record's `toolVersion`. Quire CLI SHALL NOT add Quoin-owned anomaly
-  documents to this set; Quoin FR-217 consumes the retained set when producing
-  the combined validation report.
-- The runner SHALL materialize cases from resources embedded in the installed
-  binary. The runner SHALL NOT require a source checkout or network access,
-  as specified by Quoin [NFR-042](ix://agent-ix/quoin/NFR-042).
+### The configured tests
+
+- The file `selftest-tests.txt` SHALL be the only list of shipped tests. Each
+  entry names a test target and a test of the normal suite under `tests/`.
+- A listed test's criteria SHALL be the ids of its trace attribute. The build
+  SHALL fail when a listed test is absent, is untraced, traces an id that is
+  not an acceptance criterion, is listed twice, or is one a runner would not run
+  (`#[ignore]` or a runner-build exclusion). A listed criterion SHALL be a row
+  of a spec table.
+- A listed test SHALL drive the `quire` binary under test as a subprocess,
+  write or compile in its own inputs, and use no `quire-cli` or `quire-rs`
+  library code, network or source checkout. It SHALL NOT require Git or another
+  external tool, and its result SHALL NOT depend on one: the `quire` binary may
+  start `git` where it is installed.
+- `quire selftest` SHALL NOT embed or materialize a separate set of cases.
+
+### Runner files
+
+- Each release SHALL publish, for each supported Linux target, one archive
+  `quire-selftest-runner-v<version>-<target>.tar.gz` holding one runner
+  executable per listed test target.
+- A runner SHALL take the binary under test from `QUIRE_SELFTEST_BINARY` and
+  SHALL hold no path to a build-tree binary.
+- `quire selftest --run` SHALL use only runners installed at
+  `<cache>/quire/selftest/v<version>/<target>/`, where `<cache>` is
+  `QUIRE_SELFTEST_CACHE_DIR`, else `XDG_CACHE_HOME`, else `$HOME/.cache`.
+- `quire selftest --run` SHALL make no network request.
+- When a selected test's runner is absent, or does not hold that test, the
+  command SHALL fail before starting any test. When a runner file is absent it
+  SHALL name the release asset and the directory to extract it into.
+
+### Running
+
+- With no `--case`, the command SHALL run every configured test. With `--case`,
+  it SHALL run only the named tests, once each, in configuration order. It
+  SHALL reject an unknown id by name before starting any test.
+- Each test SHALL run in its own process group, from an empty temporary
+  directory, with an empty `HOME`, and with `QUIRE_SELFTEST_BINARY` naming the
+  running `quire` executable. Git discovery SHALL NOT reach above that
+  temporary directory's parent.
+- A test that passes SHALL be recorded as `pass`, a test that fails as `fail`,
+  and a test whose runner reports no outcome for it as `error`.
+- A test that runs for 60 seconds SHALL be recorded as `error`, its process
+  group SHALL be killed, and the remaining tests SHALL run. A process that left
+  the group and still holds the test's output SHALL NOT hold up the run.
+- On an operating system other than Linux, `quire selftest --run` SHALL fail
+  with `unsupported-platform` before starting any test. `--list` MAY still list
+  the configured tests.
+
+### The run record
+
+- The record SHALL be written in the form of Quoin FR-236, with each result's
+  id, status, criteria, detail and captured standard error.
+- With a repository evidence store (`spec/evidence/`), the command SHALL retain
+  the record under it and, without `--out`, also write it to standard output.
+  With `--out <file>`, it SHALL write the record to that file and none to
+  standard output. With neither, it SHALL reject the run before starting a
+  test.
+- The record SHALL carry the authored anomaly documents embedded by `quire-cli`
+  and by its linked `quire-rs` crate, with exact raw text and paths rooted at
+  `quire-cli/` or `quire-rs/`. The set's `producerVersion` SHALL equal the
+  record's `toolVersion`.
+- A result SHALL state test outcomes only; it SHALL NOT assign or accept a risk
+  rating.
 
 ## Acceptance Criteria
 
 | ID | Criteria | Verification |
 | --- | --- | --- |
-| FR-047-AC-1 | Given `quire selftest --list`, the command lists quire-cli-owned cases and quire-rs-owned cases exposed by the linked crate; `quire selftest --run` delegates shared case execution and result semantics to Quoin FR-229 and writes the resulting run record as defined by Quoin FR-230. | Test |
-| FR-047-AC-2 | Given an installed `quire` binary on Linux and an empty `HOME`, `quire selftest --list` uses only embedded quire-cli and quire-rs cases; `quire selftest --run --out <path>` uses those cases and retains its record without source checkout or network access. Without a repository evidence store or `--out`, the command rejects before starting any case. | Test |
-| FR-047-AC-3 | Given one untagged case in each owning repository, `quire matrix --repo agent-ix/quire-cli=<quire-cli-root> --repo agent-ix/quire-rs=<quire-rs-root> --strict` reports both cases as untagged with their source repository identities; trace tags remain in each repository's own selftest sources, and no case is copied between repositories. | Test |
-| FR-047-AC-4 | Given a quire self-test run, `quire selftest --run` emits a run record conforming to Quoin FR-230; `--out <file>` writes those exact retained JSON bytes to the named file and emits no run-result JSON to stdout, while omitting `--out` writes those bytes to stdout only when a repository evidence store is available; without a store, the command rejects before starting any case. | Test |
-| FR-047-AC-5 | Given a case declaring an executable absent from `PATH`, `quire selftest --run` skips its script and records `not-executed` with the missing executable name and reason; given all declared executables available, the runner executes the case under Quoin FR-229 semantics. | Test |
-| FR-047-AC-6 | On Linux, given networking disabled and `HOME` set to an empty directory, the installed binary lists and runs its self-tests without making a network request or requiring a source checkout. | Test |
-| FR-047-AC-7 | Inspection of the embedded case resources finds quire-cli cases sourced from this repository and quire-rs cases sourced from the quire-rs repository, with no cases copied between repositories or from qa-corpus. | Inspection |
-| FR-047-AC-8 | Given run results from quire-cli and quire-rs, the `quire` self-test output contains only its own case/run evidence and does not generate or duplicate the combined tool validation report or its engineering-assurance and filament-analyze report behavior. | Inspection |
-| FR-047-AC-9 | On Linux, given a case script that attempts to create a file at a parent-relative path and at an absolute path outside `$CASE_TMP`, the OS-enforced sandbox denies both writes, leaves both target paths absent, and the retained run record marks the case `error` with each denied path even when the script handles both denials and exits 0. On macOS, Windows, or another unsupported operating system, the CLI fails closed before case execution and reports no case as passed. | Test |
-| FR-047-AC-10 | Given no `--case` option, `quire selftest --run` runs all available quire-cli and quire-rs cases; given repeated `--case <id>` options, it runs only the named available cases once each in declaration order, and an unknown id is rejected before any case starts and named in the error. The initial case set includes at least one quire-rs-owned case whose trace marker names a quire-rs acceptance criterion; its source and trace remain in quire-rs, and listing or running it does not imply an accepted risk rating. | Test |
-| FR-047-AC-11 | Given a selftest run, its anomaly set contains each authored anomaly document embedded by quire-cli and linked quire-rs with exact raw text and stable paths prefixed by the owning source repository; it contains no Quoin records, and its `producerVersion` exactly equals the run record's `toolVersion`. | Test |
+| FR-047-AC-1 | Given no installed runner, `quire selftest --list` prints the test names of `selftest-tests.txt`, one per line, in file order. | Test |
+| FR-047-AC-2 | Given an absent runner, or a runner that does not hold a selected test, `quire selftest --run` starts no test, writes no record and exits non-zero; for an absent runner the message names the release asset and its install directory. | Test |
+| FR-047-AC-3 | Given repeated `--case` options, only the named tests run, once each, in configuration order; an unknown id is rejected by name before any test starts. | Test |
+| FR-047-AC-4 | Given installed runners, `quire selftest --run` runs every configured test and records each result with its id, status and traced criteria. | Test |
+| FR-047-AC-5 | Each test runs from an empty temporary directory, with an empty `HOME`, with `QUIRE_SELFTEST_BINARY` naming the running `quire` executable, and with Git discovery stopped at the temporary root, with no source checkout. | Test |
+| FR-047-AC-6 | A failing test is recorded `fail`, a runner that reports no outcome is recorded `error`, the other tests still run, and the command exits non-zero. | Test |
+| FR-047-AC-7 | A test over its time limit is recorded `error` with a timeout detail, its descendants are killed, and the command goes on; a descendant that left the process group and holds the output does not hang the command. | Test |
+| FR-047-AC-8 | The record is retained in the evidence store or at `--out`, as stated under "The run record"; with neither, no test starts. | Test |
+| FR-047-AC-9 | The record's anomaly set holds each anomaly document of `quire-cli` and `quire-rs` with exact text and source-rooted path, and its `producerVersion` equals `toolVersion`. | Test |
+| FR-047-AC-10 | A list entry that is absent, untraced, traced to a non-criterion id, repeated or not run by a runner, and a list with no entry, are each refused; every listed criterion is a row of a spec table. | Test |
+| FR-047-AC-11 | The release workflow builds one runner per listed target for each Linux target and publishes them as a release asset. | Test |
+| FR-047-AC-12 | On macOS, Windows or another operating system, `quire selftest --run` fails with `unsupported-platform` before starting a test. | Test |
 
 ## Dependencies
 
-- **Upstream**: Quoin [FR-229](ix://agent-ix/quoin/FR-229) defines the shared
-  self-test case conventions; Quoin [FR-230](ix://agent-ix/quoin/FR-230)
-  defines canonical retained run records; Quoin [NFR-042](ix://agent-ix/quoin/NFR-042)
-  and [NFR-043](ix://agent-ix/quoin/NFR-043) constrain offline execution and
-  fixture ownership; quire-rs owns its embedded self-test cases.
+- **Upstream**: Quoin [FR-235](ix://agent-ix/quoin/FR-235) and
+  [FR-236](ix://agent-ix/quoin/FR-236); Quoin
+  [NFR-044](ix://agent-ix/quoin/NFR-044) for offline execution.
 - **Downstream**: Quoin [FR-217](ix://agent-ix/quoin/FR-217) consumes retained
-  quire-cli and quire-rs run evidence for the combined validation report.
+  run records.

@@ -58,13 +58,11 @@ fn edit_by_heading_replaces_body_and_leaves_rest_byte_identical() {
         .success();
     let out = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
 
-    // The edited body is present...
-    assert!(out.contains("new description text"));
-    assert!(!out.contains("old description"));
-    // ...and every untouched region is byte-identical.
-    assert!(out.starts_with("---\nid: FR-012\ntype: FR\n---\n"));
-    assert!(out.contains("## Behavior {#blk-behavior}\n\nold behavior\n"));
-    assert!(out.contains("| FR-012-AC-1 | TODO | Integration Test |"));
+    // The whole document, with only the section body replaced.
+    assert_eq!(
+        out,
+        EDIT_DOC.replace("\nold description\n\n", "\nnew description text\n")
+    );
 }
 
 // FR-012-AC-3: `edit --out <input>` edits the document in place.
