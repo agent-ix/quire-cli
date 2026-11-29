@@ -149,6 +149,15 @@ def resolve_locked_build() -> str | None:
     return None
 
 
+def app_version() -> str:
+    """The version of the quire-cli under test, from its package manifest."""
+    manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version = "([^"]+)"$', manifest, re.MULTILINE)
+    if match is None:
+        raise ValueError("Cargo.toml states no package version")
+    return match.group(1)
+
+
 def timestamp() -> str:
     return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -316,7 +325,8 @@ def main() -> int:
             "--suite",
             SUITE,
             "--tool",
-            f"quire-cli test-export-real ({tool_versions['cargo']}; quoin {tool_versions['quoin']})",
+            # `quoin evidence record` takes a name followed by one exact version.
+            f"quire-cli test-export-real {app_version()}",
             "--adapter",
             "entries",
             "--kind",
