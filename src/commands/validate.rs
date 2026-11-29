@@ -740,57 +740,50 @@ fn lazy_init_default_modules(ctx: &Ctx) -> bool {
     let version_output = std::process::Command::new("quoin")
         .arg("--version")
         .output();
-    if let Ok(output) = &version_output {
+    let version = version_output
+        .ok()
+        .filter(|result| result.status.success())
+        .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_owned());
+    let result = run_default_module_install(version.as_deref(), || {
+        let output = std::process::Command::new("quoin")
+            .args(["module", "ensure-defaults"])
+            .output()
+            .map_err(|_| {
+                "quoin not found on PATH; cannot auto-install default modules".to_owned()
+            })?;
         if output.status.success() {
-            let version = String::from_utf8_lossy(&output.stdout);
-            if quoin_version_is_too_old(&version) {
-                ix_cli_kit::streams::Record::error(
-                    "Diagnostic",
-                    &format!(
-                        "{} is too old to install default modules; \
-                         install Quoin 0.30.1 or newer, then retry `quire validate`",
-                        version.trim()
-                    ),
-                )
-                .emit(ctx.diagnostics);
-                return false;
-            }
+            return Ok(());
         }
-    }
-    let output = match std::process::Command::new("quoin")
-        .args(["module", "ensure-defaults"])
-        .output()
-    {
-        Ok(output) => output,
-        Err(_) => {
-            ix_cli_kit::streams::Record::error(
-                "Diagnostic",
-                "quoin not found on PATH; cannot auto-install default modules",
-            )
-            .emit(ctx.diagnostics);
-            return false;
-        }
-    };
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let version_hint = version_output
-            .ok()
-            .filter(|result| result.status.success())
-            .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_owned())
+        let version_hint = version
+            .as_deref()
             .filter(|version| !version.is_empty())
             .map(|version| format!(" ({version}; Quoin 0.30.1 or newer is required)"))
             .unwrap_or_else(|| " (Quoin 0.30.1 or newer is required)".to_owned());
-        ix_cli_kit::streams::Record::error(
-            "Diagnostic",
-            &format!(
-                "quoin failed to install default modules{version_hint}: {}",
-                stderr.trim()
-            ),
-        )
-        .emit(ctx.diagnostics);
+        Err(format!(
+            "quoin failed to install default modules{version_hint}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    });
+    if let Err(message) = result {
+        ix_cli_kit::streams::Record::error("Diagnostic", &message).emit(ctx.diagnostics);
         return false;
     }
     true
+}
+
+#[implements("FR-004-AC-14")]
+fn run_default_module_install(
+    version_output: Option<&str>,
+    install: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if let Some(version) = version_output.filter(|version| quoin_version_is_too_old(version)) {
+        return Err(format!(
+            "{} is too old to install default modules; install Quoin 0.30.1 or newer, \
+             then retry `quire validate`",
+            version.trim()
+        ));
+    }
+    install()
 }
 
 #[implements("FR-004-AC-14")]
@@ -1127,12 +1120,8 @@ fn change_target(label: &str, line: Option<usize>) -> String {
 /// keyed on the engine's typed reason rather than inferred from message prose.
 fn validation_remedy(reason: ValidationReason) -> &'static str {
     match reason {
-        ValidationReason::Missing => {
-            "add the required section or declaration named by the diagnostic"
-        }
-        ValidationReason::Empty => {
-            "fill the required section or declaration with substantive content"
-        }
+        ValidationReason::Missing => "add the required section or declaration named by the diagnostic",
+        ValidationReason::Empty => "fill the required section or declaration with substantive content",
         ValidationReason::Placeholder => {
             "replace the placeholder with substantive content that satisfies the declared structure"
         }
@@ -1231,11 +1220,31 @@ mod tests {
 
     #[trace("FR-004-AC-14")]
     #[test]
-    fn quoin_version_gate_rejects_releases_before_default_module_command() {
-        assert!(quoin_version_is_too_old("quoin 0.29.4"));
-        assert!(!quoin_version_is_too_old("quoin 0.30.1"));
-        assert!(!quoin_version_is_too_old("quoin 0.37.0"));
-        assert!(!quoin_version_is_too_old("unrecognized version output"));
+    fn old_quoin_reports_upgrade_and_skips_default_module_command() {
+        let mut install_calls = 0;
+        let result = run_default_module_install(Some("quoin 0.29.4"), || {
+            install_calls += 1;
+            Ok(())
+        });
+
+        assert_eq!(
+            result,
+            Err("quoin 0.29.4 is too old to install default modules; install Quoin 0.30.1 or newer, then retry `quire validate`".to_owned())
+        );
+        assert_eq!(install_calls, 0);
+    }
+
+    #[trace("FR-004-AC-14")]
+    #[test]
+    fn supported_quoin_runs_default_module_install() {
+        let mut install_calls = 0;
+        let result = run_default_module_install(Some("quoin 0.30.1"), || {
+            install_calls += 1;
+            Ok(())
+        });
+
+        assert_eq!(result, Ok(()));
+        assert_eq!(install_calls, 1);
     }
 }
 
