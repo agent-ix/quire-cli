@@ -30,15 +30,18 @@ permissions:
 jobs:
   build:
     name: Build ${{ matrix.target }}
+    # Builds binaries and self-test runners; only `package` publishes.
+    permissions:
+      contents: read
     runs-on: ${{ matrix.os }}
     env:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     # A hung step otherwise blocks for GitHub's 6-hour default. `Install musl
     # toolchain` hung twice in a row on the x86_64 runner,
     # both times leaving the release in_progress with three of four builds
-    # green — a release that never finishes and never fails. 25 minutes is
-    # comfortably above the ~10 a healthy build takes.
-    timeout-minutes: 25
+    # green — a release that never finishes and never fails. 45 minutes is
+    # comfortably above a healthy build plus its self-test runner build.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +63,7 @@ jobs:
             src
             benches
             tools
-            selftest
+            tests
             spec/anomalies
 
       - name: Authenticate cargo git fetch (private quire-rs)
@@ -132,6 +135,44 @@ jobs:
             cp "target/${{ matrix.target }}/release/quire" "dist/${{ matrix.target }}/quire"
           fi
 
+      # Self-test runners (FR-047): one executable per test target listed in
+      # selftest-tests.txt. Built after the binary is staged, because building
+      # the tests rebuilds target/<target>/release/quire.
+      - name: Package the self-test runners
+        if: matrix.musl
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+          TARGET: ${{ matrix.target }}
+          QUIRE_SELFTEST_RUNNER_BUILD: "1"
+        run: |
+          set -euo pipefail
+          mapfile -t TEST_TARGETS < <(awk '!/^#/ && NF { print $1 }' selftest-tests.txt | sort -u)
+          test "${#TEST_TARGETS[@]}" -gt 0
+          TEST_ARGS=()
+          for TEST_TARGET in "${TEST_TARGETS[@]}"; do TEST_ARGS+=(--test "$TEST_TARGET"); done
+          cargo test --locked --release --target "$TARGET" "${TEST_ARGS[@]}" --no-run --message-format=json \
+            > "$RUNNER_TEMP/selftest-build.json"
+          PACKAGE_DIR="$RUNNER_TEMP/selftest-package"
+          mkdir -p "$PACKAGE_DIR" selftest-dist
+          for TEST_TARGET in "${TEST_TARGETS[@]}"; do
+            RUNNER="$(jq -r --arg name "$TEST_TARGET" 'select(.reason == "compiler-artifact" and .target.name == $name and .executable != null) | .executable' "$RUNNER_TEMP/selftest-build.json" | tail -n 1)"
+            test -x "$RUNNER"
+            install -m 0755 "$RUNNER" "$PACKAGE_DIR/$TEST_TARGET"
+          done
+          tar -C "$PACKAGE_DIR" -czf "selftest-dist/quire-selftest-runner-v${VERSION}-${TARGET}.tar.gz" "${TEST_TARGETS[@]}"
+          # A shipped test must use only the binary `selftest` names: remove the
+          # one Cargo built beside the runners.
+          rm "target/$TARGET/release/quire"
+
+      - name: Upload self-test runner artifact
+        if: matrix.musl
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-${{ matrix.target }}
+          path: selftest-dist
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
@@ -177,6 +218,13 @@ jobs:
           done
           rm -rf artifacts
           mv normalized artifacts
+
+      - name: Download the self-test runners
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: selftest-*
+          merge-multiple: true
 
       - name: Build release tarballs + checksums
         run: |

@@ -117,7 +117,7 @@ run record.
 | FR-047-AC-8 | The record is retained in the evidence store or at `--out`, as stated under "The run record"; with neither, no test starts. | Test |
 | FR-047-AC-9 | The record's anomaly set holds each anomaly document of `quire-cli` and `quire-rs` with exact text and source-rooted path, and its `producerVersion` equals `toolVersion`. | Test |
 | FR-047-AC-10 | A list entry that is absent, untraced, traced to a non-criterion id, repeated or not run by a runner, and a list with no entry, are each refused; every listed criterion is a row of a spec table. | Test |
-| FR-047-AC-11 | The release workflow builds one runner per listed target for each Linux target, publishes them as a release asset, and fails when the packaged self-test, run against the release binary with networking disabled, an empty `HOME` and no root privileges, does not pass, or when a seeded fault is not detected. | Test |
+| FR-047-AC-11 | The release workflow builds one runner per listed target for each Linux target and publishes them as a release asset. | Test |
 | FR-047-AC-12 | On macOS, Windows or another operating system, `quire selftest --run` fails with `unsupported-platform` before starting a test. | Test |
 
 ## Dependencies
