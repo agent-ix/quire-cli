@@ -18,7 +18,9 @@ relationships:
 > (`validate`/`parse`/`extract`/`lookup`/`edit`); see the revised [StR-001](../stakeholder/StR-001-static-binary-hot-path.md). This
 > render-latency NFR is kept for history only. Its three metric rows
 > (NFR-001-M-1..3) and three acceptance-criterion rows are withdrawn (Method
-> `Withdrawn`). IDs are never reused. Recorded in `spec.md` §2bis.
+> `Withdrawn`); quire builds before
+> [quire-rs#799](https://github.com/agent-ix/quire-rs/pull/799) still report
+> NFR-001-M-1..3 as untagged. IDs are never reused. Recorded in `spec.md` §2bis.
 
 ## Statement
 
