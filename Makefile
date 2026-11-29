@@ -21,7 +21,7 @@ help:
 	@echo "  make deny             - cargo deny check (advisories, bans, licenses, sources)"
 	@echo "  make audit-unsafe     - Enforce // SAFETY: comments on unsafe blocks"
 	@echo "  make dist-test        - Test the release tooling (verify-binary)"
-	@echo "  make bench            - Latency budget (NFR-001): p95 of a quire invocation ≤ 50 ms (needs hyperfine)"
+	@echo "  make bench            - Latency budget (spec.md §9.1): p95 of a quire invocation ≤ 50 ms (needs hyperfine)"
 	@echo "  make ci               - All CI gates locally, including specification traceability"
 
 # =============================================================================
@@ -126,7 +126,7 @@ deny-bans:
 	$(CARGO) deny --locked check bans
 
 # =============================================================================
-# Latency budget (NFR-001)
+# Latency budget (spec.md §9.1)
 # =============================================================================
 # p95 wall-clock of a representative `quire` invocation (validate a conformant
 # ISO doc against the bundled module) must stay within the 50 ms budget. Uses
