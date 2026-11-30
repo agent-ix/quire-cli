@@ -186,7 +186,7 @@ mod runners {
         assert!(output.stdout.is_empty(), "record leaked to stdout");
 
         let record = install.record();
-        assert_eq!(record["tool"], "quire");
+        assert_eq!(record["tool"], "quire-cli");
         assert_eq!(record["suite"], "SELFTEST");
         assert!(record["toolVersion"]
             .as_str()
@@ -316,6 +316,55 @@ mod runners {
         );
     }
 
+    #[trace("FR-047-AC-13")]
+    #[test]
+    fn the_record_carries_exact_intended_use_and_accepted_rating_documents() {
+        let install = Install::with_body(PASS);
+        let output = install.run(&["--out", "run.json"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let record = install.record();
+        assert_eq!(record["tool"], "quire-cli");
+        let inputs = &record["validationInputs"];
+        assert_eq!(inputs["provided"], true);
+        let documents = inputs["documents"]
+            .as_array()
+            .expect("validation documents");
+        let expected = [
+            (
+                "FRR-001-high-process-risk.md",
+                include_str!("../spec/validation/FRR-001-high-process-risk.md"),
+            ),
+            (
+                "FRR-002-not-high-process-risk.md",
+                include_str!("../spec/validation/FRR-002-not-high-process-risk.md"),
+            ),
+            (
+                "IU-001-intended-use.md",
+                include_str!("../spec/validation/IU-001-intended-use.md"),
+            ),
+        ];
+        assert_eq!(documents.len(), expected.len());
+        for (document, (path, raw)) in documents.iter().zip(expected) {
+            assert_eq!(
+                document["path"],
+                format!("quire-cli/spec/validation/{path}")
+            );
+            assert_eq!(document["raw"], raw, "authored record {path} was changed");
+        }
+    }
+
+    #[trace("FR-047-AC-14")]
+    #[test]
+    fn the_record_version_has_no_surrounding_whitespace() {
+        let install = Install::with_body(PASS);
+        let output = install.run(&["--out", "run.json"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let record = install.record();
+        let version = record["toolVersion"].as_str().expect("version string");
+        assert_eq!(version, version.trim());
+        assert_eq!(record["anomalySet"]["producerVersion"], version);
+    }
+
     #[trace("FR-047-AC-9")]
     #[test]
     fn the_record_carries_the_embedded_anomaly_documents() {
@@ -332,6 +381,39 @@ mod runners {
                 && document["raw"]
                     == include_str!("../spec/anomalies/AN-001-dispatch-only-verification.md")
         }));
+        for (name, expected_raw) in [
+            (
+                "AN-002-semantic-huge-exponent-validator-panic.md",
+                include_str!("../spec/anomalies/AN-002-semantic-huge-exponent-validator-panic.md"),
+            ),
+            (
+                "AN-003-real-converter-checks-have-no-ci-lane.md",
+                include_str!("../spec/anomalies/AN-003-real-converter-checks-have-no-ci-lane.md"),
+            ),
+            (
+                "AN-004-real-tool-target-requires-build-wrapper.md",
+                include_str!("../spec/anomalies/AN-004-real-tool-target-requires-build-wrapper.md"),
+            ),
+            (
+                "AN-005-engine-qualification-trace-gaps.md",
+                include_str!("../spec/anomalies/AN-005-engine-qualification-trace-gaps.md"),
+            ),
+        ] {
+            let path = format!("quire-cli/spec/anomalies/{name}");
+            let document = documents
+                .iter()
+                .find(|document| document["path"] == path)
+                .unwrap_or_else(|| panic!("missing source record {path}"));
+            let raw = document["raw"].as_str().expect("raw anomaly text");
+            assert_eq!(raw, expected_raw);
+            let frontmatter: Value =
+                yaml_serde::from_str(raw.split("---").nth(1).expect("frontmatter"))
+                    .expect("anomaly frontmatter");
+            assert_eq!(frontmatter["status"], "identified");
+            assert_eq!(frontmatter["safety_impact"], "unassessed");
+            assert!(frontmatter.get("severity").is_none());
+            assert!(frontmatter.get("resolution").is_none());
+        }
         for source in quire_rs::selftest::embedded_anomaly_documents() {
             let path = format!("quire-rs/{}", source.path);
             assert!(

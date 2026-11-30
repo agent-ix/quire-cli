@@ -35,6 +35,7 @@ struct SelfTestCase {
 
 include!(concat!(env!("OUT_DIR"), "/selftest_cases.rs"));
 include!(concat!(env!("OUT_DIR"), "/anomaly_documents.rs"));
+include!(concat!(env!("OUT_DIR"), "/validation_documents.rs"));
 
 #[derive(Parser, Debug)]
 #[command(group(
@@ -73,6 +74,7 @@ struct RunRecord {
     timestamp: String,
     results: Vec<CaseResult>,
     anomaly_set: AnomalySet,
+    validation_inputs: ValidationInputs,
     retained_location: String,
 }
 
@@ -81,11 +83,17 @@ struct RunRecord {
 struct AnomalySet {
     provided: bool,
     producer_version: String,
-    documents: Vec<AnomalyDocument>,
+    documents: Vec<DocumentSource>,
 }
 
 #[derive(Debug, Serialize)]
-struct AnomalyDocument {
+struct ValidationInputs {
+    provided: bool,
+    documents: Vec<DocumentSource>,
+}
+
+#[derive(Debug, Serialize)]
+struct DocumentSource {
     path: String,
     raw: String,
 }
@@ -117,7 +125,7 @@ enum Destination {
 }
 
 #[implements("FR-047-AC-1", "FR-047-AC-2", "FR-047-AC-3")]
-#[implements("FR-047-AC-6", "FR-047-AC-8")]
+#[implements("FR-047-AC-6", "FR-047-AC-8", "FR-047-AC-13")]
 pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if args.list {
         return list_cases();
@@ -143,8 +151,9 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let record = RunRecord {
         schema_version: 1,
-        tool: "quire",
+        tool: "quire-cli",
         anomaly_set: anomaly_set(&version_output),
+        validation_inputs: validation_inputs(),
         tool_version: version_output,
         os: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
@@ -173,19 +182,34 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Transport authored intended-use and rating records without interpreting them.
+#[implements("FR-047-AC-13")]
+fn validation_inputs() -> ValidationInputs {
+    ValidationInputs {
+        provided: true,
+        documents: CLI_VALIDATION_DOCUMENTS
+            .iter()
+            .map(|(path, raw)| DocumentSource {
+                path: format!("quire-cli/{path}"),
+                raw: (*raw).to_owned(),
+            })
+            .collect(),
+    }
+}
+
 /// The authored anomaly documents of quire-cli and its linked engine.
 #[implements("FR-047-AC-9")]
 fn anomaly_set(producer_version: &str) -> AnomalySet {
     let documents = quire_rs::selftest::embedded_anomaly_documents()
         .iter()
-        .map(|document| AnomalyDocument {
+        .map(|document| DocumentSource {
             path: format!("quire-rs/{}", document.path),
             raw: document.content.to_owned(),
         })
         .chain(
             CLI_ANOMALY_DOCUMENTS
                 .iter()
-                .map(|(path, raw)| AnomalyDocument {
+                .map(|(path, raw)| DocumentSource {
                     path: format!("quire-cli/{path}"),
                     raw: (*raw).to_owned(),
                 }),
@@ -412,6 +436,7 @@ fn timestamp_rfc3339() -> anyhow::Result<String> {
         .context("formatting self-test timestamp")
 }
 
+#[implements("FR-047-AC-14")]
 fn version_output(binary: &Path) -> anyhow::Result<String> {
     let output = Command::new(binary)
         .arg("--version")
@@ -420,7 +445,9 @@ fn version_output(binary: &Path) -> anyhow::Result<String> {
     if !output.status.success() {
         bail!("quire --version exited with {}", output.status);
     }
-    String::from_utf8(output.stdout).context("quire --version output is not UTF-8")
+    let version =
+        String::from_utf8(output.stdout).context("quire --version output is not UTF-8")?;
+    Ok(version.trim().to_owned())
 }
 
 #[implements("FR-047-AC-4", "FR-047-AC-6", "FR-047-AC-7")]
