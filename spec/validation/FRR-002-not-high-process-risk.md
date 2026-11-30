@@ -93,7 +93,6 @@ Under IU-001, these features do not themselves report verification, trace, disch
 
 | Activity | Acceptance criterion |
 |---|---|
-| Render representative valid and malformed inputs; compare the generated Markdown structure and text with the expected output. | FR-001-AC-1 through FR-001-AC-6 |
 | Parse valid, invalid, and boundary documents; compare each JSON field and diagnostic with the source and expected result. | FR-002-AC-1 through FR-002-AC-5 |
 | Extract fixture documents with known records and links; compare emitted records and edges with the fixture contents. | FR-003-AC-1 through FR-003-AC-6 |
 | Exercise traversal and boundary paths for module, document, and write targets; confirm refusal and no out-of-scope file change. | FR-005-AC-1 through FR-005-AC-5 |
