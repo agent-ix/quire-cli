@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.54.4] — 2026-11-30
+
+### Fixed
+
+- Self-test run records no longer include the local output directory in
+  `retainedLocation`; they carry only the record's file name. The record is
+  still written to the chosen destination.
+
 ## [0.54.3] — 2026-11-29
 
 ### Fixed
