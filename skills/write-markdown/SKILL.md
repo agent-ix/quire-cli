@@ -14,7 +14,7 @@ Use this skill to author Markdown artifacts for a quire module by hand, guided b
 ## Workflow
 
 1. Identify the archetype name, for example `FR`, `US`, `NFR`, or a project-specific type.
-2. Locate the module directory that contains `manifest.yaml`.
+2. Locate the module that owns the archetype's input schema. A repository module that only declares traceability mappings may not register artifact archetypes; do not assume the current repository's module is the schema source. Check the module manifest for archetype/schema declarations and use the installed catalog module when the repository module delegates artifact schemas to it.
 3. Fetch the archetype's input contract with `quire schema` (see below). It describes the required frontmatter (a JSON Schema) and the body structure — required headings, table columns, and id-patterns — that validation enforces.
 4. Author the Markdown document directly: write frontmatter satisfying the schema and a body that satisfies the contract's structural asserts.
 5. Validate the finished document with `quire validate` before considering the artifact done.
@@ -24,7 +24,7 @@ Use this skill to author Markdown artifacts for a quire module by hand, guided b
 Get the input contract for an archetype:
 
 ```bash
-quire schema FR --module path/to/module
+quire schema FR --module path/to/schema-owning-module
 ```
 
 This emits deterministic JSON: the frontmatter JSON Schema plus the `body_extraction` asserts (required headings, table columns, id-patterns) that `quire validate` checks. Use it as the skeleton for the document you author.
