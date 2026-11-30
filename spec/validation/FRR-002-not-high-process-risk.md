@@ -4,7 +4,8 @@ title: "Quire CLI proposed not-high process-risk supplier ratings"
 type: FeatureRiskRating
 scope: supplier
 rating: not_high_process_risk
-status: proposed
+status: accepted
+rated_by: Peter Krenesky
 relationships:
   - target: "ix://agent-ix/quire-cli/IU-001"
     type: uses_intended_use
