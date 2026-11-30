@@ -12,3 +12,4 @@ description: "First-party anomalies recorded for quire-cli."
 * [AN-003: Real-converter checks have no CI lane](./AN-003-real-converter-checks-have-no-ci-lane.md)
 * [AN-004: Real-tool target requires a contributor build wrapper](./AN-004-real-tool-target-requires-build-wrapper.md)
 * [AN-005: Linked engine qualification checks lack matrix trace evidence](./AN-005-engine-qualification-trace-gaps.md)
+* [AN-006: Linked engine tag attestation failed](./AN-006-engine-tag-attestation-fails.md)

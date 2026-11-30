@@ -73,22 +73,17 @@ struct RunRecord {
     suite: &'static str,
     timestamp: String,
     results: Vec<CaseResult>,
-    anomaly_set: AnomalySet,
-    validation_inputs: ValidationInputs,
+    anomaly_set: DocumentSet,
+    validation_inputs: DocumentSet,
     retained_location: String,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AnomalySet {
+struct DocumentSet {
     provided: bool,
-    producer_version: String,
-    documents: Vec<DocumentSource>,
-}
-
-#[derive(Debug, Serialize)]
-struct ValidationInputs {
-    provided: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    producer_version: Option<String>,
     documents: Vec<DocumentSource>,
 }
 
@@ -184,9 +179,10 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
 /// Transport authored intended-use and rating records without interpreting them.
 #[implements("FR-047-AC-13")]
-fn validation_inputs() -> ValidationInputs {
-    ValidationInputs {
+fn validation_inputs() -> DocumentSet {
+    DocumentSet {
         provided: true,
+        producer_version: None,
         documents: CLI_VALIDATION_DOCUMENTS
             .iter()
             .map(|(path, raw)| DocumentSource {
@@ -199,7 +195,7 @@ fn validation_inputs() -> ValidationInputs {
 
 /// The authored anomaly documents of quire-cli and its linked engine.
 #[implements("FR-047-AC-9")]
-fn anomaly_set(producer_version: &str) -> AnomalySet {
+fn anomaly_set(producer_version: &str) -> DocumentSet {
     let documents = quire_rs::selftest::embedded_anomaly_documents()
         .iter()
         .map(|document| DocumentSource {
@@ -215,9 +211,9 @@ fn anomaly_set(producer_version: &str) -> AnomalySet {
                 }),
         )
         .collect();
-    AnomalySet {
+    DocumentSet {
         provided: true,
-        producer_version: producer_version.to_owned(),
+        producer_version: Some(producer_version.to_owned()),
         documents,
     }
 }

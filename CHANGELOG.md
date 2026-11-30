@@ -24,7 +24,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - Identified, unassessed anomaly records for the huge-exponent semantic-output
   validator panic, missing CI execution of real-converter checks, the real-tool
   target's build-wrapper prerequisite, and linked-engine qualification trace
-  gaps. Existing engine anomaly documents remain included in run records.
+  gaps and failed engine tag attestations. Existing engine anomaly documents
+  remain included in run records.
 
 ## [0.54.2] — 2026-11-29
 

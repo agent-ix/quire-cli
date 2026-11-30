@@ -10,6 +10,10 @@ mod common;
 #[path = "../build_selftest.rs"]
 mod build_selftest;
 
+#[cfg(not(selftest_runner))]
+#[path = "../build_documents.rs"]
+mod build_documents;
+
 use common::quire;
 use ix_trace_rs::trace;
 
@@ -173,7 +177,7 @@ mod runners {
             .collect()
     }
 
-    #[trace("FR-047-AC-4", "FR-047-AC-5", "FR-047-AC-8")]
+    #[trace("FR-047-AC-4", "FR-047-AC-5", "FR-047-AC-8", "FR-047-AC-13")]
     #[test]
     fn run_drives_every_configured_runner_against_this_binary_from_an_empty_home() {
         // The stand-in reports what the command gave it.
@@ -326,6 +330,10 @@ mod runners {
         assert_eq!(record["tool"], "quire-cli");
         let inputs = &record["validationInputs"];
         assert_eq!(inputs["provided"], true);
+        assert!(
+            inputs.get("producerVersion").is_none(),
+            "validation inputs carry no producerVersion field"
+        );
         let documents = inputs["documents"]
             .as_array()
             .expect("validation documents");
@@ -397,6 +405,10 @@ mod runners {
             (
                 "AN-005-engine-qualification-trace-gaps.md",
                 include_str!("../spec/anomalies/AN-005-engine-qualification-trace-gaps.md"),
+            ),
+            (
+                "AN-006-engine-tag-attestation-fails.md",
+                include_str!("../spec/anomalies/AN-006-engine-tag-attestation-fails.md"),
             ),
         ] {
             let path = format!("quire-cli/spec/anomalies/{name}");
@@ -499,4 +511,33 @@ mod configuration {
             }
         }
     }
+}
+
+#[cfg(not(selftest_runner))]
+#[trace("FR-047-AC-13")]
+#[test]
+fn validation_embedding_preserves_nested_documents_and_path_order() {
+    let root = tempfile::tempdir().expect("repository fixture");
+    let directory = root.path().join("spec/validation");
+    std::fs::create_dir_all(directory.join("nested")).expect("nested inputs");
+    std::fs::write(directory.join("z.md"), "last\n").unwrap();
+    std::fs::write(directory.join("nested/IU.md"), "nested \"use\"\n").unwrap();
+    std::fs::write(directory.join("a.md"), "first\n").unwrap();
+    std::fs::write(directory.join("index.md"), "index\n").unwrap();
+    std::fs::write(directory.join("ignored.json"), "{}").unwrap();
+    let output = root.path().join("embedded.rs");
+    build_documents::embed_documents(root.path(), "spec/validation", None, "DOCUMENTS", &output)
+        .unwrap();
+    let generated = std::fs::read_to_string(output).unwrap();
+    assert_eq!(
+        generated,
+        concat!(
+            "const DOCUMENTS: &[(&str, &str)] = &[\n",
+            "    (\"spec/validation/a.md\", \"first\\n\"),\n",
+            "    (\"spec/validation/index.md\", \"index\\n\"),\n",
+            "    (\"spec/validation/nested/IU.md\", \"nested \\\"use\\\"\\n\"),\n",
+            "    (\"spec/validation/z.md\", \"last\\n\"),\n",
+            "];\n",
+        )
+    );
 }
