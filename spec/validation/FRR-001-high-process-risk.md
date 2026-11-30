@@ -1,6 +1,6 @@
 ---
 id: FRR-001
-title: "Quire CLI proposed high process-risk supplier ratings"
+title: "Quire CLI high process-risk supplier ratings"
 type: FeatureRiskRating
 scope: supplier
 rating: high_process_risk
@@ -32,17 +32,17 @@ relationships:
   - target: "ix://agent-ix/quire-cli/FR-049"
     type: rates_feature
 ---
-# Quire CLI proposed high process-risk supplier ratings
+# Quire CLI high process-risk supplier ratings
 
 ## Rationale
 
-This is a proposed supplier-side assessment for IU-001. It is unsigned and unaccepted pending a human decision through the signed-commit workflow. No score or product safety classification is assigned.
+This is a supplier-side assessment for IU-001. It was accepted by a human decision through the signed-commit workflow. No score or product safety classification is assigned.
 
-These features can affect the correctness or interpretation of validation, traceability, export, identity, rights, approval, or self-test records used for the intended use. A failure could make an engineering record appear complete, verified, correctly attributed, or approved when the evidence does not support that result. The proposed high process-risk rating calls for assurance against the explicit acceptance criteria listed below.
+These features can affect the correctness or interpretation of validation, traceability, export, identity, rights, approval, or self-test records used for the intended use. A failure could make an engineering record appear complete, verified, correctly attributed, or approved when the evidence does not support that result. The high process-risk rating calls for assurance against the explicit acceptance criteria listed below.
 
 ## Feature-specific reasons
 
-| Feature | Proposed false-claim reason |
+| Feature | False-claim reason |
 |---|---|
 | FR-004 | The validate command can report invalid specification input as valid. |
 | FR-007 | An incorrect exit code can signal success for a failed verification command. |

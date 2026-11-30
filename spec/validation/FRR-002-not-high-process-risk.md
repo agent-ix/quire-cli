@@ -1,6 +1,6 @@
 ---
 id: FRR-002
-title: "Quire CLI proposed not-high process-risk supplier ratings"
+title: "Quire CLI not-high process-risk supplier ratings"
 type: FeatureRiskRating
 scope: supplier
 rating: not_high_process_risk
@@ -82,13 +82,13 @@ relationships:
   - target: "ix://agent-ix/quire-cli/FR-048"
     type: rates_feature
 ---
-# Quire CLI proposed not-high process-risk supplier ratings
+# Quire CLI not-high process-risk supplier ratings
 
 ## Rationale
 
-This is a proposed supplier-side assessment for IU-001. It is unsigned and unaccepted pending a human decision through the signed-commit workflow. No score or product safety classification is assigned.
+This is a supplier-side assessment for IU-001. It was accepted by a human decision through the signed-commit workflow. No score or product safety classification is assigned.
 
-Under IU-001, these features do not themselves report verification, trace, discharge, or approval as successful when their supporting evidence does not warrant that result. Their outcomes can be checked against source data and the acceptance criteria below. This is a proposed human assessment, not a computed score or product-safety classification.
+Under IU-001, these features do not themselves report verification, trace, discharge, or approval as successful when their supporting evidence does not warrant that result. Their outcomes can be checked against source data and the acceptance criteria below. This is a human assessment, not a computed score or product-safety classification.
 
 ## Assurance activities
 
