@@ -152,6 +152,157 @@ fn run(repo: &Repo, format: &str, extra: &[&str]) -> std::process::Output {
     command.output().expect("run quire impact")
 }
 
+/// A directory that goes first on `PATH` and stands in for `git` or `tar`
+/// while `quire impact` materializes its snapshots.
+#[cfg(unix)]
+struct Shims(TempDir);
+
+#[cfg(unix)]
+impl Shims {
+    fn new() -> Self {
+        Self(TempDir::new().expect("shim directory"))
+    }
+
+    /// Installs `name` with the shell `body`. `cp` writes the executable, so
+    /// this process never holds a write descriptor that a concurrent spawn
+    /// could inherit and turn into "text file busy".
+    fn add(&self, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let source = self.0.path().join(format!("{name}.source"));
+        let target = self.0.path().join(name);
+        fs::write(&source, format!("#!/bin/sh\n{body}")).expect("write shim source");
+        let copied = Command::new("cp")
+            .args([&source, &target])
+            .status()
+            .expect("run cp");
+        assert!(copied.success(), "copy shim {name}");
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).expect("chmod shim");
+    }
+
+    /// A `git` that runs the real one, then for `git archive` runs `after`.
+    fn add_git(&self, after: &str) {
+        let real = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
+            .map(|directory| directory.join("git"))
+            .find(|candidate| candidate.is_file())
+            .expect("git on PATH");
+        let real = real.display();
+        self.add(
+            "git",
+            &format!(
+                "for argument in \"$@\"; do\n\
+                 if [ \"$argument\" = archive ]; then\n\
+                 '{real}' \"$@\" || exit\n\
+                 {after}\n\
+                 fi\n\
+                 done\n\
+                 exec '{real}' \"$@\"\n"
+            ),
+        );
+    }
+
+    fn run(&self, repo: &Repo, extra: &[&str]) -> std::process::Output {
+        let inherited = std::env::var_os("PATH").expect("PATH");
+        let path = std::env::join_paths(
+            std::iter::once(self.0.path().to_path_buf()).chain(std::env::split_paths(&inherited)),
+        )
+        .expect("join PATH");
+        let mut command = quire();
+        command
+            .env("PATH", path)
+            .args(["impact", "--format", "json", "--repo"])
+            .arg(repo.dir.path())
+            .args(["--base", &repo.base, "--head", &repo.head])
+            .args(extra);
+        command.output().expect("run quire impact")
+    }
+}
+
+/// Bytes after the end-of-archive marker, far more than the pipes buffer:
+/// `tar -x` exits successfully while they are still being written to it.
+#[cfg(unix)]
+const TRAILING_PADDING: &str = "exec head -c 4194304 /dev/zero";
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-1")]
+#[trace("FR-049-AC-6")]
+fn it_impact_succeeds_when_tar_exits_before_reading_the_archive_padding() {
+    let repo = repository(false);
+    let shims = Shims::new();
+    shims.add_git(TRAILING_PADDING);
+
+    let output = shims.run(
+        &repo,
+        &[
+            "--dependency-move",
+            repo.dir.path().to_str().unwrap(),
+            &repo.base,
+            &repo.head,
+        ],
+    );
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
+    assert!(report["selected_tests"]
+        .to_string()
+        .contains("selected_impact_test"));
+    // An upstream snapshot that failed to materialize has no changes.
+    let upstream = report["dependency_moves"][0]["upstream_changes"].to_string();
+    assert!(upstream.contains("src/lib.rs"), "{upstream}");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-3")]
+fn it_impact_reports_the_status_and_stderr_of_a_failed_tar() {
+    let repo = repository(false);
+    let shims = Shims::new();
+    shims.add_git(TRAILING_PADDING);
+    shims.add("tar", "echo 'shim tar cannot extract' >&2\nexit 7\n");
+
+    let output = shims.run(&repo, &[]);
+
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for expected in [
+        "tar -x",
+        &repo.base,
+        "exit status: 7",
+        "shim tar cannot extract",
+    ] {
+        assert!(stderr.contains(expected), "missing {expected}: {stderr}");
+    }
+    assert!(!stderr.contains("Broken pipe"), "{stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-3")]
+fn it_impact_reports_a_git_archive_that_fails_after_writing_its_archive() {
+    let repo = repository(false);
+    let shims = Shims::new();
+    shims.add_git("echo 'shim git archive failed' >&2\nexit 9");
+
+    let output = shims.run(&repo, &[]);
+
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for expected in [
+        "git archive",
+        &repo.base,
+        "exit status: 9",
+        "shim git archive failed",
+    ] {
+        assert!(stderr.contains(expected), "missing {expected}: {stderr}");
+    }
+}
+
 #[test]
 #[trace("FR-049-AC-2")]
 fn it_impact_json_and_human_reports_required_fields_filters_and_reasons() {
