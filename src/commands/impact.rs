@@ -1,8 +1,10 @@
 //! `quire impact` presents the source-change analysis owned by quire-rs FR-099.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::io::{ErrorKind, Read, Seek};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus, Stdio};
 
 use anyhow::{anyhow, Context, Result};
 use clap::Parser;
@@ -586,29 +588,74 @@ fn line_range(before: &str, after: &str) -> Option<(Option<LineRange>, Option<Li
     ))
 }
 
-#[implements("FR-049-CON-4")]
+#[implements("FR-049-AC-1")]
+#[implements("FR-049-AC-3")]
 #[implements("FR-049-AC-6")]
+#[implements("FR-049-CON-4")]
 fn materialize(repo: &Path, revision: &str, root: &Path) -> Result<()> {
+    // Files take each child's stderr, so a child that writes a lot of it
+    // cannot block while the archive is being copied.
+    let archive_stderr = tempfile::tempfile()?;
+    let extract_stderr = tempfile::tempfile()?;
     let mut archive = Command::new("git")
         .arg("-C")
         .arg(repo)
         .args(["archive", revision])
-        .stdout(std::process::Stdio::piped())
-        .spawn()?;
-    let mut child = Command::new("tar")
+        .stdout(Stdio::piped())
+        .stderr(archive_stderr.try_clone()?)
+        .spawn()
+        .context("running git archive")?;
+    let mut extract = Command::new("tar")
         .arg("-x")
         .arg("-C")
         .arg(root)
-        .stdin(std::process::Stdio::piped())
-        .spawn()?;
-    let mut archive_stdout = archive.stdout.take().unwrap();
-    let mut child_stdin = child.stdin.take().unwrap();
-    std::io::copy(&mut archive_stdout, &mut child_stdin)?;
-    drop(child_stdin);
-    if !archive.wait()?.success() || !child.wait()?.success() {
-        return Err(anyhow!("could not materialize temporary head snapshot"));
+        .stdin(Stdio::piped())
+        .stderr(extract_stderr.try_clone()?)
+        .spawn()
+        .context("running tar")?;
+    let mut source = archive
+        .stdout
+        .take()
+        .context("git archive stdout was not piped")?;
+    let mut sink = extract.stdin.take().context("tar stdin was not piped")?;
+    let copied = std::io::copy(&mut source, &mut sink).or_else(|error| {
+        if error.kind() != ErrorKind::BrokenPipe {
+            return Err(error);
+        }
+        // `tar -x` stops at the end-of-archive marker and may exit while the
+        // padding after it is still being written. Read the rest so that git
+        // is not killed by SIGPIPE; the exit statuses below say whether
+        // either child failed.
+        std::io::copy(&mut source, &mut std::io::sink())
+    });
+    drop(sink);
+    drop(source);
+    // Reap both before judging either: `root` must outlive `tar`.
+    let archive_status = archive.wait();
+    let extract_status = extract.wait();
+    copied.context("copying the git archive to tar")?;
+    // git first: when it fails, tar fails too on the truncated input.
+    child_succeeded("git archive", revision, archive_status?, archive_stderr)?;
+    child_succeeded("tar -x", revision, extract_status?, extract_stderr)
+}
+
+#[implements("FR-049-AC-3")]
+fn child_succeeded(
+    command: &str,
+    revision: &str,
+    status: ExitStatus,
+    mut stderr: File,
+) -> Result<()> {
+    if status.success() {
+        return Ok(());
     }
-    Ok(())
+    let mut message = Vec::new();
+    stderr.rewind()?;
+    stderr.read_to_end(&mut message)?;
+    Err(anyhow!(
+        "could not materialize snapshot {revision}: {command} failed ({status}): {}",
+        String::from_utf8_lossy(&message).trim()
+    ))
 }
 
 #[cfg(test)]

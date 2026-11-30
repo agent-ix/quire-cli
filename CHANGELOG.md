@@ -9,6 +9,18 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.54.2] — 2026-11-29
+
+### Fixed
+
+- `impact` no longer fails at random with `Broken pipe`. `tar` can exit at the
+  end-of-archive marker before all of `git archive`'s output has been written to
+  it; that is no longer an error. With `--dependency-move`, the same race could
+  report a readable upstream as unavailable.
+- When `git archive` or `tar` fails while `impact` reads a revision, the error
+  names the command, the revision, its exit status and its stderr, and both
+  processes are waited for before the temporary directory is removed.
+
 ## [0.54.1] — 2026-11-29
 
 ### Fixed
