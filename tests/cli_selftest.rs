@@ -320,6 +320,62 @@ mod runners {
         );
     }
 
+    #[trace("FR-047-AC-8")]
+    #[test]
+    fn explicit_retained_locations_publish_only_the_file_name() {
+        for absolute in [false, true] {
+            let install = Install::with_body(PASS);
+            let nested = install.path().join("local-output/run.json");
+            let destination = if absolute {
+                nested.to_str().expect("UTF-8 destination")
+            } else {
+                "local-output/run.json"
+            };
+            let output = install.run(&["--case", configured()[0].1, "--out", destination]);
+            assert!(output.status.success(), "{}", stderr(&output));
+            assert!(output.stdout.is_empty());
+            let bytes = fs::read(nested).expect("requested output exists");
+            let record: Value = serde_json::from_slice(&bytes).expect("run record");
+            assert_eq!(record["retainedLocation"], "run.json");
+        }
+    }
+
+    #[trace("FR-047-AC-8")]
+    #[test]
+    fn evidence_store_retained_locations_publish_only_the_canonical_file_name() {
+        for copy_output in [false, true] {
+            let install = Install::with_body(PASS);
+            fs::create_dir_all(install.path().join("spec/evidence")).expect("evidence store");
+            let mut args = vec!["--case", configured()[0].1];
+            if copy_output {
+                args.extend(["--out", "local-output/copy.json"]);
+            }
+            let output = install.run(&args);
+            assert!(output.status.success(), "{}", stderr(&output));
+            let runs = install.path().join("spec/evidence/runs/SELFTEST");
+            let retained = fs::read_dir(runs)
+                .expect("runs directory")
+                .next()
+                .expect("one record")
+                .expect("entry");
+            let bytes = fs::read(retained.path()).expect("canonical record");
+            let record: Value = serde_json::from_slice(&bytes).expect("run record");
+            assert_eq!(
+                record["retainedLocation"],
+                retained.file_name().to_str().expect("UTF-8 file name")
+            );
+            if copy_output {
+                assert!(output.stdout.is_empty());
+                assert_eq!(
+                    fs::read(install.path().join("local-output/copy.json")).expect("output copy"),
+                    bytes
+                );
+            } else {
+                assert_eq!(output.stdout, bytes);
+            }
+        }
+    }
+
     #[trace("FR-047-AC-13")]
     #[test]
     fn the_record_carries_exact_intended_use_and_accepted_rating_documents() {
