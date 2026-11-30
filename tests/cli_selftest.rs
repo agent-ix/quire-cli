@@ -10,6 +10,10 @@ mod common;
 #[path = "../build_selftest.rs"]
 mod build_selftest;
 
+#[cfg(not(selftest_runner))]
+#[path = "../build_documents.rs"]
+mod build_documents;
+
 use common::quire;
 use ix_trace_rs::trace;
 
@@ -173,7 +177,7 @@ mod runners {
             .collect()
     }
 
-    #[trace("FR-047-AC-4", "FR-047-AC-5", "FR-047-AC-8")]
+    #[trace("FR-047-AC-4", "FR-047-AC-5", "FR-047-AC-8", "FR-047-AC-13")]
     #[test]
     fn run_drives_every_configured_runner_against_this_binary_from_an_empty_home() {
         // The stand-in reports what the command gave it.
@@ -186,7 +190,7 @@ mod runners {
         assert!(output.stdout.is_empty(), "record leaked to stdout");
 
         let record = install.record();
-        assert_eq!(record["tool"], "quire");
+        assert_eq!(record["tool"], "quire-cli");
         assert_eq!(record["suite"], "SELFTEST");
         assert!(record["toolVersion"]
             .as_str()
@@ -316,6 +320,59 @@ mod runners {
         );
     }
 
+    #[trace("FR-047-AC-13")]
+    #[test]
+    fn the_record_carries_exact_intended_use_and_accepted_rating_documents() {
+        let install = Install::with_body(PASS);
+        let output = install.run(&["--out", "run.json"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let record = install.record();
+        assert_eq!(record["tool"], "quire-cli");
+        let inputs = &record["validationInputs"];
+        assert_eq!(inputs["provided"], true);
+        assert!(
+            inputs.get("producerVersion").is_none(),
+            "validation inputs carry no producerVersion field"
+        );
+        let documents = inputs["documents"]
+            .as_array()
+            .expect("validation documents");
+        let expected = [
+            (
+                "FRR-001-high-process-risk.md",
+                include_str!("../spec/validation/FRR-001-high-process-risk.md"),
+            ),
+            (
+                "FRR-002-not-high-process-risk.md",
+                include_str!("../spec/validation/FRR-002-not-high-process-risk.md"),
+            ),
+            (
+                "IU-001-intended-use.md",
+                include_str!("../spec/validation/IU-001-intended-use.md"),
+            ),
+        ];
+        assert_eq!(documents.len(), expected.len());
+        for (document, (path, raw)) in documents.iter().zip(expected) {
+            assert_eq!(
+                document["path"],
+                format!("quire-cli/spec/validation/{path}")
+            );
+            assert_eq!(document["raw"], raw, "authored record {path} was changed");
+        }
+    }
+
+    #[trace("FR-047-AC-14")]
+    #[test]
+    fn the_record_version_has_no_surrounding_whitespace() {
+        let install = Install::with_body(PASS);
+        let output = install.run(&["--out", "run.json"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let record = install.record();
+        let version = record["toolVersion"].as_str().expect("version string");
+        assert_eq!(version, version.trim());
+        assert_eq!(record["anomalySet"]["producerVersion"], version);
+    }
+
     #[trace("FR-047-AC-9")]
     #[test]
     fn the_record_carries_the_embedded_anomaly_documents() {
@@ -332,6 +389,43 @@ mod runners {
                 && document["raw"]
                     == include_str!("../spec/anomalies/AN-001-dispatch-only-verification.md")
         }));
+        for (name, expected_raw) in [
+            (
+                "AN-002-semantic-huge-exponent-validator-panic.md",
+                include_str!("../spec/anomalies/AN-002-semantic-huge-exponent-validator-panic.md"),
+            ),
+            (
+                "AN-003-real-converter-checks-have-no-ci-lane.md",
+                include_str!("../spec/anomalies/AN-003-real-converter-checks-have-no-ci-lane.md"),
+            ),
+            (
+                "AN-004-real-tool-target-requires-build-wrapper.md",
+                include_str!("../spec/anomalies/AN-004-real-tool-target-requires-build-wrapper.md"),
+            ),
+            (
+                "AN-005-engine-qualification-trace-gaps.md",
+                include_str!("../spec/anomalies/AN-005-engine-qualification-trace-gaps.md"),
+            ),
+            (
+                "AN-006-engine-tag-attestation-fails.md",
+                include_str!("../spec/anomalies/AN-006-engine-tag-attestation-fails.md"),
+            ),
+        ] {
+            let path = format!("quire-cli/spec/anomalies/{name}");
+            let document = documents
+                .iter()
+                .find(|document| document["path"] == path)
+                .unwrap_or_else(|| panic!("missing source record {path}"));
+            let raw = document["raw"].as_str().expect("raw anomaly text");
+            assert_eq!(raw, expected_raw);
+            let frontmatter: Value =
+                yaml_serde::from_str(raw.split("---").nth(1).expect("frontmatter"))
+                    .expect("anomaly frontmatter");
+            assert_eq!(frontmatter["status"], "identified");
+            assert_eq!(frontmatter["safety_impact"], "unassessed");
+            assert!(frontmatter.get("severity").is_none());
+            assert!(frontmatter.get("resolution").is_none());
+        }
         for source in quire_rs::selftest::embedded_anomaly_documents() {
             let path = format!("quire-rs/{}", source.path);
             assert!(
@@ -417,4 +511,33 @@ mod configuration {
             }
         }
     }
+}
+
+#[cfg(not(selftest_runner))]
+#[trace("FR-047-AC-13")]
+#[test]
+fn validation_embedding_preserves_nested_documents_and_path_order() {
+    let root = tempfile::tempdir().expect("repository fixture");
+    let directory = root.path().join("spec/validation");
+    std::fs::create_dir_all(directory.join("nested")).expect("nested inputs");
+    std::fs::write(directory.join("z.md"), "last\n").unwrap();
+    std::fs::write(directory.join("nested/IU.md"), "nested \"use\"\n").unwrap();
+    std::fs::write(directory.join("a.md"), "first\n").unwrap();
+    std::fs::write(directory.join("index.md"), "index\n").unwrap();
+    std::fs::write(directory.join("ignored.json"), "{}").unwrap();
+    let output = root.path().join("embedded.rs");
+    build_documents::embed_documents(root.path(), "spec/validation", None, "DOCUMENTS", &output)
+        .unwrap();
+    let generated = std::fs::read_to_string(output).unwrap();
+    assert_eq!(
+        generated,
+        concat!(
+            "const DOCUMENTS: &[(&str, &str)] = &[\n",
+            "    (\"spec/validation/a.md\", \"first\\n\"),\n",
+            "    (\"spec/validation/index.md\", \"index\\n\"),\n",
+            "    (\"spec/validation/nested/IU.md\", \"nested \\\"use\\\"\\n\"),\n",
+            "    (\"spec/validation/z.md\", \"last\\n\"),\n",
+            "];\n",
+        )
+    );
 }

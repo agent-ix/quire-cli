@@ -100,6 +100,13 @@ run record.
   and by its linked `quire-rs` crate, with exact raw text and paths rooted at
   `quire-cli/` or `quire-rs/`. The set's `producerVersion` SHALL equal the
   record's `toolVersion`.
+- The record SHALL identify its tool as `quire-cli`, matching the repository
+  namespace of the authored ratings and intended use. It SHALL carry `validationInputs` with `provided: true` and each
+  authored Markdown document under `spec/validation`, in path order, with exact
+  raw text and a path rooted at `quire-cli/spec/validation/`. This transports
+  intended use and existing feature-risk decisions without changing them.
+- The record's `toolVersion` SHALL omit surrounding whitespace from the
+  observed version output; the anomaly set SHALL use that same value.
 - A result SHALL state test outcomes only; it SHALL NOT assign or accept a risk
   rating.
 
@@ -119,6 +126,8 @@ run record.
 | FR-047-AC-10 | A list entry that is absent, untraced, traced to a non-criterion id, repeated or not run by a runner, and a list with no entry, are each refused; every listed criterion is a row of a spec table. | Test |
 | FR-047-AC-11 | The release workflow builds one runner per listed target for each Linux target and publishes them as a release asset. | Test |
 | FR-047-AC-12 | On macOS, Windows or another operating system, `quire selftest --run` fails with `unsupported-platform` before starting a test. | Test |
+| FR-047-AC-13 | Every retained run identifies its tool as `quire-cli` and carries `validationInputs` with `provided: true` and the exact intended-use and feature-risk-rating Markdown documents, in path order under `quire-cli/spec/validation/`, without assigning or changing a rating. | Test |
+| FR-047-AC-14 | The retained `toolVersion` has no surrounding whitespace, and the anomaly-set `producerVersion` equals it. | Test |
 
 ## Dependencies
 

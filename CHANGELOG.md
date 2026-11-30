@@ -9,6 +9,24 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.54.3] — 2026-11-29
+
+### Fixed
+
+- Self-test run records now carry the embedded intended-use and feature-risk
+  rating documents, preserving their authored text for validation reports.
+  Their tool identity is `quire-cli`, matching the ratings' repository namespace.
+- Self-test version strings no longer retain surrounding whitespace; the
+  anomaly-set producer version uses the same normalized value.
+
+### Added
+
+- Identified, unassessed anomaly records for the huge-exponent semantic-output
+  validator panic, missing CI execution of real-converter checks, the real-tool
+  target's build-wrapper prerequisite, and linked-engine qualification trace
+  gaps and failed engine tag attestations. Existing engine anomaly documents
+  remain included in run records.
+
 ## [0.54.2] — 2026-11-29
 
 ### Fixed

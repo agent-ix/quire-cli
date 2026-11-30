@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+mod build_documents;
 mod build_selftest;
 
 fn main() {
@@ -13,7 +14,24 @@ fn main() {
 
     let manifest_dir =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    embed_cli_anomaly_documents(&manifest_dir);
+    println!("cargo:rerun-if-changed=build_documents.rs");
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    build_documents::embed_documents(
+        &manifest_dir,
+        "spec/anomalies",
+        Some("AN-"),
+        "CLI_ANOMALY_DOCUMENTS",
+        &out_dir.join("anomaly_documents.rs"),
+    )
+    .expect("embedding anomaly documents");
+    build_documents::embed_documents(
+        &manifest_dir,
+        "spec/validation",
+        None,
+        "CLI_VALIDATION_DOCUMENTS",
+        &out_dir.join("validation_documents.rs"),
+    )
+    .expect("embedding validation documents");
     configure_selftest(&manifest_dir);
     let version = find_lockfile(&manifest_dir)
         .and_then(|lock| {
@@ -64,41 +82,6 @@ fn configure_selftest(manifest_dir: &Path) {
     generated.push_str("];\n");
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out_dir.join("selftest_cases.rs"), generated).expect("writing self-test table");
-}
-
-/// Embed authored Quire CLI anomaly records under stable, source-qualified paths.
-fn embed_cli_anomaly_documents(manifest_dir: &Path) {
-    let anomaly_dir = manifest_dir.join("spec/anomalies");
-    println!("cargo:rerun-if-changed={}", anomaly_dir.display());
-    let mut paths = std::fs::read_dir(&anomaly_dir)
-        .unwrap_or_else(|error| panic!("reading {}: {error}", anomaly_dir.display()))
-        .map(|entry| entry.expect("reading anomaly directory entry").path())
-        .filter(|path| {
-            path.is_file()
-                && path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with("AN-") && name.ends_with(".md"))
-        })
-        .collect::<Vec<_>>();
-    paths.sort();
-
-    let mut generated = String::from("const CLI_ANOMALY_DOCUMENTS: &[(&str, &str)] = &[\n");
-    for path in paths {
-        println!("cargo:rerun-if-changed={}", path.display());
-        let relative = path
-            .strip_prefix(manifest_dir)
-            .expect("anomaly source is within the manifest directory")
-            .to_string_lossy()
-            .replace('\\', "/");
-        let content = std::fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("reading {}: {error}", path.display()));
-        generated.push_str(&format!("    ({relative:?}, {content:?}),\n"));
-    }
-    generated.push_str("];\n");
-    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
-    std::fs::write(out_dir.join("anomaly_documents.rs"), generated)
-        .expect("writing embedded anomaly documents");
 }
 
 /// The `version` of the last `[[package]]` named `quire-rs`.
