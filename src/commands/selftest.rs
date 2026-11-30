@@ -135,7 +135,14 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let timestamp = timestamp_rfc3339()?;
     let destination = destination(args.out.as_deref(), &timestamp).map_err(failure::invalid)?;
-    let location = destination.retained_path().display().to_string();
+    // The record can be published; retain the file name without local directories.
+    let location = destination
+        .retained_path()
+        .file_name()
+        .context("self-test run record destination has no file name")
+        .map_err(failure::invalid)?
+        .to_string_lossy()
+        .into_owned();
 
     let binary = std::env::current_exe().context("resolving current executable")?;
     let version_output = version_output(&binary)?;
