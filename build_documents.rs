@@ -36,6 +36,7 @@ pub(crate) fn embed_documents(
     fs::write(output, generated)
 }
 
+#[implements("FR-047-AC-9", "FR-047-AC-13")]
 fn collect_documents(
     directory: &Path,
     prefix: Option<&str>,
