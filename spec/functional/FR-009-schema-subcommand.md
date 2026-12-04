@@ -38,7 +38,7 @@ The command SHALL load the module registry, resolve `<ARCHETYPE>`, and write the
 
 `schema` SHALL NOT render an artifact and SHALL NOT write files. It is intended for LLM authoring agents and CI tools that need the same input contract quire will enforce.
 
-Unknown archetypes SHALL exit 3 with `UnknownArchetype` diagnostics on stderr. Successful output SHALL follow the stream rules in [FR-006](./FR-006-io-contract.md).
+Unknown archetypes SHALL exit 3 with `UnknownArchetype` diagnostics on stderr. An archetype the loader rejected SHALL instead exit 3 with the recorded load reason and path on stderr, naming the cause. Other commands' module-load behavior is unchanged by this requirement. Successful output SHALL follow the stream rules in [FR-006](./FR-006-io-contract.md).
 
 ## Acceptance Criteria
 
@@ -49,6 +49,7 @@ Unknown archetypes SHALL exit 3 with `UnknownArchetype` diagnostics on stderr. S
 | FR-009-AC-3 | `quire schema NONEXISTENT --module $ISO` exits 3 with `UnknownArchetype` on stderr and empty stdout | Test |
 | FR-009-AC-4 | Repeated `quire schema FR --module $ISO` calls produce byte-identical stdout | Test |
 | FR-009-AC-5 | The command performs module and path-safety checks equivalent to `validate` ([FR-005](./FR-005-path-safety.md)) | Test |
+| FR-009-AC-6 | When the requested archetype was rejected at load (its manifest declaration is refused, for example an unknown key in the `semantic:` block, or a `frontmatter_schema_ref` naming a missing file), `quire schema <ARCHETYPE>` exits 3 with stderr `module load failed: <reason> (<manifest or file path>)`, not `UnknownArchetype`; this holds whether the module's other archetypes load or none do. An archetype absent from the module with no recorded load failure still reports `UnknownArchetype`. Stdout is empty | Test |
 
 ## Dependencies
 
