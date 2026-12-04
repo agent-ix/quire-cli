@@ -51,6 +51,10 @@ finding names the member identity. `--repo` together with `--scope`, or with the
 FR-017's explicit roots and their order. For `relations` only, the CLI also loads the installed
 providers named by each explicit module's `semantic.imports`, matching both the provider's
 `semantic.package` and top-level manifest `version` exactly; it follows those imports transitively.
+It also loads each explicit module's declared top-level `depends_on` modules, matching the
+manifest module `name` and `version_range`, and follows those dependencies transitively. A declared
+dependency with no installed matching module is refused with the requiring module, dependency name,
+and a hint to add `--module <path>` or install the dependency.
 It searches the installed module roots (`IX_FILAMENT_MODULES_PATH`, `IX_SCHEMA_PATH`, then the
 default install root), adds only exact matches after the explicit roots, and leaves missing-provider
 diagnostics to quire-rs. Unrelated installed modules do not load, and the CLI adds no vocabulary or
@@ -133,6 +137,7 @@ with nothing on stdout.
 | FR-030-AC-27 | With only a security module explicit, whose `semantic.imports` pins process `0.3.0`, architecture `0.5.0` and ISO `0.3.0`, `quire relations` loads only the installed providers matching those package/version pairs and retains the security module's relations using each provider's edge vocabulary; unrelated installed modules are absent, and no `semantic.import-unresolved` diagnostic is emitted. | Test |
 | FR-030-AC-28 | With one `required_relations` declaration dropped for an undeclared `record_keys` kind beside a valid sibling, default and `--design` JSON preserve the engine's `RelationReport.errors` objects unchanged and the complete valid report; default and `--design` human output print each error before entries exactly as `error: dropped relation <item> from module <module>: <reason>`. Default, `--design`, `--flow` and `--health-data-flows` retain their complete valid report (with the latter two preserving their own stdout schema), write one such error line per dropped relation to stderr, and exit 1 regardless of `--strict`; a dropped non-`required_relations` declaration instead exits 3 with nothing on stdout. | Test |
 | FR-030-AC-29 | A fixture requirement covered only by targets that the declaration's `to_where` selector rejects prints each rejected counterpart beneath its row as `to_where rejected: <id> has <field> <value>`, quoting a string value and printing `absent` for a missing field, in human output; `--json` carries them as `to_rejected` ([FR-084](ix://agent-ix/quire-rs/FR-084)). | Test |
+| FR-030-AC-30 | With only a module explicit whose top-level `depends_on` names installed modules by name and version range, `quire relations` loads matching dependencies transitively and exposes their relation vocabularies; unrelated and out-of-range modules are absent. If a dependency has no matching installed module, it exits 3 before reporting unknown archetypes or verbs and names the requiring module, missing dependency, version range, and `--module <path>` remedy. | Test |
 
 ## Dependencies
 

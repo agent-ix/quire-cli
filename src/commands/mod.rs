@@ -69,6 +69,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use ix_cli_kit::streams::Diagnostics;
+use ix_trace_rs::implements;
 use quire_cli::io::emit_quire_diagnostics;
 use quire_rs::Registry;
 
@@ -186,14 +187,14 @@ pub fn load_module_set_registry(ctx: &Ctx, modules: &[String]) -> anyhow::Result
     load_module_set_roots(ctx, &roots)
 }
 
-/// Load explicit relation modules and only the installed semantic providers
-/// their imports declare, preserving the explicit roots first.
+/// Load explicit relation modules and their declared installed providers,
+/// preserving the explicit roots first.
 pub fn load_relation_module_set_registry(
     ctx: &Ctx,
     modules: &[String],
 ) -> anyhow::Result<Registry> {
     let mut roots = validate_module_roots(modules)?;
-    add_semantic_import_providers(&mut roots);
+    add_declared_module_providers(&mut roots).map_err(failure::invalid)?;
     load_module_set_roots(ctx, &roots)
 }
 
@@ -224,25 +225,43 @@ fn load_module_set_roots(ctx: &Ctx, roots: &[PathBuf]) -> anyhow::Result<Registr
 #[derive(Debug)]
 struct ModuleSemanticMetadata {
     root: PathBuf,
-    package: String,
+    name: String,
+    package: Option<String>,
     version: String,
     imports: BTreeMap<String, String>,
+    dependencies: Vec<DeclaredModuleDependency>,
 }
 
-/// Resolve the transitive `semantic.imports` closure from installed modules.
-/// The engine must see explicit roots and providers in one load so imported
-/// vocabularies participate in its ordinary merge and diagnostic behavior.
-fn add_semantic_import_providers(roots: &mut Vec<PathBuf>) {
+#[derive(Debug, serde::Deserialize)]
+struct DeclaredModuleDependency {
+    name: String,
+    version_range: String,
+}
+
+/// Resolve declared `depends_on` modules and the transitive `semantic.imports`
+/// closure. The engine must see explicit roots and providers in one load so
+/// module vocabularies participate in its ordinary merge and diagnostics.
+#[implements("FR-030-AC-30")]
+fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let mut available = BTreeSet::new();
     let mut pending = BTreeSet::new();
+    let mut module_dependencies = BTreeSet::new();
     for root in roots.iter() {
         if let Some(module) = semantic_metadata(root) {
-            available.insert((module.package, module.version));
+            if let Some(package) = module.package {
+                available.insert((package, module.version.clone()));
+            }
             pending.extend(module.imports);
+            module_dependencies.extend(
+                module
+                    .dependencies
+                    .into_iter()
+                    .map(|dependency| (dependency.name, dependency.version_range)),
+            );
         }
     }
-    if pending.is_empty() {
-        return;
+    if pending.is_empty() && module_dependencies.is_empty() {
+        return Ok(());
     }
 
     let mut candidates = Vec::new();
@@ -276,7 +295,8 @@ fn add_semantic_import_providers(roots: &mut Vec<PathBuf>) {
             continue;
         }
         let Some(provider) = candidates.iter().find(|module| {
-            (module.package.as_str(), module.version.as_str()) == (&dependency.0, &dependency.1)
+            module.package.as_deref() == Some(dependency.0.as_str())
+                && module.version == dependency.1
         }) else {
             continue;
         };
@@ -291,6 +311,50 @@ fn add_semantic_import_providers(roots: &mut Vec<PathBuf>) {
                 .map(|(package, version)| (package.clone(), version.clone())),
         );
     }
+
+    let mut resolved_modules = BTreeSet::new();
+    while let Some((name, version_range)) = module_dependencies.pop_first() {
+        if !resolved_modules.insert((name.clone(), version_range.clone())) {
+            continue;
+        }
+        let requirement = semver::VersionReq::parse(&version_range).with_context(|| {
+            format!("invalid depends_on version range '{version_range}' for {name}")
+        })?;
+        let provider = candidates.iter().find(|module| {
+            module.name == name
+                && semver::Version::parse(&module.version)
+                    .is_ok_and(|version| requirement.matches(&version))
+        });
+        let Some(provider) = provider else {
+            let requiring = roots
+                .iter()
+                .filter_map(|root| semantic_metadata(root))
+                .find(|module| {
+                    module.dependencies.iter().any(|dependency| {
+                        dependency.name == name && dependency.version_range == version_range
+                    })
+                })
+                .map(|module| module.name)
+                .unwrap_or_else(|| "an explicit module".to_owned());
+            anyhow::bail!("{requiring} depends on {name} ({version_range}); add --module <path> or install the module")
+        };
+        if !roots.iter().any(|root| root == &provider.root) {
+            roots.push(provider.root.clone());
+        }
+        module_dependencies.extend(
+            provider
+                .dependencies
+                .iter()
+                .map(|dependency| (dependency.name.clone(), dependency.version_range.clone())),
+        );
+        pending.extend(
+            provider
+                .imports
+                .iter()
+                .map(|(package, version)| (package.clone(), version.clone())),
+        );
+    }
+    Ok(())
 }
 
 /// Read only the manifest identity and semantic dependency map needed to
@@ -298,15 +362,31 @@ fn add_semantic_import_providers(roots: &mut Vec<PathBuf>) {
 /// diagnose with its normal, complete error context.
 fn semantic_metadata(module_root: &Path) -> Option<ModuleSemanticMetadata> {
     let manifest = quire_rs::loader::manifest::load_manifest(module_root).ok()?;
-    let semantic = serde_json::to_value(manifest.semantic?).ok()?;
-    let package = semantic.get("package")?.as_str()?.to_owned();
-    let imports: BTreeMap<String, String> =
-        serde_json::from_value(semantic.get("imports")?.clone()).ok()?;
+    let semantic = manifest
+        .semantic
+        .and_then(|value| serde_json::to_value(value).ok());
+    let package = semantic
+        .as_ref()
+        .and_then(|value| value.get("package"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    let imports: BTreeMap<String, String> = semantic
+        .as_ref()
+        .and_then(|value| value.get("imports"))
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default();
+    let dependencies = manifest
+        .depends_on
+        .and_then(|value| serde_json::to_value(value).ok())
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
     Some(ModuleSemanticMetadata {
         root: module_root.to_path_buf(),
+        name: manifest.name?,
         package,
         version: manifest.version?,
         imports,
+        dependencies,
     })
 }
 
