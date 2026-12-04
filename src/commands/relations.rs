@@ -96,6 +96,7 @@ pub struct Args {
 #[implements("FR-030-AC-26")]
 #[implements("FR-030-AC-27")]
 #[implements("FR-030-AC-28")]
+#[implements("FR-030-AC-29")]
 #[implements("FR-030-AC-3")]
 #[implements("FR-030-AC-4")]
 #[implements("FR-030-AC-5")]
@@ -912,6 +913,21 @@ fn render_human(report: &RelationReport, design: bool) -> String {
                     "    kind mismatch: {target} is {actual} (via {}), accepted: {}\n",
                     entry.verb,
                     entry.accepted.join("/")
+                ));
+            }
+            for entry in &row.to_rejected {
+                let counterpart = match &entry.repo {
+                    Some(repo) => format!("{repo}:{}", entry.id),
+                    None => entry.id.clone(),
+                };
+                let value = match &entry.value {
+                    Some(serde_json::Value::String(text)) => format!("{text:?}"),
+                    Some(other) => other.to_string(),
+                    None => "absent".to_string(),
+                };
+                out.push_str(&format!(
+                    "    to_where rejected: {counterpart} has {} {value}\n",
+                    entry.field
                 ));
             }
         }
