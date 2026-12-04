@@ -731,6 +731,7 @@ fn it_impact_tag_check_presents_an_invalid_id() {
     let entry = only_kind(&entries, "invalid_id");
     assert_eq!(entry["trace_id"], "FR-999-AC-1");
     assert_eq!(entry["path"], "src/lib.rs");
+    assert_eq!(entry["symbol"], "invalid_link");
     assert!(entry["reason_chain"]
         .to_string()
         .contains("no specification artifact"));
@@ -759,6 +760,7 @@ fn it_impact_tag_check_presents_an_unverifiable_id() {
     let (entries, _) = tag_check(&repo, &[]);
     let entry = only_kind(&entries, "unverifiable_id");
     assert_eq!(entry["trace_id"], "FR-901-AC-1");
+    assert_eq!(entry["symbol"], "unavailable_link");
     assert!(entry["reason_chain"]
         .to_string()
         .contains("could not be read"));
@@ -842,4 +844,115 @@ fn it_impact_tag_check_output_is_absent_without_the_option() {
     let output = run(&repo, "json", &[]);
     let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
     assert!(report.get("tag_check").is_none());
+}
+
+/// Commits `base_source` and then `head_source` as `src/lib.rs` on top of the fixture
+/// and returns the repository with those two commits as its base and head.
+fn with_base_and_head(repo: Repo, base_source: &str, head_source: &str) -> Repo {
+    let mut repo = with_head_source(repo, base_source);
+    repo.base = repo.head.clone();
+    with_head_source(repo, head_source)
+}
+
+fn of_kind(entries: &[Value], kind: &str) -> Vec<Value> {
+    entries
+        .iter()
+        .filter(|entry| entry["kind"] == kind)
+        .cloned()
+        .collect()
+}
+
+fn symbols_of(entries: &[Value]) -> Vec<String> {
+    entries
+        .iter()
+        .map(|entry| entry["symbol"].as_str().unwrap_or("<none>").to_owned())
+        .collect()
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_never_reads_a_base_side_line_in_the_head_file() {
+    let base = "pub fn target() { let _value = 1; }\n\
+                #[ix_trace_rs::implements(\"FR-900-AC-1\")]\n\
+                pub fn moved() { let _value = 1; }\n";
+    let head = "pub fn target() { let _value = 1; }\n\
+                pub fn unrelated() { let _value = 2; }\n\
+                pub fn pad() {}\n\
+                pub fn pad_more() {}\n\
+                #[ix_trace_rs::implements(\"FR-900-AC-1\")]\n\
+                pub fn moved() { let _value = 2; }\n";
+    let repo = with_base_and_head(repository(false), base, head);
+    let (entries, _) = tag_check(&repo, &[]);
+    let nonbinding = of_kind(&entries, "non_binding_attribute");
+    assert_eq!(nonbinding.len(), 1, "{entries:?}");
+    assert_eq!(nonbinding[0]["symbol"], "moved", "{entries:?}");
+    assert_eq!(nonbinding[0]["line"], 5, "{entries:?}");
+    assert_eq!(
+        nonbinding[0]["source_line"],
+        "#[ix_trace_rs::implements(\"FR-900-AC-1\")]"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_names_the_changed_symbol_that_carries_the_invalid_id() {
+    let base = "#[implements(\"FR-999-AC-1\")]\npub fn a() {}\n\
+                pub fn b() { let _value = 0; }\n\
+                #[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 0; }\n";
+    let head = "#[implements(\"FR-999-AC-1\")]\npub fn a() {}\n\
+                pub fn b() { let _value = 1; }\n\
+                #[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 1; }\n";
+    let repo = with_base_and_head(repository(false), base, head);
+    let (entries, _) = tag_check(&repo, &[]);
+    let invalid = of_kind(&entries, "invalid_id");
+    assert_eq!(symbols_of(&invalid), vec!["c"], "{entries:?}");
+    assert_eq!(invalid[0]["line"], 4, "{entries:?}");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_lists_every_changed_symbol_with_the_same_invalid_id() {
+    let base = "#[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 0; }\n\
+                #[implements(\"FR-999-AC-1\")]\npub fn d() { let _value = 0; }\n";
+    let head = "#[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 1; }\n\
+                #[implements(\"FR-999-AC-1\")]\npub fn d() { let _value = 1; }\n";
+    let repo = with_base_and_head(repository(false), base, head);
+    let (entries, _) = tag_check(&repo, &[]);
+    let invalid = of_kind(&entries, "invalid_id");
+    assert_eq!(symbols_of(&invalid), vec!["c", "d"], "{entries:?}");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_does_not_match_an_id_that_is_a_prefix_of_another() {
+    let base = "#[implements(\"FR-999-AC-10\")]\npub fn a() {}\n\
+                pub fn b() { let _value = 0; }\n\
+                #[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 0; }\n";
+    let head = "#[implements(\"FR-999-AC-10\")]\npub fn a() {}\n\
+                pub fn b() { let _value = 1; }\n\
+                #[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 1; }\n";
+    let repo = with_base_and_head(repository(false), base, head);
+    let (entries, _) = tag_check(&repo, &[]);
+    let short: Vec<Value> = of_kind(&entries, "invalid_id")
+        .into_iter()
+        .filter(|entry| entry["trace_id"] == "FR-999-AC-1")
+        .collect();
+    assert_eq!(symbols_of(&short), vec!["c"], "{entries:?}");
+    assert_eq!(short[0]["source_line"], "#[implements(\"FR-999-AC-1\")]");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_presents_identical_findings_once() {
+    let base = "#[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 0; }\n\
+                pub fn missing() { let _value = 0; }\n";
+    let head = "#[implements(\"FR-999-AC-1\")]\npub fn c() { let _value = 1; }\n\
+                pub fn missing() { let _value = 1; }\n";
+    let repo = with_base_and_head(repository(false), base, head);
+    let (entries, _) = tag_check(&repo, &[]);
+    assert_eq!(of_kind(&entries, "missing_link").len(), 1, "{entries:?}");
+    assert_eq!(of_kind(&entries, "invalid_id").len(), 1, "{entries:?}");
+    let mut unique: Vec<String> = entries.iter().map(Value::to_string).collect();
+    unique.dedup();
+    assert_eq!(unique.len(), entries.len(), "{entries:?}");
 }
