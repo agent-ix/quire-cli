@@ -69,6 +69,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use ix_cli_kit::streams::Diagnostics;
+use ix_trace_rs::implements;
 use quire_cli::io::emit_quire_diagnostics;
 use quire_rs::Registry;
 
@@ -186,8 +187,8 @@ pub fn load_module_set_registry(ctx: &Ctx, modules: &[String]) -> anyhow::Result
     load_module_set_roots(ctx, &roots)
 }
 
-/// Load explicit relation modules and only the installed semantic providers
-/// their imports declare, preserving the explicit roots first.
+/// Load explicit relation modules and their declared installed providers,
+/// preserving the explicit roots first.
 pub fn load_relation_module_set_registry(
     ctx: &Ctx,
     modules: &[String],
@@ -237,9 +238,10 @@ struct DeclaredModuleDependency {
     version_range: String,
 }
 
-/// Resolve the transitive `semantic.imports` closure from installed modules.
-/// The engine must see explicit roots and providers in one load so imported
-/// vocabularies participate in its ordinary merge and diagnostic behavior.
+/// Resolve declared `depends_on` modules and the transitive `semantic.imports`
+/// closure. The engine must see explicit roots and providers in one load so
+/// module vocabularies participate in its ordinary merge and diagnostics.
+#[implements("FR-030-AC-30")]
 fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let mut available = BTreeSet::new();
     let mut pending = BTreeSet::new();

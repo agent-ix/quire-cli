@@ -24,7 +24,7 @@ fn write_module(root: &std::path::Path, name: &str, manifest: &str) {
     fs::write(module.join("manifest.yaml"), manifest).expect("module manifest");
 }
 
-#[trace("FR-030-AC-30")]
+#[trace("FR-030-AC-27", "FR-030-AC-30")]
 #[test]
 fn explicit_security_module_loads_imported_edge_vocabulary_providers() {
     let temp = TempDir::new().expect("temporary directory");
@@ -46,7 +46,8 @@ semantic:
   contract_version: 1.0.0
   package: agent-ix/spec-objects-security
   exports: []
-  imports: {}
+  imports:
+    example/import-provider: 1.0.0
   targets: [json-schema, markdown]
   mappings: []
   compatibility_posture: additive
@@ -77,6 +78,12 @@ traceability:
       to: [SecurityItem]
       direction: outgoing
       check: transitive-edge
+    - name: uses-semantic-import-edge
+      from: SecurityItem
+      edges: [semantic_import_edge]
+      to: [SecurityItem]
+      direction: outgoing
+      check: semantic-import-edge
 "#,
     )
     .expect("security manifest");
@@ -122,10 +129,21 @@ traceability:
             "",
         ),
     );
+    write_module(
+        &installed,
+        "semantic-import",
+        &provider_manifest(
+            "semantic-import-provider",
+            "1.0.0",
+            "example/import-provider",
+            "semantic_import_edge",
+            "",
+        ),
+    );
 
     let mut wrong_version = provider_manifest(
-        "spec-artifacts-process-wrong-version",
-        "0.3.1",
+        "spec-artifacts-process",
+        "0.4.0",
         "agent-ix/spec-artifacts-process",
         "wrong_process_edge",
         "",
@@ -192,7 +210,8 @@ traceability:
             "uses-process-edge",
             "uses-architecture-edge",
             "uses-iso-edge",
-            "uses-transitive-edge"
+            "uses-transitive-edge",
+            "uses-semantic-import-edge"
         ]
     );
     assert!(!names.contains(&"unrelated-provider-relation"));
@@ -220,6 +239,17 @@ fn explicit_relation_module_names_a_missing_declared_dependency() {
         "name: parent-module\nversion: 1.0.0\ndepends_on:\n  - name: absent-provider\n    version_range: ^2.1.0\nsemantic:\n  package: example/parent\n  imports: {}\n",
     )
     .expect("parent manifest");
+    write_module(
+        &installed,
+        "absent-provider-wrong-version",
+        &provider_manifest(
+            "absent-provider",
+            "3.0.0",
+            "example/absent-provider",
+            "irrelevant_edge",
+            "",
+        ),
+    );
 
     let mut command = common::quire();
     let output = command
