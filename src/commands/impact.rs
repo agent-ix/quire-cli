@@ -17,6 +17,7 @@ use quire_rs::Registry;
 use quire_rs::{Diagnostic, Spec};
 use serde_json::Value;
 
+use crate::commands::impact_dependency;
 use crate::commands::impact_tags::{self, is_tag_finding};
 use crate::commands::Ctx;
 
@@ -220,67 +221,8 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                 primary_line!("Caller search: {:?}\n", caller);
             }
             for movement in &dependency_moves {
-                primary_line!(
-                    "Dependency move {} {} -> {}\n",
-                    movement["repository_path"].as_str().unwrap_or("<unknown>"),
-                    movement["old_input_revision"]
-                        .as_str()
-                        .unwrap_or("<unknown>"),
-                    movement["new_input_revision"]
-                        .as_str()
-                        .unwrap_or("<unknown>")
-                );
-                for unavailable in movement["unavailable_upstream"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                {
-                    primary_line!("  Unavailable upstream: {}\n", unavailable);
-                }
-                for change in movement["upstream_changes"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                {
-                    primary_line!(
-                        "  Upstream change {} items={:?}\n",
-                        change["path"].as_str().unwrap_or("<unknown>"),
-                        change["items"]
-                    );
-                }
-                for reference in movement["local_references"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                {
-                    primary_line!(
-                        "  Local reference {}#{} upstream_path={} upstream_reference={}\n",
-                        reference["path"].as_str().unwrap_or("<unknown>"),
-                        reference["symbol"].as_str().unwrap_or("<unknown>"),
-                        reference["upstream_path"].as_str().unwrap_or("<unknown>"),
-                        reference["upstream_reference"]
-                            .as_str()
-                            .unwrap_or("<unknown>")
-                    );
-                }
-                for selected in movement["selected_tests"].as_array().into_iter().flatten() {
-                    primary_line!(
-                        "  Selected test {}#{} via {}#{} upstream_path={} upstream_item={} call_path={:?}\n",
-                        selected["test_path"].as_str().unwrap_or("<unknown>"),
-                        selected["test_symbol"].as_str().unwrap_or("<unknown>"),
-                        selected["local_path"].as_str().unwrap_or("<unknown>"),
-                        selected["local_symbol"].as_str().unwrap_or("<unknown>"),
-                        selected["upstream_path"].as_str().unwrap_or("<unknown>"),
-                        selected["upstream_item"].as_str().unwrap_or("<unknown>"),
-                        selected["call_path"]
-                    );
-                }
-                for uncovered in movement["uncovered"].as_array().into_iter().flatten() {
-                    primary_line!(
-                        "  Uncovered upstream change {} items={:?}\n",
-                        uncovered["path"].as_str().unwrap_or("<unknown>"),
-                        uncovered["items"]
-                    );
+                for line in impact_dependency::render_human(movement) {
+                    primary_line!("{line}\n");
                 }
             }
         }
@@ -390,6 +332,7 @@ fn dependency_moves(
             traceability,
         });
         let mut value = serde_json::to_value(report)?;
+        impact_dependency::add_filters(&mut value);
         if let Some(object) = value.as_object_mut() {
             object.insert(
                 "repository_path".into(),
