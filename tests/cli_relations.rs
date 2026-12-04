@@ -1027,7 +1027,7 @@ fn write_to_where_module(world: &World) {
     fs::write(world.module_dir().join("manifest.yaml"), text).unwrap();
 }
 
-#[trace("FR-084-AC-32")]
+#[trace("FR-030-AC-29")]
 #[test]
 fn a_to_where_rejected_counterpart_is_named_in_the_human_report() {
     let world = World::new();
@@ -1058,7 +1058,7 @@ fn a_to_where_rejected_counterpart_is_named_in_the_human_report() {
 
     let text = stdout(&relations(&world, &scope, &[]));
     assert!(
-        text.contains("to_where rejected: RULE-001 has tier silver"),
+        text.contains("to_where rejected: RULE-001 has tier \"silver\""),
         "human output: {text}"
     );
     assert!(
