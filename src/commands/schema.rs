@@ -33,15 +33,28 @@ pub struct Args {
 #[implements("FR-009-AC-3")]
 #[implements("FR-009-AC-4")]
 #[implements("FR-009-AC-5")]
+#[implements("FR-009-AC-6")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let module = safety::validate_module_path(&args.module)
         .with_context(|| format!("validating --module '{}'", args.module))?;
     let registry = super::load_module_registry(ctx, &module)?;
 
     let contract = quire_rs::input_contract_for(&registry, &args.archetype).map_err(|e| {
-        // Surface `UnknownArchetype` (and any other contract error) on the
-        // error path; the leaf message carries the load-bearing identifier.
-        invalid_error!("{e}")
+        // An archetype the engine rejected at load is absent from the registry;
+        // report its recorded cause and manifest path rather than the bare
+        // `UnknownArchetype`. Any other contract error keeps its own message.
+        match registry
+            .failures()
+            .iter()
+            .find(|failure| failure.archetype == args.archetype)
+        {
+            Some(failure) => invalid_error!(
+                "module load failed: {} ({})",
+                failure.reason,
+                failure.path.display()
+            ),
+            None => invalid_error!("{e}"),
+        }
     })?;
 
     // `to_json()` produces deterministic, sorted-key JSON (FR-009-AC-4).

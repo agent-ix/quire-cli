@@ -120,7 +120,7 @@ fn it_058_schema_module_path_safety() {
 // `UnknownArchetype`.
 #[trace("FR-009-AC-6")]
 #[test]
-fn it_062_schema_reports_rejected_manifest_cause() {
+fn it_064_schema_reports_rejected_manifest_cause() {
     let temp = tempfile::tempdir().expect("temp dir");
     let module = temp.path().join("module");
     let schemas = module.join("schemas");
@@ -153,4 +153,53 @@ fn it_062_schema_reports_rejected_manifest_cause() {
                 .and(predicate::str::contains("manifest.yaml"))
                 .and(predicate::str::contains("UnknownArchetype").not()),
         );
+}
+
+// FR-009-AC-6: one archetype rejected at load (its frontmatter schema file is
+// missing) while another loads: asking for the rejected one names the cause
+// and the path, the loadable one still succeeds, and a name no one declared
+// still reports `UnknownArchetype`.
+#[trace("FR-009-AC-6")]
+#[test]
+fn it_065_schema_reports_one_rejected_archetype_among_loaded() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let module = temp.path().join("module");
+    let schemas = module.join("schemas");
+    std::fs::create_dir_all(&schemas).expect("schema dir");
+    let manifest =
+        std::fs::read_to_string(validate_module().join("manifest.yaml")).expect("fixture manifest");
+    let bad = "- name: BAD\n  frontmatter_schema_ref: schemas/missing.schema.json\n";
+    let manifest = manifest.replacen("artifact_types:\n", &format!("artifact_types:\n{bad}"), 1);
+    assert!(manifest.contains("name: BAD"), "fixture edit applied");
+    std::fs::write(module.join("manifest.yaml"), manifest).expect("manifest with BAD");
+    std::fs::copy(
+        validate_module().join("schemas/fr-frontmatter.schema.json"),
+        schemas.join("fr-frontmatter.schema.json"),
+    )
+    .expect("frontmatter schema");
+
+    quire()
+        .args(["schema", "BAD", "--module"])
+        .arg(&module)
+        .assert()
+        .failure()
+        .code(3)
+        .stdout(predicate::str::is_empty())
+        .stderr(
+            predicate::str::contains("module load failed")
+                .and(predicate::str::contains("missing.schema.json"))
+                .and(predicate::str::contains("UnknownArchetype").not()),
+        );
+    quire()
+        .args(["schema", "FR", "--module"])
+        .arg(&module)
+        .assert()
+        .success();
+    quire()
+        .args(["schema", "NOPE", "--module"])
+        .arg(&module)
+        .assert()
+        .failure()
+        .code(3)
+        .stderr(predicate::str::contains("UnknownArchetype"));
 }
