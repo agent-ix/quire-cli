@@ -49,6 +49,7 @@ Unknown archetypes SHALL exit 3 with `UnknownArchetype` diagnostics on stderr. S
 | FR-009-AC-3 | `quire schema NONEXISTENT --module $ISO` exits 3 with `UnknownArchetype` on stderr and empty stdout | Test |
 | FR-009-AC-4 | Repeated `quire schema FR --module $ISO` calls produce byte-identical stdout | Test |
 | FR-009-AC-5 | The command performs module and path-safety checks equivalent to `validate` ([FR-005](./FR-005-path-safety.md)) | Test |
+| FR-009-AC-6 | When the `--module` manifest is rejected at load (for example an unknown key in its `semantic:` block, or no archetype loaded), `quire schema <ARCHETYPE>` exits 3 with stderr naming the module's `manifest.yaml` path and the load reason (such as the unknown `semantic` key); stderr does not report `UnknownArchetype`; stdout is empty | Test |
 
 ## Dependencies
 
