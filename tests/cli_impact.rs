@@ -498,9 +498,16 @@ fn it_impact_tag_findings_are_opt_in_and_fail_only_when_requested() {
     assert!(!invalid.status.success());
 }
 
-#[test]
-#[trace("FR-049-AC-6")]
-fn it_impact_reports_dependency_move_chain_and_unavailable_upstream() {
+struct DependencyFixture {
+    upstream: TempDir,
+    old_revision: String,
+    new_revision: String,
+    updated_repo: Repo,
+}
+
+/// A local repository whose lockfile moves `quire-rs` between two revisions of a local upstream
+/// repository, with one adapter that calls a changed upstream function and one test that reaches it.
+fn dependency_fixture() -> DependencyFixture {
     let upstream = TempDir::new().expect("temporary upstream repository");
     let upstream_root = upstream.path();
     write(
@@ -563,6 +570,24 @@ fn it_impact_reports_dependency_move_chain_and_unavailable_upstream() {
         base: repo.base,
         head: updated_head,
     };
+    DependencyFixture {
+        upstream,
+        old_revision,
+        new_revision,
+        updated_repo,
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-6")]
+fn it_impact_reports_dependency_move_chain_and_unavailable_upstream() {
+    let DependencyFixture {
+        upstream,
+        old_revision,
+        new_revision,
+        updated_repo,
+    } = dependency_fixture();
+    let upstream_root = upstream.path();
 
     let output = run(
         &updated_repo,
@@ -617,8 +642,6 @@ fn it_impact_reports_dependency_move_chain_and_unavailable_upstream() {
     assert!(human.contains("changed_api"), "{human}");
     assert!(human.contains("spec/FR-940.md"), "{human}");
     assert!(human.contains("schema/adapter.json"), "{human}");
-    assert!(human.contains("upstream_path="), "{human}");
-    assert!(human.contains("upstream_item="), "{human}");
     assert!(
         human.contains("Local reference src/lib.rs#adapter upstream_path=src/lib.rs upstream_reference=changed_api"),
         "{human}"
@@ -627,8 +650,8 @@ fn it_impact_reports_dependency_move_chain_and_unavailable_upstream() {
         human.contains("Local reference src/lib.rs#second_adapter upstream_path=src/lib.rs upstream_reference=changed_api"),
         "{human}"
     );
-    assert!(human.contains("call_path="), "{human}");
-    assert!(human.contains("Uncovered upstream change"), "{human}");
+    assert!(human.contains("| call path "), "{human}");
+    assert!(human.contains("Unmatched upstream change"), "{human}");
 
     let unavailable = run(
         &updated_repo,
@@ -648,4 +671,108 @@ fn it_impact_reports_dependency_move_chain_and_unavailable_upstream() {
         .to_string()
         .contains("base"));
     assert!(movement["upstream_changes"].as_array().unwrap().is_empty());
+}
+
+fn dependency_args(fixture: &DependencyFixture) -> [String; 4] {
+    [
+        "--dependency-move".to_owned(),
+        fixture.upstream.path().to_str().unwrap().to_owned(),
+        fixture.old_revision.clone(),
+        fixture.new_revision.clone(),
+    ]
+}
+
+fn run_with(repo: &Repo, format: &str, extra: &[String]) -> std::process::Output {
+    let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
+    run(repo, format, &extra)
+}
+
+#[test]
+#[trace("FR-049-AC-6")]
+fn it_impact_dependency_move_json_gives_every_selected_test_a_runner_filter() {
+    let fixture = dependency_fixture();
+    let output = run_with(&fixture.updated_repo, "json", &dependency_args(&fixture));
+    assert!(output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
+    let selected = report["dependency_moves"][0]["selected_tests"]
+        .as_array()
+        .unwrap();
+    assert!(!selected.is_empty());
+    for test in selected {
+        assert_eq!(
+            test["filter"], test["test_symbol"],
+            "the filter is the qualified test name the Rust runner matches: {test}"
+        );
+    }
+    assert_eq!(selected[0]["filter"], "selected_impact_test");
+}
+
+#[test]
+#[trace("FR-049-AC-6")]
+fn it_impact_dependency_move_human_lists_each_test_with_its_filter_and_reason_chain() {
+    let fixture = dependency_fixture();
+    let output = run_with(&fixture.updated_repo, "human", &dependency_args(&fixture));
+    assert!(output.status.success());
+    let human = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        human.contains(&format!(
+            "Dependency move quire-rs {} -> {}",
+            fixture.old_revision, fixture.new_revision
+        )),
+        "{human}"
+    );
+    assert!(
+        human.contains("Selected test filter=selected_impact_test (tests/impact.rs)"),
+        "{human}"
+    );
+    assert!(
+        human.contains(&format!(
+            "    Reason: {} -> {} | upstream src/lib.rs item changed_api | local src/lib.rs#adapter | call path selected_impact_test > adapter",
+            fixture.old_revision, fixture.new_revision
+        )),
+        "{human}"
+    );
+    assert!(
+        human.contains("Unmatched upstream change src/lib.rs items=[\"unrelated_api\"]"),
+        "{human}"
+    );
+    assert!(
+        human.contains("Tests that are not listed are not shown to be unaffected"),
+        "{human}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-6")]
+#[trace("FR-049-AC-7")]
+fn it_impact_dependency_move_output_is_byte_identical_for_identical_inputs() {
+    let fixture = dependency_fixture();
+    let args = dependency_args(&fixture);
+    for format in ["json", "human"] {
+        let first = run_with(&fixture.updated_repo, format, &args);
+        let second = run_with(&fixture.updated_repo, format, &args);
+        assert!(first.status.success());
+        assert_eq!(first.stdout, second.stdout, "{format} output differs");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-6")]
+fn it_impact_dependency_move_human_marks_an_unavailable_upstream_not_as_no_impact() {
+    let fixture = dependency_fixture();
+    let args = [
+        "--dependency-move".to_owned(),
+        fixture.upstream.path().to_str().unwrap().to_owned(),
+        "not-a-revision".to_owned(),
+        fixture.new_revision.clone(),
+    ];
+    let output = run_with(&fixture.updated_repo, "human", &args);
+    assert!(output.status.success());
+    let human = String::from_utf8_lossy(&output.stdout);
+    assert!(human.contains("Unavailable upstream: base"), "{human}");
+    assert!(
+        human.contains("Dependency move result is unresolved"),
+        "{human}"
+    );
+    assert!(!human.contains("Selected test filter="), "{human}");
 }
