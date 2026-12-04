@@ -755,6 +755,8 @@ fn it_impact_tag_check_presents_an_invalid_id() {
     assert_eq!(entry["trace_id"], "FR-999-AC-1");
     assert_eq!(entry["path"], "src/lib.rs");
     assert_eq!(entry["symbol"], "invalid_link");
+    assert_eq!(entry["side"], "head");
+    assert!(entry.get("source_line").is_none(), "{entry}");
     assert!(entry["reason_chain"]
         .to_string()
         .contains("no specification artifact"));
@@ -784,6 +786,7 @@ fn it_impact_tag_check_presents_an_unverifiable_id() {
     let entry = only_kind(&entries, "unverifiable_id");
     assert_eq!(entry["trace_id"], "FR-901-AC-1");
     assert_eq!(entry["symbol"], "unavailable_link");
+    assert_eq!(entry["side"], "head");
     assert!(entry["reason_chain"]
         .to_string()
         .contains("could not be read"));
@@ -813,7 +816,11 @@ fn it_impact_tag_check_presents_non_binding_attributes_including_path_qualified(
     );
     assert_eq!(entry["trace_id"], "FR-900-AC-1");
     assert_eq!(entry["symbol"], "nonbinding_link");
-    assert_eq!(entry["source_line"], "#[trace(\"FR-900-AC-1\")]");
+    assert_eq!(entry["side"], "head");
+    assert_eq!(
+        entry["line"], 5,
+        "the engine's mention line is the display line"
+    );
 
     let human = run(&repo, "human", &["--check-tags"]);
     let human = String::from_utf8_lossy(&human.stdout);
@@ -835,10 +842,8 @@ fn it_impact_tag_check_presents_non_binding_attributes_including_path_qualified(
         "qualified_link"
     );
     assert_eq!(entry["symbol"], "qualified_link");
-    assert_eq!(
-        entry["source_line"],
-        "#[ix_trace_rs::implements(\"FR-900-AC-1\")]"
-    );
+    assert_eq!(entry["side"], "head");
+    assert_eq!(entry["line"], 5);
 }
 
 #[test]
@@ -885,6 +890,13 @@ fn of_kind(entries: &[Value], kind: &str) -> Vec<Value> {
         .collect()
 }
 
+fn sides_of(entries: &[Value]) -> Vec<String> {
+    entries
+        .iter()
+        .map(|entry| entry["side"].as_str().unwrap_or("<none>").to_owned())
+        .collect()
+}
+
 fn symbols_of(entries: &[Value]) -> Vec<String> {
     entries
         .iter()
@@ -894,7 +906,7 @@ fn symbols_of(entries: &[Value]) -> Vec<String> {
 
 #[test]
 #[trace("FR-049-AC-5")]
-fn it_impact_tag_check_never_reads_a_base_side_line_in_the_head_file() {
+fn it_impact_tag_check_shows_the_engines_symbol_side_and_line_for_each_revision() {
     let base = "pub fn target() { let _value = 1; }\n\
                 #[ix_trace_rs::implements(\"FR-900-AC-1\")]\n\
                 pub fn moved() { let _value = 1; }\n";
@@ -907,12 +919,36 @@ fn it_impact_tag_check_never_reads_a_base_side_line_in_the_head_file() {
     let repo = with_base_and_head(repository(false), base, head);
     let (entries, _) = tag_check(&repo, &[]);
     let nonbinding = of_kind(&entries, "non_binding_attribute");
-    assert_eq!(nonbinding.len(), 1, "{entries:?}");
-    assert_eq!(nonbinding[0]["symbol"], "moved", "{entries:?}");
-    assert_eq!(nonbinding[0]["line"], 5, "{entries:?}");
-    assert_eq!(
-        nonbinding[0]["source_line"],
-        "#[ix_trace_rs::implements(\"FR-900-AC-1\")]"
+    assert_eq!(nonbinding.len(), 2, "{entries:?}");
+    let place = |side: &str| -> (String, u64) {
+        let entry = nonbinding
+            .iter()
+            .find(|entry| entry["side"] == side)
+            .unwrap_or_else(|| panic!("no {side} entry: {entries:?}"));
+        assert_eq!(entry["symbol"], "moved", "{entries:?}");
+        assert!(entry.get("source_line").is_none(), "{entry}");
+        (entry["symbol"].to_string(), entry["line"].as_u64().unwrap())
+    };
+    assert_eq!(place("base").1, 2, "{entries:?}");
+    assert_eq!(place("head").1, 5, "{entries:?}");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_names_the_base_side_for_a_removed_symbol() {
+    let base = "#[implements(\"FR-999-AC-1\")]\npub fn removed() {}\n";
+    let head = "pub fn kept() {}\n";
+    let repo = with_base_and_head(repository(false), base, head);
+    let (entries, _) = tag_check(&repo, &[]);
+    let invalid = of_kind(&entries, "invalid_id");
+    assert_eq!(invalid.len(), 1, "{entries:?}");
+    assert_eq!(invalid[0]["symbol"], "removed", "{entries:?}");
+    assert_eq!(invalid[0]["side"], "base", "{entries:?}");
+    let human = run(&repo, "human", &["--check-tags"]);
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(
+        human.contains("Affected changed symbol: removed (base)"),
+        "{human}"
     );
 }
 
@@ -928,8 +964,8 @@ fn it_impact_tag_check_names_the_changed_symbol_that_carries_the_invalid_id() {
     let repo = with_base_and_head(repository(false), base, head);
     let (entries, _) = tag_check(&repo, &[]);
     let invalid = of_kind(&entries, "invalid_id");
-    assert_eq!(symbols_of(&invalid), vec!["c"], "{entries:?}");
-    assert_eq!(invalid[0]["line"], 4, "{entries:?}");
+    assert_eq!(symbols_of(&invalid), vec!["c", "c"], "{entries:?}");
+    assert_eq!(sides_of(&invalid), vec!["base", "head"], "{entries:?}");
 }
 
 #[test]
@@ -942,7 +978,16 @@ fn it_impact_tag_check_lists_every_changed_symbol_with_the_same_invalid_id() {
     let repo = with_base_and_head(repository(false), base, head);
     let (entries, _) = tag_check(&repo, &[]);
     let invalid = of_kind(&entries, "invalid_id");
-    assert_eq!(symbols_of(&invalid), vec!["c", "d"], "{entries:?}");
+    assert_eq!(
+        symbols_of(&invalid),
+        vec!["c", "c", "d", "d"],
+        "{entries:?}"
+    );
+    assert_eq!(
+        sides_of(&invalid),
+        vec!["base", "head", "base", "head"],
+        "{entries:?}"
+    );
 }
 
 #[test]
@@ -960,8 +1005,8 @@ fn it_impact_tag_check_does_not_match_an_id_that_is_a_prefix_of_another() {
         .into_iter()
         .filter(|entry| entry["trace_id"] == "FR-999-AC-1")
         .collect();
-    assert_eq!(symbols_of(&short), vec!["c"], "{entries:?}");
-    assert_eq!(short[0]["source_line"], "#[implements(\"FR-999-AC-1\")]");
+    assert_eq!(symbols_of(&short), vec!["c", "c"], "{entries:?}");
+    assert_eq!(sides_of(&short), vec!["base", "head"], "{entries:?}");
 }
 
 #[test]
@@ -974,7 +1019,7 @@ fn it_impact_tag_check_presents_identical_findings_once() {
     let repo = with_base_and_head(repository(false), base, head);
     let (entries, _) = tag_check(&repo, &[]);
     assert_eq!(of_kind(&entries, "missing_link").len(), 1, "{entries:?}");
-    assert_eq!(of_kind(&entries, "invalid_id").len(), 1, "{entries:?}");
+    assert_eq!(of_kind(&entries, "invalid_id").len(), 2, "{entries:?}");
     let mut unique: Vec<String> = entries.iter().map(Value::to_string).collect();
     unique.dedup();
     assert_eq!(unique.len(), entries.len(), "{entries:?}");

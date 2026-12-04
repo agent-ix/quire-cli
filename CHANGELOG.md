@@ -9,6 +9,17 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- Adopt quire-rs 0.65.0 (tag `v0.65.0`). The checked semantic clause language is
+  `filament`, not `quire` (engine #814). `quire impact --check-tags` entries for
+  invalid, unverifiable and non-binding findings now carry the engine's changed
+  `symbol` and revision `side` (`base` or `head`); `source_line` is removed and
+  `line` is the engine's line, shown for non-binding attributes only. A symbol present on
+  both revisions now gives one entry per side, including for invalid and
+  unverifiable ids. The
+  `--dependency-move` runner `filter` is the engine's.
+
 ## [0.54.4] — 2026-11-30
 
 ### Fixed

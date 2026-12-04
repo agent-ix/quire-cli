@@ -2,33 +2,13 @@
 //! `quire impact --dependency-move` (FR-049-AC-6).
 //!
 //! The engine decides which upstream files and items changed, which local symbols refer
-//! to them and which tests are reached. This module only adds the runner filter to each
-//! selected test and writes the result as text, one block per selected test.
+//! to them, which tests are reached and the runner filter of each. This module only writes
+//! the result as text, one block per selected test.
 
 use std::collections::BTreeMap;
 
 use ix_trace_rs::implements;
 use serde_json::Value;
-
-/// Names every selected test of one dependency move with the filter a Rust test runner takes.
-///
-/// The engine names a test by its qualified symbol, which is also the substring the runner
-/// matches, so the filter is that name.
-#[implements("FR-049-AC-6")]
-pub fn add_filters(movement: &mut Value) {
-    let Some(tests) = movement
-        .get_mut("selected_tests")
-        .and_then(Value::as_array_mut)
-    else {
-        return;
-    };
-    for test in tests {
-        let filter = test["test_symbol"].clone();
-        if let Some(object) = test.as_object_mut() {
-            object.insert("filter".into(), filter);
-        }
-    }
-}
 
 /// The note printed after every dependency move: a short list is not a claim about the rest.
 pub const NOT_LISTED: &str =
@@ -98,12 +78,12 @@ pub fn render_human(movement: &Value) -> Vec<String> {
     let mut tests: BTreeMap<(String, String), Vec<&Value>> = BTreeMap::new();
     for selected in movement["selected_tests"].as_array().into_iter().flatten() {
         tests
-            .entry((text(selected, "test_path"), text(selected, "test_symbol")))
+            .entry((text(selected, "test_path"), text(selected, "filter")))
             .or_default()
             .push(selected);
     }
-    for ((path, symbol), reasons) in tests {
-        lines.push(format!("  Selected test filter={symbol} ({path})"));
+    for ((path, filter), reasons) in tests {
+        lines.push(format!("  Selected test filter={filter} ({path})"));
         for reason in reasons {
             let call_path = reason["call_path"]
                 .as_array()
