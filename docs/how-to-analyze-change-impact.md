@@ -36,7 +36,7 @@ HEAD=$(git -C "$REPO" rev-parse HEAD)
      --format json --check-tags
    ```
 
-   The report then includes missing, invalid, unavailable, and non-binding link findings. To make any such finding fail the command, add `--fail-on-tag-findings`. That option requires `--check-tags`.
+   The report then includes missing, invalid, unavailable, and non-binding link findings. In JSON they are listed in `tag_check.entries`, each with its `kind` (`missing_link`, `invalid_id`, `unverifiable_id` or `non_binding_attribute`), path, the changed symbol and source line when they can be told, and a `reason_chain`. The human report prints one block per finding under the same four names. The check covers Rust sources only; a clean result says nothing about other languages. To make any such finding fail the command, add `--fail-on-tag-findings`. That option requires `--check-tags`.
 
 3. **Compare a dependency move.** Pass the local upstream repository and the old and new revisions for each dependency move:
 

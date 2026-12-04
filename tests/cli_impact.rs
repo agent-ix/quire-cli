@@ -649,3 +649,197 @@ fn it_impact_reports_dependency_move_chain_and_unavailable_upstream() {
         .contains("base"));
     assert!(movement["upstream_changes"].as_array().unwrap().is_empty());
 }
+
+/// Commits `source` as `src/lib.rs` on top of the fixture and returns the repository
+/// with that commit as its head.
+fn with_head_source(mut repo: Repo, source: &str) -> Repo {
+    let root = repo.dir.path();
+    write(root, "src/lib.rs", source);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "tag fixture"]);
+    repo.head = git(root, &["rev-parse", "HEAD"]);
+    repo
+}
+
+const LINKED_TARGET: &str = "#[implements(\"FR-900-AC-1\")]\npub fn target() { let _value = 2; }\n\
+     #[implements(\"FR-900-AC-1\")]\npub fn sibling() {}\n";
+
+/// Runs the tag check and returns its `tag_check` entries and the whole process output.
+fn tag_check(repo: &Repo, extra: &[&str]) -> (Vec<Value>, std::process::Output) {
+    let mut args = vec!["--check-tags"];
+    args.extend_from_slice(extra);
+    let output = run(repo, "json", &args);
+    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
+    let entries = report["tag_check"]["entries"]
+        .as_array()
+        .unwrap_or_else(|| panic!("tag_check.entries missing: {report}"))
+        .clone();
+    (entries, output)
+}
+
+fn only_kind(entries: &[Value], kind: &str) -> Value {
+    assert_eq!(entries.len(), 1, "exactly one entry expected: {entries:?}");
+    assert_eq!(entries[0]["kind"], kind, "{entries:?}");
+    entries[0].clone()
+}
+
+fn one_of_kind(entries: &[Value], kind: &str) -> Value {
+    let matching: Vec<&Value> = entries
+        .iter()
+        .filter(|entry| entry["kind"] == kind)
+        .collect();
+    assert_eq!(
+        matching.len(),
+        1,
+        "exactly one {kind} entry expected: {entries:?}"
+    );
+    matching[0].clone()
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_presents_a_missing_link_with_its_symbol_and_reason() {
+    let repo = with_head_source(
+        repository(false),
+        &format!("{LINKED_TARGET}pub fn missing_link() {{ let _value = 4; }}\n"),
+    );
+    let (entries, _) = tag_check(&repo, &[]);
+    let entry = only_kind(&entries, "missing_link");
+    assert_eq!(entry["path"], "src/lib.rs");
+    assert_eq!(entry["symbol"], "missing_link");
+    assert!(entry["reason_chain"]
+        .to_string()
+        .contains("no requirement link"));
+
+    let human = run(&repo, "human", &["--check-tags"]);
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(
+        human.contains("Missing link: src/lib.rs#missing_link"),
+        "{human}"
+    );
+    assert!(human.contains("Rust sources only"), "{human}");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_presents_an_invalid_id() {
+    let repo = with_head_source(
+        repository(false),
+        &format!("{LINKED_TARGET}#[implements(\"FR-999-AC-1\")]\npub fn invalid_link() {{ let _value = 5; }}\n"),
+    );
+    let (entries, _) = tag_check(&repo, &[]);
+    let entry = only_kind(&entries, "invalid_id");
+    assert_eq!(entry["trace_id"], "FR-999-AC-1");
+    assert_eq!(entry["path"], "src/lib.rs");
+    assert!(entry["reason_chain"]
+        .to_string()
+        .contains("no specification artifact"));
+
+    let human = run(&repo, "human", &["--check-tags"]);
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(
+        human.contains("Invalid id: FR-999-AC-1 in src/lib.rs"),
+        "{human}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_presents_an_unverifiable_id() {
+    let repo = repository(false);
+    write(
+        repo.dir.path(),
+        "spec/FR-901-AC-1.md",
+        "This document has no frontmatter.\n",
+    );
+    let repo = with_head_source(
+        repo,
+        &format!("{LINKED_TARGET}#[implements(\"FR-901-AC-1\")]\npub fn unavailable_link() {{ let _value = 6; }}\n"),
+    );
+    let (entries, _) = tag_check(&repo, &[]);
+    let entry = only_kind(&entries, "unverifiable_id");
+    assert_eq!(entry["trace_id"], "FR-901-AC-1");
+    assert!(entry["reason_chain"]
+        .to_string()
+        .contains("could not be read"));
+
+    let human = run(&repo, "human", &["--check-tags"]);
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(
+        human.contains("Unverifiable id: FR-901-AC-1 in src/lib.rs"),
+        "{human}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_presents_non_binding_attributes_including_path_qualified() {
+    let repo = with_head_source(
+        repository(false),
+        &format!(
+            "{LINKED_TARGET}#[trace(\"FR-900-AC-1\")]\npub fn nonbinding_link() {{ let _value = 7; }}\n"
+        ),
+    );
+    let (entries, _) = tag_check(&repo, &[]);
+    let entry = one_of_kind(&entries, "non_binding_attribute");
+    assert_eq!(
+        one_of_kind(&entries, "missing_link")["symbol"],
+        "nonbinding_link"
+    );
+    assert_eq!(entry["trace_id"], "FR-900-AC-1");
+    assert_eq!(entry["symbol"], "nonbinding_link");
+    assert_eq!(entry["source_line"], "#[trace(\"FR-900-AC-1\")]");
+
+    let human = run(&repo, "human", &["--check-tags"]);
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(
+        human.contains("Non-binding attribute: FR-900-AC-1 at src/lib.rs:"),
+        "{human}"
+    );
+
+    let qualified = with_head_source(
+        repository(false),
+        &format!(
+            "{LINKED_TARGET}#[ix_trace_rs::implements(\"FR-900-AC-1\")]\npub fn qualified_link() {{ let _value = 8; }}\n"
+        ),
+    );
+    let (entries, _) = tag_check(&qualified, &[]);
+    let entry = one_of_kind(&entries, "non_binding_attribute");
+    assert_eq!(
+        one_of_kind(&entries, "missing_link")["symbol"],
+        "qualified_link"
+    );
+    assert_eq!(entry["symbol"], "qualified_link");
+    assert_eq!(
+        entry["source_line"],
+        "#[ix_trace_rs::implements(\"FR-900-AC-1\")]"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_clean_fixture_has_no_entries_and_passes_the_failing_option() {
+    let repo = with_head_source(
+        repository(false),
+        &LINKED_TARGET.replace("_value = 2", "_value = 3"),
+    );
+    let (entries, output) = tag_check(&repo, &["--fail-on-tag-findings"]);
+    assert!(entries.is_empty(), "{entries:?}");
+    assert!(output.status.success());
+
+    let human = run(&repo, "human", &["--check-tags"]);
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(human.contains("Tag check: no findings"), "{human}");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_output_is_absent_without_the_option() {
+    let repo = with_head_source(
+        repository(false),
+        &format!("{LINKED_TARGET}pub fn missing_link() {{ let _value = 4; }}\n"),
+    );
+    let output = run(&repo, "json", &[]);
+    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
+    assert!(report.get("tag_check").is_none());
+}

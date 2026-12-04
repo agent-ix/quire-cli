@@ -46,6 +46,7 @@ pub mod export;
 pub mod extract;
 pub mod fix;
 pub mod impact;
+mod impact_tags;
 pub mod lint;
 pub mod lookup;
 pub mod matrix;
