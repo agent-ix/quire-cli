@@ -1,4 +1,4 @@
-//! Explicit relation modules load their declared semantic import providers.
+//! Explicit relation modules load declared module dependencies and semantic imports.
 mod common;
 
 use ix_trace_rs::trace;
@@ -24,7 +24,7 @@ fn write_module(root: &std::path::Path, name: &str, manifest: &str) {
     fs::write(module.join("manifest.yaml"), manifest).expect("module manifest");
 }
 
-#[trace("FR-030-AC-27")]
+#[trace("FR-030-AC-30")]
 #[test]
 fn explicit_security_module_loads_imported_edge_vocabulary_providers() {
     let temp = TempDir::new().expect("temporary directory");
@@ -46,10 +46,7 @@ semantic:
   contract_version: 1.0.0
   package: agent-ix/spec-objects-security
   exports: []
-  imports:
-    agent-ix/spec-artifacts-process: 0.3.0
-    agent-ix/spec-objects-architecture: 0.5.0
-    agent-ix/spec-artifacts-iso: 0.3.0
+  imports: {}
   targets: [json-schema, markdown]
   mappings: []
   compatibility_posture: additive
@@ -83,18 +80,26 @@ traceability:
 "#,
     )
     .expect("security manifest");
+    fs::write(
+        security.join("manifest.yaml"),
+        format!(
+            "{}\ndepends_on:\n  - name: spec-artifacts-process\n    version_range: ^0.3.0\n  - name: spec-objects-architecture\n    version_range: ^0.5.0\n  - name: spec-artifacts-iso\n    version_range: ^0.3.0\n",
+            fs::read_to_string(security.join("manifest.yaml")).expect("security manifest")
+        ),
+    )
+    .expect("security dependencies");
 
-    write_module(
-        &installed,
-        "process",
-        &provider_manifest(
+    let process_manifest = format!(
+        "{}\ndepends_on:\n  - name: process-common\n    version_range: ^1.0.0\n",
+        provider_manifest(
             "spec-artifacts-process",
             "0.3.0",
             "agent-ix/spec-artifacts-process",
             "process_edge",
-            "agent-ix/process-common: 1.0.0",
-        ),
+            "",
+        )
     );
+    write_module(&installed, "process", &process_manifest);
     write_module(
         &installed,
         "architecture",
@@ -194,7 +199,53 @@ traceability:
     assert!(!names.contains(&"wrong-version-provider-relation"));
     assert!(
         !String::from_utf8_lossy(&output.stderr).contains("semantic.import-unresolved"),
-        "all exact semantic import providers loaded: {}",
+        "all declared module dependency providers loaded: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[trace("FR-030-AC-30")]
+#[test]
+fn explicit_relation_module_names_a_missing_declared_dependency() {
+    let temp = TempDir::new().expect("temporary directory");
+    let modules = temp.path().join("modules");
+    let installed = temp.path().join("installed");
+    let scope = temp.path().join("repo");
+    fs::create_dir_all(&installed).expect("installed module root");
+    fs::create_dir_all(scope.join("spec")).expect("document root");
+    let parent = modules.join("parent");
+    fs::create_dir_all(&parent).expect("parent module root");
+    fs::write(
+        parent.join("manifest.yaml"),
+        "name: parent-module\nversion: 1.0.0\ndepends_on:\n  - name: absent-provider\n    version_range: ^2.1.0\nsemantic:\n  package: example/parent\n  imports: {}\n",
+    )
+    .expect("parent manifest");
+
+    let mut command = common::quire();
+    let output = command
+        .args([
+            "relations",
+            "--scope",
+            scope.to_str().expect("scope path"),
+            "--module",
+            parent.to_str().expect("parent path"),
+            "--json",
+        ])
+        .env("IX_HOME", temp.path().join("ix-home"))
+        .env("IX_FILAMENT_MODULES_PATH", &installed)
+        .env_remove("IX_SCHEMA_PATH")
+        .output()
+        .expect("run quire relations");
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("parent-module"), "{stderr}");
+    assert!(stderr.contains("absent-provider"), "{stderr}");
+    assert!(stderr.contains("^2.1.0"), "{stderr}");
+    assert!(stderr.contains("--module <path>"), "{stderr}");
 }
