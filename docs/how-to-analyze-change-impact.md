@@ -54,4 +54,4 @@ The default JSON report contains `changed_symbols`, `selected_tests`, `related_i
 
 ## Verify the report
 
-Check `selection_complete` before relying on the selected tests. For dependency moves, inspect each entry in `dependency_moves`; an empty `selected_tests` list is meaningful only when the report is resolved and its upstream inputs are available. Use the emitted `filter` values with your project's test runner when you decide to run the suggested tests.
+Check `selection_complete` before relying on the selected tests. For dependency moves, inspect each entry in `dependency_moves`; an empty `selected_tests` list is meaningful only when the report is resolved and its upstream inputs are available. Use the emitted `filter` values with your project's test runner when you decide to run the suggested tests. Each dependency-move test has a `filter` too, and the human report lists the test once with one `Reason:` line for each way the move reaches it. Upstream changes with no local reference are shown as unmatched. A test that is not listed is not shown to be unaffected.
