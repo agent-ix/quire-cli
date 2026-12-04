@@ -914,6 +914,21 @@ fn render_human(report: &RelationReport, design: bool) -> String {
                     entry.accepted.join("/")
                 ));
             }
+            for entry in &row.to_rejected {
+                let counterpart = match &entry.repo {
+                    Some(repo) => format!("{repo}:{}", entry.id),
+                    None => entry.id.clone(),
+                };
+                let value = match &entry.value {
+                    Some(serde_json::Value::String(text)) => text.clone(),
+                    Some(other) => other.to_string(),
+                    None => "absent".to_string(),
+                };
+                out.push_str(&format!(
+                    "    to_where rejected: {counterpart} has {} {value}\n",
+                    entry.field
+                ));
+            }
         }
         let s = &section.summary;
         out.push_str(&format!(

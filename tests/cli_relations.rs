@@ -1016,3 +1016,53 @@ fn each_members_declarations_resolve_against_its_own_repository_root() {
         stderr(&included)
     );
 }
+
+/// The fixture module plus one `to_where` relation: a `Concern` is covered
+/// only by a gold-tier `Rule` that `addresses` it.
+fn write_to_where_module(world: &World) {
+    let mut text = manifest(true, false);
+    text.push_str(
+        "  - name: concern-addressed-by-gold\n    from: Concern\n    edges: [addresses]\n    to: [Rule]\n    to_where:\n      field: tier\n      values: [gold]\n    direction: incoming\n    check: concern-not-gold-addressed\n",
+    );
+    fs::write(world.module_dir().join("manifest.yaml"), text).unwrap();
+}
+
+#[trace("FR-084-AC-32")]
+#[test]
+fn a_to_where_rejected_counterpart_is_named_in_the_human_report() {
+    let world = World::new();
+    write_to_where_module(&world);
+    let scope = world.repo(
+        "repo",
+        &[
+            ("CON-001", concern("CON-001")),
+            ("CON-002", concern("CON-002")),
+            (
+                "RULE-001",
+                rule("RULE-001", Some("silver"), &[("addresses", "CON-001")], &[]),
+            ),
+            (
+                "RULE-002",
+                rule("RULE-002", None, &[("addresses", "CON-002")], &[]),
+            ),
+        ],
+        &[],
+    );
+    let json = json_of(&relations(&world, &scope, &["--json"]));
+    let rejected = &row(&json, "concern-addressed-by-gold", "CON-001")["to_rejected"];
+    assert_eq!(rejected[0]["id"], "RULE-001", "{json}");
+    assert_eq!(rejected[0]["value"], "silver");
+    let absent = &row(&json, "concern-addressed-by-gold", "CON-002")["to_rejected"];
+    assert_eq!(absent[0]["id"], "RULE-002");
+    assert!(absent[0].get("value").is_none(), "{absent}");
+
+    let text = stdout(&relations(&world, &scope, &[]));
+    assert!(
+        text.contains("to_where rejected: RULE-001 has tier silver"),
+        "human output: {text}"
+    );
+    assert!(
+        text.contains("to_where rejected: RULE-002 has tier absent"),
+        "human output: {text}"
+    );
+}

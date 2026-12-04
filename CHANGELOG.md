@@ -9,6 +9,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- `quire relations` human output now names each counterpart a relation's `to_where` rejected, with the field and its value (or `absent`), beneath the row, so a `GAP` row shows its reason. `--json` is unchanged.
+
 ### Changed
 
 - Adopt quire-rs 0.65.0 (tag `v0.65.0`). The checked semantic clause language is
