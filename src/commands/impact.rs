@@ -10,7 +10,7 @@ use anyhow::{anyhow, Context, Result};
 use clap::Parser;
 use ix_trace_rs::implements;
 use quire_rs::impact::{
-    self, DependencyMoveInput, FileChange, ImpactFinding, ImpactInput, LineRange, SourceSnapshot,
+    self, DependencyMoveInput, FileChange, ImpactInput, LineRange, SourceSnapshot,
 };
 #[cfg(test)]
 use quire_rs::Registry;
@@ -18,6 +18,7 @@ use quire_rs::{Diagnostic, Spec};
 use serde_json::Value;
 
 use crate::commands::impact_dependency;
+use crate::commands::impact_tags::{self, is_tag_finding};
 use crate::commands::Ctx;
 
 #[derive(Debug, Parser)]
@@ -129,6 +130,9 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         caller_search_depth: args.caller_depth,
     })?;
     let tag_findings = report.findings.iter().any(is_tag_finding);
+    let tag_check = args
+        .check_tags
+        .then(|| impact_tags::tag_check(&report, &head));
     if !args.check_tags {
         report.findings.retain(|finding| !is_tag_finding(finding));
     }
@@ -139,6 +143,9 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
             if let Some(object) = value.as_object_mut() {
                 if let Some(v) = object.remove("caller_searches") {
                     object.insert("caller_search".into(), v);
+                }
+                if let Some(check) = &tag_check {
+                    object.insert("tag_check".into(), check.clone());
                 }
                 if !dependency_moves.is_empty() {
                     object.insert(
@@ -189,8 +196,17 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     related.reason
                 );
             }
-            for finding in &report.findings {
+            for finding in report
+                .findings
+                .iter()
+                .filter(|finding| !is_tag_finding(finding))
+            {
                 primary_line!("Finding: {:?}\n", finding);
+            }
+            if let Some(check) = &tag_check {
+                for line in impact_tags::render_human(check) {
+                    primary_line!("{line}\n");
+                }
             }
             for unmapped in &report.unmapped_changes {
                 primary_line!(
@@ -215,17 +231,6 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         return Err(anyhow!("requirement link findings were reported"));
     }
     Ok(())
-}
-
-#[implements("FR-049-AC-5")]
-fn is_tag_finding(finding: &ImpactFinding) -> bool {
-    matches!(
-        finding,
-        ImpactFinding::UnlinkedSymbol { .. }
-            | ImpactFinding::UnresolvedId { .. }
-            | ImpactFinding::UnavailableSpecification { .. }
-            | ImpactFinding::NonBindingMarker { .. }
-    )
 }
 
 #[implements("FR-049-AC-5")]
