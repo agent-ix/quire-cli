@@ -661,21 +661,10 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
         load_scoped_with_defaults(ctx, scope)?
     };
 
-    // A semantic-block refusal invalidates every archetype in its module, but
-    // the tolerant Registry still retains the module name. Surface that failure
-    // before validating documents, whose unknown types would otherwise obscure
-    // the module defect.
-    if let Some(failure) = registry
-        .failures()
-        .iter()
-        .find(|failure| failure.reason.starts_with("semantic."))
-    {
-        invalid_request!(
-            "module load failed: {} ({})",
-            failure.reason,
-            failure.path.display()
-        );
-    }
+    // A semantic-block refusal invalidates every archetype in its module but
+    // the tolerant Registry keeps the module name; scoped discovery loads
+    // without the shared refusal, so apply it here before documents are read.
+    super::refuse_unloadable_module(&registry)?;
     Ok(registry)
 }
 

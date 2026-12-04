@@ -113,3 +113,44 @@ fn it_058_schema_module_path_safety() {
         .code(2)
         .stderr(predicate::str::contains("--module"));
 }
+
+// FR-009-AC-6: a module whose manifest is rejected at load (here a
+// `semantic:` block with the `semantic_core` key, which the engine does not
+// accept) makes `schema` name the manifest path and the cause, not a bare
+// `UnknownArchetype`.
+#[trace("FR-009-AC-6")]
+#[test]
+fn it_062_schema_reports_rejected_manifest_cause() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let module = temp.path().join("module");
+    let schemas = module.join("schemas");
+    std::fs::create_dir_all(&schemas).expect("schema dir");
+    let manifest =
+        std::fs::read_to_string(validate_module().join("manifest.yaml")).expect("fixture manifest");
+    std::fs::write(
+        module.join("manifest.yaml"),
+        format!("{manifest}  semantic_core: 0.3.3\n"),
+    )
+    .expect("manifest with rejected semantic key");
+    std::fs::copy(
+        validate_module().join("schemas/fr-frontmatter.schema.json"),
+        schemas.join("fr-frontmatter.schema.json"),
+    )
+    .expect("frontmatter schema");
+
+    quire()
+        .arg("schema")
+        .arg("FR")
+        .arg("--module")
+        .arg(&module)
+        .assert()
+        .failure()
+        .code(3)
+        .stdout(predicate::str::is_empty())
+        .stderr(
+            predicate::str::contains("module load failed")
+                .and(predicate::str::contains("semantic_core"))
+                .and(predicate::str::contains("manifest.yaml"))
+                .and(predicate::str::contains("UnknownArchetype").not()),
+        );
+}

@@ -67,6 +67,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use ix_cli_kit::streams::Diagnostics;
+use ix_trace_rs::implements;
 use quire_cli::io::emit_quire_diagnostics;
 use quire_rs::Registry;
 
@@ -211,12 +212,35 @@ fn load_module_set_roots(ctx: &Ctx, roots: &[PathBuf]) -> anyhow::Result<Registr
         .map_err(failure::invalid)
         .context("loading module set")?;
     emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
-    if registry.module_names().count() == 0 {
-        if let Some(f) = registry.failures().first() {
-            invalid_request!("module load failed: {} ({})", f.reason, f.path.display());
-        }
-    }
+    refuse_unloadable_module(&registry)?;
     Ok(registry)
+}
+
+/// Fail with the recorded load reason when a module did not load.
+///
+/// The tolerant engine load keeps a module's name even when its manifest is
+/// rejected, leaving it with no archetypes; a caller that ignored
+/// `failures()` then reported a bare `UnknownArchetype`. A load that produced
+/// no module, no archetype, or a `semantic.` refusal fails here, naming the
+/// manifest path and the reason.
+#[implements("FR-004-AC-25")]
+#[implements("FR-009-AC-6")]
+pub(crate) fn refuse_unloadable_module(registry: &Registry) -> anyhow::Result<()> {
+    let nothing_loaded =
+        registry.module_names().count() == 0 || registry.archetype_names().count() == 0;
+    let failure = registry
+        .failures()
+        .iter()
+        .find(|failure| failure.reason.starts_with("semantic."))
+        .or_else(|| {
+            nothing_loaded
+                .then(|| registry.failures().first())
+                .flatten()
+        });
+    if let Some(f) = failure {
+        invalid_request!("module load failed: {} ({})", f.reason, f.path.display());
+    }
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -313,11 +337,7 @@ pub fn load_module_registry(ctx: &Ctx, module: &Path) -> anyhow::Result<Registry
         .map_err(failure::invalid)
         .context("loading module registry")?;
     emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
-    if registry.module_names().count() == 0 {
-        if let Some(f) = registry.failures().first() {
-            invalid_request!("module load failed: {} ({})", f.reason, f.path.display());
-        }
-    }
+    refuse_unloadable_module(&registry)?;
     Ok(registry)
 }
 
