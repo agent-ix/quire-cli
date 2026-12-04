@@ -2,11 +2,11 @@
 //! `quire impact --check-tags` (FR-049-AC-5).
 //!
 //! The engine decides what each finding is. This module only separates the four
-//! kinds, names the changed symbol a finding concerns and writes the reason chain
+//! kinds, shows the changed symbol and revision side the engine names and writes the reason chain
 //! in words. It does not bind attributes or resolve specification ids.
 
 use ix_trace_rs::implements;
-use quire_rs::impact::{ChangedSymbol, ImpactFinding, ImpactReport, RevisionSide, SourceSnapshot};
+use quire_rs::impact::{ImpactFinding, ImpactReport, RevisionSide};
 use serde_json::{json, Value};
 
 /// What the tag check covers, shown so a clean result is not read as wider than it is.
@@ -58,13 +58,14 @@ fn kind_of(finding: &ImpactFinding) -> Option<Kind> {
 }
 
 /// The `tag_check` section of the machine-readable report: one entry per distinct
-/// finding, ordered by kind, path, id and line.
+/// finding, ordered by kind, path, id, line, symbol and side.
 #[implements("FR-049-AC-5")]
-pub fn tag_check(report: &ImpactReport, head: &SourceSnapshot) -> Value {
+pub fn tag_check(report: &ImpactReport) -> Value {
     let mut entries: Vec<(Kind, Value)> = Vec::new();
     for finding in &report.findings {
-        for found in entry(finding, &report.changed_symbols, head) {
-            // The engine reports both revision sides, so identical entries are shown once.
+        if let Some(found) = entry(finding) {
+            // The engine names the revision side of every symbol, so only a finding
+            // it repeats exactly is shown once.
             if !entries.contains(&found) {
                 entries.push(found);
             }
@@ -78,6 +79,7 @@ pub fn tag_check(report: &ImpactReport, head: &SourceSnapshot) -> Value {
                 value["trace_id"].as_str().unwrap_or_default().to_owned(),
                 value["line"].as_u64().unwrap_or_default(),
                 value["symbol"].as_str().unwrap_or_default().to_owned(),
+                value["side"].as_str().unwrap_or_default().to_owned(),
             )
         };
         key(a_kind, a).cmp(&key(b_kind, b))
@@ -88,23 +90,24 @@ pub fn tag_check(report: &ImpactReport, head: &SourceSnapshot) -> Value {
     })
 }
 
-/// The entries for one engine finding. An id named by several changed symbols gives
-/// one entry per symbol rather than a silent pick of the first.
-fn entry(
-    finding: &ImpactFinding,
-    changed: &[ChangedSymbol],
-    head: &SourceSnapshot,
-) -> Vec<(Kind, Value)> {
-    let Some(kind) = kind_of(finding) else {
-        return Vec::new();
-    };
-    let with_kind = |value: Value| (kind, value);
-    match finding {
+/// The name of a revision side as shown.
+fn side_name(side: RevisionSide) -> &'static str {
+    match side {
+        RevisionSide::Base => "base",
+        RevisionSide::Head => "head",
+    }
+}
+
+/// The entry for one engine finding. The changed symbol and its revision side are the
+/// engine's; nothing is looked up in the source text.
+fn entry(finding: &ImpactFinding) -> Option<(Kind, Value)> {
+    let kind = kind_of(finding)?;
+    let value = match finding {
         ImpactFinding::UnlinkedSymbol {
             path,
             symbol,
             changed_lines,
-        } => vec![with_kind(json!({
+        } => json!({
             "kind": kind.name(),
             "path": path,
             "symbol": symbol,
@@ -113,204 +116,60 @@ fn entry(
                 format!("{path}#{symbol} changed on lines {}-{}", changed_lines.start, changed_lines.end),
                 "the symbol has no requirement link bound by the declared implements markers".to_owned(),
             ],
-        }))],
-        ImpactFinding::UnresolvedId { path, trace_id } => {
-            let base = json!({
-                "kind": kind.name(),
-                "path": path,
-                "trace_id": trace_id,
-                "reason_chain": [
-                    format!("{path} names {trace_id}"),
-                    format!("no specification artifact has the id {trace_id}"),
-                ],
-            });
-            places_for_id(head, changed, path, trace_id)
-                .into_iter()
-                .map(|place| with_kind(with_place(base.clone(), place)))
-                .collect()
-        }
-        ImpactFinding::UnavailableSpecification { path, trace_id } => {
-            let base = json!({
-                "kind": kind.name(),
-                "path": path,
-                "trace_id": trace_id,
-                "reason_chain": [
-                    format!("{path} names {trace_id}"),
-                    format!("the specification that holds {trace_id} could not be read, so the id cannot be verified"),
-                ],
-            });
-            places_for_id(head, changed, path, trace_id)
-                .into_iter()
-                .map(|place| with_kind(with_place(base.clone(), place)))
-                .collect()
-        }
+        }),
+        ImpactFinding::UnresolvedId {
+            path,
+            trace_id,
+            symbol,
+            side,
+        } => json!({
+            "kind": kind.name(),
+            "path": path,
+            "trace_id": trace_id,
+            "symbol": symbol,
+            "side": side_name(*side),
+            "reason_chain": [
+                format!("{path}#{symbol} ({}) names {trace_id}", side_name(*side)),
+                format!("no specification artifact has the id {trace_id}"),
+            ],
+        }),
+        ImpactFinding::UnavailableSpecification {
+            path,
+            trace_id,
+            symbol,
+            side,
+        } => json!({
+            "kind": kind.name(),
+            "path": path,
+            "trace_id": trace_id,
+            "symbol": symbol,
+            "side": side_name(*side),
+            "reason_chain": [
+                format!("{path}#{symbol} ({}) names {trace_id}", side_name(*side)),
+                format!("the specification that holds {trace_id} could not be read, so the id cannot be verified"),
+            ],
+        }),
         ImpactFinding::NonBindingMarker {
             path,
             trace_id,
             line,
-        } => {
-            let place = locate_marker(head, changed, path, trace_id, *line);
-            let value = json!({
-                "kind": kind.name(),
-                "path": path,
-                "trace_id": trace_id,
-                "reason_chain": [
-                    match &place {
-                        Some(place) => format!("{path} line {} carries {trace_id} in an attribute", place.line),
-                        None => format!("{path} carries {trace_id} in an attribute"),
-                    },
-                    "the attribute binds no implementation relation to a changed symbol (for example a path-qualified attribute or one the declared grammar does not bind)".to_owned(),
-                ],
-            });
-            vec![with_kind(with_place(value, place))]
-        }
-        _ => Vec::new(),
-    }
-}
-
-/// Adds the located symbol and source line, when found.
-fn with_place(mut value: Value, place: Option<Place>) -> Value {
-    if let Some(place) = place {
-        value["line"] = json!(place.line);
-        value["source_line"] = json!(place.source_line);
-        if let Some(symbol) = place.symbol {
-            value["symbol"] = json!(symbol);
-        }
-    }
-    value
-}
-
-struct Place {
-    line: usize,
-    source_line: String,
-    symbol: Option<String>,
-}
-
-/// Changed head symbols on `path`, ordered by position and name.
-fn head_symbols<'a>(changed: &'a [ChangedSymbol], path: &str) -> Vec<&'a ChangedSymbol> {
-    let mut symbols: Vec<&ChangedSymbol> = changed
-        .iter()
-        .filter(|symbol| symbol.side == RevisionSide::Head && symbol.path == path)
-        .collect();
-    symbols.sort_by_key(|symbol| (symbol.lines.start, symbol.name.clone()));
-    symbols
-}
-
-/// The first line of the attribute and comment block directly above `symbol`.
-fn block_start(lines: &[&str], symbol: &ChangedSymbol) -> usize {
-    let mut start = symbol.lines.start.max(1);
-    while start > 1 {
-        let above = lines.get(start - 2).map(|line| line.trim()).unwrap_or("");
-        if above.starts_with("#[") || above.starts_with("//") {
-            start -= 1;
-        } else {
-            break;
-        }
-    }
-    start
-}
-
-/// Whether `source` names `trace_id` as a whole quoted id.
-fn names_id(source: &str, trace_id: &str) -> bool {
-    source.contains(&format!("\"{trace_id}\""))
-}
-
-fn place_at(lines: &[&str], line: usize, symbol: Option<&ChangedSymbol>) -> Place {
-    Place {
-        line,
-        source_line: lines[line - 1].trim().to_owned(),
-        symbol: symbol.map(|symbol| symbol.name.clone()),
-    }
-}
-
-/// The lines of `symbol`, with its attribute block, that name `trace_id`.
-fn id_lines(lines: &[&str], symbol: &ChangedSymbol, trace_id: &str) -> Vec<usize> {
-    let end = symbol.lines.end.min(lines.len());
-    (block_start(lines, symbol)..=end)
-        .filter(|line| *line >= 1 && names_id(lines[line - 1], trace_id))
-        .collect()
-}
-
-/// Places for an id the engine could not resolve or verify. The changed head
-/// symbols whose bound ids contain it are the answer, one place each; only when
-/// no symbol binds it is the head text searched for a single whole-id mention.
-fn places_for_id(
-    head: &SourceSnapshot,
-    changed: &[ChangedSymbol],
-    path: &str,
-    trace_id: &str,
-) -> Vec<Option<Place>> {
-    let Some(text) = head.files.get(path) else {
-        return vec![None];
+            symbol,
+            side,
+        } => json!({
+            "kind": kind.name(),
+            "path": path,
+            "trace_id": trace_id,
+            "symbol": symbol,
+            "side": side_name(*side),
+            "line": line,
+            "reason_chain": [
+                format!("{path} line {line} ({}) carries {trace_id} in an attribute of {symbol}", side_name(*side)),
+                "the attribute binds no implementation relation to a changed symbol (for example a path-qualified attribute or one the declared grammar does not bind)".to_owned(),
+            ],
+        }),
+        _ => return None,
     };
-    let lines: Vec<&str> = text.lines().collect();
-    let bound: Vec<&ChangedSymbol> = head_symbols(changed, path)
-        .into_iter()
-        .filter(|symbol| symbol.implemented_ids.iter().any(|id| id == trace_id))
-        .collect();
-    if !bound.is_empty() {
-        return bound
-            .into_iter()
-            .map(|symbol| {
-                let line = id_lines(&lines, symbol, trace_id)
-                    .first()
-                    .copied()
-                    .unwrap_or_else(|| symbol.lines.start.max(1));
-                (line <= lines.len()).then(|| place_at(&lines, line, Some(symbol)))
-            })
-            .collect();
-    }
-    let mentions: Vec<usize> = (1..=lines.len())
-        .filter(|line| names_id(lines[line - 1], trace_id))
-        .collect();
-    match mentions.as_slice() {
-        [line] => {
-            let symbol = head_symbols(changed, path)
-                .into_iter()
-                .find(|symbol| id_lines(&lines, symbol, trace_id).contains(line));
-            vec![Some(place_at(&lines, *line, symbol))]
-        }
-        _ => vec![None],
-    }
-}
-
-/// Places a non-binding attribute in the head file. The engine reports markers on
-/// both revision sides without saying which, so its line is used only when the head
-/// text at that line is an attribute naming the id; otherwise the head is searched
-/// for a single such attribute inside a changed symbol. No place is invented.
-fn locate_marker(
-    head: &SourceSnapshot,
-    changed: &[ChangedSymbol],
-    path: &str,
-    trace_id: &str,
-    engine_line: usize,
-) -> Option<Place> {
-    let text = head.files.get(path)?;
-    let lines: Vec<&str> = text.lines().collect();
-    let symbols = head_symbols(changed, path);
-    let is_marker = |line: usize| {
-        line >= 1 && line <= lines.len() && {
-            let source = lines[line - 1].trim();
-            source.starts_with("#[") && names_id(source, trace_id)
-        }
-    };
-    let owner = |line: usize| {
-        symbols
-            .iter()
-            .find(|symbol| id_lines(&lines, symbol, trace_id).contains(&line))
-            .copied()
-    };
-    if is_marker(engine_line) {
-        return Some(place_at(&lines, engine_line, owner(engine_line)));
-    }
-    let candidates: Vec<(usize, &ChangedSymbol)> = (1..=lines.len())
-        .filter(|line| is_marker(*line))
-        .filter_map(|line| owner(line).map(|symbol| (line, symbol)))
-        .collect();
-    match candidates.as_slice() {
-        [(line, symbol)] => Some(place_at(&lines, *line, Some(symbol))),
-        _ => None,
-    }
+    Some((kind, value))
 }
 
 /// Writes the human-readable tag check section.
@@ -356,10 +215,8 @@ pub fn render_human(check: &Value) -> Vec<String> {
         lines.push(head);
         if kind != Kind::MissingLink {
             if let Some(symbol) = entry["symbol"].as_str() {
-                lines.push(format!("  Affected changed symbol: {symbol}"));
-            }
-            if let Some(source) = entry["source_line"].as_str() {
-                lines.push(format!("  Source: {source}"));
+                let side = entry["side"].as_str().unwrap_or("<unknown>");
+                lines.push(format!("  Affected changed symbol: {symbol} ({side})"));
             }
         }
         for reason in entry["reason_chain"].as_array().into_iter().flatten() {

@@ -130,9 +130,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         caller_search_depth: args.caller_depth,
     })?;
     let tag_findings = report.findings.iter().any(is_tag_finding);
-    let tag_check = args
-        .check_tags
-        .then(|| impact_tags::tag_check(&report, &head));
+    let tag_check = args.check_tags.then(|| impact_tags::tag_check(&report));
     if !args.check_tags {
         report.findings.retain(|finding| !is_tag_finding(finding));
     }
@@ -332,7 +330,6 @@ fn dependency_moves(
             traceability,
         });
         let mut value = serde_json::to_value(report)?;
-        impact_dependency::add_filters(&mut value);
         if let Some(object) = value.as_object_mut() {
             object.insert(
                 "repository_path".into(),
