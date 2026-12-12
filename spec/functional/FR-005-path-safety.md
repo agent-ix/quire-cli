@@ -45,6 +45,7 @@ The check SHALL run **before** any file is opened.
 | FR-005-AC-3 | (RETIRED) `quire render FR --module $ISO --data ctx.json --out ../escape.md` exits 1 with `PathSafetyViolation` naming `--out`. The `--out` rule survives on `edit`'s write target (see [FR-012](./FR-012-edit-subcommand.md)) | Test |
 | FR-005-AC-4 | A symlink inside the module root pointing to `/etc/passwd` is refused at module load time with a `PathSafetyViolation`; the offending symlink's relative path is reported | Test |
 | FR-005-AC-5 | A positional `-` (stdin) is never subject to path-safety checks; it cannot escape the filesystem | Test |
+| FR-005-AC-6 | `quire trace --repo ORG/REPO=DIR --module ../escape` rejects the explicit module path before probing or reading `DIR/spec`, including when `DIR/spec` is absent. | Test |
 
 ## Dependencies
 

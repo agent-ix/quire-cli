@@ -9,12 +9,22 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.55.0] — 2026-12-11
+
+### Added
+
+- `quire trace` supports Lean 4 theorem links when the selected module declares
+  a Lean marker form. Use `--repo ORG/REPO=DIR` for qualified criterion IDs and
+  prefixes.
+
 ### Fixed
 
 - `quire relations` human output now names each counterpart a relation's `to_where` rejected, with the field and its value (or `absent`), beneath the row, so a `GAP` row shows its reason. `--json` is unchanged.
 
 ### Changed
 
+- Adopt quire-rs 0.66.1 (tag `v0.66.1`) for Lean theorem extraction and named
+  criterion resolution in Lean and QSL.
 - Adopt quire-rs 0.65.0 (tag `v0.65.0`). The checked semantic clause language is
   `filament`, not `quire` (engine #814). `quire impact --check-tags` entries for
   invalid, unverifiable and non-binding findings now carry the engine's changed

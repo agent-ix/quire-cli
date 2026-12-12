@@ -57,6 +57,8 @@ allow-git = [
     # PLAT-850: quire-rs ports rust.rs symbol extraction to tree-sitter via
     # quire-code-parse (PLAT-843), pulling this repo in transitively.
     "https://github.com/agent-ix/quire-code-rs",
+    # The engine's Lean parser uses this pinned grammar through quire-code-parse.
+    "https://github.com/Julian/tree-sitter-lean",
     # quire-rs embeds the semantic-core and module-manifest schemas from
     # filament-core-data's agent-ix-semantic-schema crate.
     "https://github.com/agent-ix/filament-core-data",

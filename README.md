@@ -44,12 +44,24 @@ quire clauses evaluate --module <PATH> [--module <PATH>]... --authority <ID> --s
 quire clauses diff --module <PATH> [--module <PATH>]... --authority <ID> --set <ID> --before-version <VERSION> --after-version <VERSION>
 quire matrix [--scope <DIR> | --repo <ORG/REPO>=<DIR>...] [--module <PATH>]... [--format human|markdown|json|tsv] [--strict]
 quire trace (--id <ID> [--prefix] | --symbol <PATH#NAME> | --file <PATH>) --module <PATH>... \
-  [--scope <DIR>] [--exclude-path <GLOB>]... [--format human|json|tsv]
+  [--scope <DIR> | --repo <ORG/REPO>=<DIR>] [--exclude-path <GLOB>]... [--format human|json|tsv]
 ```
 
 The clause commands require one or more explicit module roots. They load only
 those roots as a closed set and merge the active vocabulary across them; they do
 not discover additional modules from the environment or default search paths.
+
+Use a named repository to query a Lean theorem marker with a qualified criterion
+ID. Quire reads documents from `./rules/spec` and walks source under `./rules`.
+The selected module must declare the Lean marker form.
+
+```bash
+quire trace --repo example/rules=./rules --module /path/to/process-module \
+  --id ix://example/rules/FR-001-AC-1
+```
+
+An explicit `--scope` selects an anonymous repository. With neither option,
+trace uses the current directory.
 
 Global flags:
 

@@ -64,6 +64,7 @@ use quire_rs::symbols::trace::{
 use quire_rs::symbols::trace_search::{self, language_confidence, symbol_language, Query};
 use quire_rs::symbols::SymbolExtraction;
 
+use crate::commands::corpus_input::{parse_repo, Corpus, RepoArg};
 use crate::commands::Ctx;
 
 #[derive(Debug, Parser)]
@@ -72,6 +73,10 @@ pub struct Args {
     /// `spec/`, the same two-root split `coverage` uses.
     #[arg(long, default_value = ".")]
     pub scope: String,
+
+    /// Name the repository whose `spec/` and source files are queried.
+    #[arg(long, value_name = "ORG/REPO=DIR", conflicts_with = "scope", value_parser = parse_repo)]
+    pub repo: Option<RepoArg>,
 
     /// Module directory supplying the `traceability:` model. Functionally
     /// required — like `coverage` and unlike `symbols` — because the graph
@@ -84,7 +89,8 @@ pub struct Args {
     #[arg(long, value_name = "PATH")]
     pub module: Vec<String>,
 
-    /// Forward query: an exact trace id (`FR-047`, `FR-047-AC-2`, ...).
+    /// Forward query: an exact trace id. Qualified Lean criterion ids use
+    /// the identity supplied with `--repo`.
     /// Exactly one of --id/--symbol/--file is required.
     #[arg(long, value_name = "ID", conflicts_with_all = ["symbol", "file"])]
     pub id: Option<String>,
@@ -109,6 +115,8 @@ pub struct Args {
     /// `traceability.rs` states this outright) — this is a caller-requested,
     /// CLI-side string match layered on top of the engine's exact query, not
     /// an engine capability.
+    /// For Lean the prefix matches the resolved criterion ID. A qualified
+    /// prefix requires the authority supplied with `--repo`.
     #[arg(long, requires = "id")]
     pub prefix: bool,
 
@@ -203,9 +211,8 @@ struct ImplementsRecord {
     confidence: Option<&'static str>,
 }
 
-/// A `formalizes` claim: a QSL declaration stating the queried id(s) as the
-/// requirement it formalizes (FR-094). Neither evidence nor scope, so it is
-/// never folded into `verifies` or `implements`.
+/// A `formalizes` claim from a QSL declaration or a Lean theorem (FR-094).
+/// The trace id retains the declaration's authored spelling.
 #[derive(Debug, Clone, Serialize)]
 struct FormalizesRecord {
     trace_id: String,
@@ -273,6 +280,9 @@ struct TraceReport {
 #[implements("FR-045-AC-7")]
 #[implements("FR-045-AC-8")]
 #[implements("FR-045-AC-9")]
+#[implements("FR-045-AC-11", "FR-045-AC-12")]
+#[implements("FR-045-AC-13", "FR-045-AC-14")]
+#[implements("FR-005-AC-6", "FR-045-AC-16")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let selector_count = [
         args.id.is_some(),
@@ -288,8 +298,12 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let exclude_globs = compile_exclude_globs(&args.exclude_path)?;
 
-    let scope = safety::validate_dir_path("--scope", &args.scope)
-        .with_context(|| format!("validating --scope '{}'", args.scope))?;
+    let scope = if let Some(repo) = &args.repo {
+        repo.validate_root()?
+    } else {
+        safety::validate_dir_path("--scope", &args.scope)
+            .with_context(|| format!("validating --scope '{}'", args.scope))?
+    };
 
     // FR-077 needs a declared traceability model to compute at all — unlike
     // `symbols`, which reports the walk with no declaration. Same resolution
@@ -299,6 +313,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     // refusal's wording, for one invocation.
     let registry = super::coverage::load_registry_for(ctx, &args.module, &scope)?;
     let model = super::require_traceability_model(&registry)?;
+    let corpus = args
+        .repo
+        .as_ref()
+        .map(|repo| Corpus::from_validated_repo(repo, &scope))
+        .transpose()?;
 
     let extraction = quire_rs::symbols::extract_tree_scoped(
         &scope,
@@ -308,7 +327,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     super::emit_extraction_diagnostics(ctx, &extraction.diagnostics);
 
     let mut graph = quire_rs::symbols::trace::bind(&extraction, model);
-    super::coverage::resolve_formalizes_in_scope(&mut graph, &scope, &registry)?;
+    if let Some(corpus) = &corpus {
+        quire_rs::coverage::resolve_formalizes(&mut graph, &corpus.spec, &registry, &scope);
+    } else {
+        super::coverage::resolve_formalizes_in_scope(&mut graph, &scope, &registry)?;
+    }
 
     let (query_desc, mut result) = run_query(&args, &graph, &extraction)?;
 
@@ -383,7 +406,8 @@ fn run_query(
 ) -> Result<(QueryDescription, trace_search::SearchResult)> {
     if let Some(id) = &args.id {
         if args.prefix {
-            return search_by_prefix(id, graph, extraction);
+            let authority = args.repo.as_ref().map(|repo| repo.identity.as_str());
+            return search_by_prefix(id, authority, graph, extraction);
         }
         let result = trace_search::search(graph, extraction, &Query::Id(id.clone()))?;
         return Ok((
@@ -462,15 +486,31 @@ fn describe_query(query: &Query) -> QueryDescription {
 /// finding H2). `matched_ids` in the returned [`QueryDescription`] still
 /// lists every distinct RAW spelling that matched, for transparency; only the
 /// search itself is deduplicated by normalized form.
+///
+/// Lean claims use the resolved criterion instead of the marker spelling.
+/// The one named corpus member supplies the authority for a qualified prefix.
+#[implements("FR-045-AC-7", "FR-045-AC-15")]
 fn search_by_prefix(
     prefix: &str,
+    authority: Option<&str>,
     graph: &SymbolGraph,
     extraction: &SymbolExtraction,
 ) -> Result<(QueryDescription, trace_search::SearchResult)> {
+    let lean_symbols: BTreeSet<_> = graph
+        .resolved_lean_formalizations()
+        .map(|(claim, _)| claim.symbol_id.as_str())
+        .collect();
+    let legacy = |claim: &FormalizesRelation| !lean_symbols.contains(claim.symbol_id.as_str());
     let mut ids: BTreeSet<&str> = BTreeSet::new();
     ids.extend(graph.verifies.iter().map(|v| v.trace_id.as_str()));
     ids.extend(graph.implements.iter().map(|i| i.trace_id.as_str()));
-    ids.extend(graph.formalizes.iter().map(|f| f.trace_id.as_str()));
+    ids.extend(
+        graph
+            .formalizes
+            .iter()
+            .filter(|claim| legacy(claim))
+            .map(|claim| claim.trace_id.as_str()),
+    );
     ids.extend(graph.mentions.iter().map(|m| m.trace_id.as_str()));
     let boundary_matched: Vec<String> = ids
         .into_iter()
@@ -495,8 +535,16 @@ fn search_by_prefix(
         let r = trace_search::search(graph, extraction, &Query::Id(id.clone()))?;
         verifies.extend(r.verifies);
         implements.extend(r.implements);
-        formalizes.extend(r.formalizes);
+        formalizes.extend(r.formalizes.into_iter().filter(legacy));
         citations.extend(r.citations);
+    }
+    if let Some(criterion_prefix) = lean_criterion_prefix(prefix, authority) {
+        formalizes.extend(
+            graph
+                .resolved_lean_formalizations()
+                .filter(|(_, criterion)| prefix_matches(&criterion.id, criterion_prefix))
+                .map(|(claim, _)| claim.clone()),
+        );
     }
     // `Query::Id` matches by the engine's fold, which discards separators, so
     // it can return rows spelled differently from every boundary match.
@@ -533,6 +581,17 @@ fn search_by_prefix(
         },
         result,
     ))
+}
+
+#[implements("FR-045-AC-15")]
+fn lean_criterion_prefix<'a>(prefix: &'a str, authority: Option<&str>) -> Option<&'a str> {
+    let Some(qualified) = prefix.strip_prefix("ix://") else {
+        return Some(prefix);
+    };
+    let (requested, criterion) = qualified.rsplit_once('/')?;
+    requested
+        .eq_ignore_ascii_case(authority?)
+        .then_some(criterion)
 }
 
 /// The engine's normalized id: the concatenation of its own
