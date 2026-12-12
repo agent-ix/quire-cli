@@ -168,6 +168,7 @@ fn resolve_sources(ctx: &Ctx, args: &Args) -> anyhow::Result<Vec<Source>> {
                 summary: false,
                 severity: Vec::new(),
                 repo: Vec::new(),
+                vault: false,
             },
             validate::Source::Committed(&source.committed),
         )?;

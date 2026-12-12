@@ -9,6 +9,13 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Added
+
+- `quire validate --okf --vault` validates a vault of notes in place: the
+  directory itself (positional, `--scope` or each `--repo` DIR) is the document
+  root, notes whose frontmatter has a `type` or an `id` are validated wherever
+  they sit, and prose notes with neither are skipped with no finding (FR-014 §D, PLAT-2182).
+
 ## [0.56.0] — 2026-12-11
 
 ### Changed
