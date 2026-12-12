@@ -49,6 +49,8 @@ names a requirement it formalizes. Each statement below carries one obligation.
 | FR-045-AC-10 | With a module that does not declare `trace_tags.formalizes` and a scope containing a `.native` file with no formalizes relation, `quire trace --id <ID> --json` omits `claims.formalizes` and emits the same bytes as the existing trace JSON contract. | Test |
 | FR-045-AC-11 | For a named repository with a known `formalizes` relation, `quire trace --repo ORG/REPO=DIR` finds the same claim by criterion and by repository-relative symbol. The document root is `DIR/spec` and the file path in the claim is relative to `DIR`. | Test |
 | FR-045-AC-12 | A repeated `--repo`, a simultaneous explicit `--scope`, an invalid `ORG/REPO=DIR` value, an unsafe repository path, or a missing named document root yields a nonzero exit and a diagnostic. | Test |
+| FR-045-AC-13 | With a declared Lean form and a named repository, qualified and bare criterion queries and an inverse theorem query report the same resolved Lean claim. The displayed trace id preserves the authored spelling. | Test |
+| FR-045-AC-14 | A qualified Lean marker yields no claim in an anonymous scope or under a different authority. A module without a Lean marker form yields no Lean claim. | Test |
 
 ## Dependencies
 
