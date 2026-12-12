@@ -80,23 +80,50 @@ fn manual_publish_workflow_stays_independent_of_tag_attestation() {
     assert_eq!(
         tag_triggers.as_mapping().map(|triggers| triggers.len()),
         Some(1),
-        "tag-attestation must have only its independent push trigger"
+        "tag-attestation must have only its independent manual trigger"
     );
-    let tag_push = required(tag_triggers, "push");
-    let tags = required(tag_push, "tags")
+    required(tag_triggers, "workflow_dispatch");
+
+    let jobs = required(&tag_attestation, "jobs");
+    let preflight = required(required(jobs, "validate-tag"), "steps")
         .as_sequence()
-        .expect("tag-attestation push tags must be a sequence");
-    assert!(
-        tags.iter().any(|tag| tag.as_str() == Some("v*")),
-        "tag-attestation must run on v* tag pushes"
+        .expect("tag preflight steps");
+    assert_eq!(preflight.len(), 1, "tag preflight does not check out code");
+    let guard = &preflight[0];
+    let environment = required(guard, "env");
+    assert_eq!(
+        required_str(environment, "RELEASE_REF"),
+        "${{ github.ref }}"
     );
-    assert!(
-        required(&tag_attestation, "on")
-            .get("workflow_run")
-            .is_none(),
-        "tag-attestation must not wait for the manual release workflow"
+    assert_eq!(
+        required_str(environment, "RELEASE_TAG"),
+        "${{ github.ref_name }}"
     );
-    let attest_job = required(required(&tag_attestation, "jobs"), "attest");
+    assert!(required_str(guard, "run").contains(
+        r#"[[ "$RELEASE_REF" != "refs/tags/$RELEASE_TAG" || ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]"#,
+    ));
+    assert!(required_str(guard, "run").contains("exit 1"));
+    assert_eq!(
+        required_str(required(jobs, "build-targets"), "needs"),
+        "validate-tag"
+    );
+    assert_eq!(
+        required_str(required(jobs, "build"), "needs"),
+        "build-targets"
+    );
+    for name in ["build-targets", "build"] {
+        let checkout = &required(required(jobs, name), "steps")[0];
+        assert_eq!(required_str(checkout, "uses"), "actions/checkout@v7");
+        assert_eq!(
+            required_str(required(checkout, "with"), "ref"),
+            "${{ github.sha }}"
+        );
+        assert_eq!(
+            required(required(checkout, "with"), "persist-credentials"),
+            &Value::Bool(false)
+        );
+    }
+    let attest_job = required(jobs, "attest");
     assert_eq!(
         required_str(attest_job, "uses"),
         "agent-ix/engineering-assurance/.github/workflows/release-attestation.yml@v0.9.0",
