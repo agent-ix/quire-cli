@@ -276,6 +276,18 @@ struct Repo {
     common: PathBuf,
 }
 
+/// Resolve the full Git HEAD commit for exactly this worktree root.
+pub(in crate::commands) fn worktree_head(root: &Path) -> anyhow::Result<String> {
+    let repo = Repo::open(root, Some(root))?;
+    if !repo.relative.is_empty() {
+        return Err(failure::invalid(anyhow::anyhow!(
+            "'{}' is not the Git worktree root",
+            root.display()
+        )));
+    }
+    Ok(repo.resolve_commit("HEAD")?.id.to_string())
+}
+
 impl Repo {
     fn open(input: &Path, explicit: Option<&Path>) -> anyhow::Result<Self> {
         let input = fs::canonicalize(input)

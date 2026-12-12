@@ -50,6 +50,7 @@
 use ix_trace_rs::implements;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -57,6 +58,7 @@ use clap::Parser;
 use serde::Serialize;
 
 use quire_cli::safety;
+use quire_rs::symbols::lean_bindings::LeanManifest;
 use quire_rs::symbols::trace::{
     trace_id_segments, FormalizesRelation, ImplementsRelation, Mention, SymbolGraph,
     VerifiesRelation,
@@ -77,6 +79,11 @@ pub struct Args {
     /// Name the repository whose `spec/` and source files are queried.
     #[arg(long, value_name = "ORG/REPO=DIR", conflicts_with = "scope", value_parser = parse_repo)]
     pub repo: Option<RepoArg>,
+
+    /// Read native Lean bindings from a compiler export for the selected
+    /// repository's current Git HEAD. A missing file warns and skips Lean.
+    #[arg(long, value_name = "FILE")]
+    pub lean_traces: Option<String>,
 
     /// Module directory supplying the `traceability:` model. Functionally
     /// required — like `coverage` and unlike `symbols` — because the graph
@@ -218,7 +225,7 @@ struct FormalizesRecord {
     trace_id: String,
     symbol: String,
     path: String,
-    line: usize,
+    line: Option<usize>,
     form: String,
     language: Option<String>,
     confidence: Option<&'static str>,
@@ -304,6 +311,12 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         safety::validate_dir_path("--scope", &args.scope)
             .with_context(|| format!("validating --scope '{}'", args.scope))?
     };
+    let lean_manifest = args
+        .lean_traces
+        .as_deref()
+        .map(|raw| load_lean_manifest(ctx, &scope, raw))
+        .transpose()?
+        .flatten();
 
     // FR-077 needs a declared traceability model to compute at all — unlike
     // `symbols`, which reports the walk with no declaration. Same resolution
@@ -327,6 +340,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     super::emit_extraction_diagnostics(ctx, &extraction.diagnostics);
 
     let mut graph = quire_rs::symbols::trace::bind(&extraction, model);
+    if let Some(manifest) = &lean_manifest {
+        manifest
+            .import(&extraction, &mut graph)
+            .map_err(|error| super::failure::invalid(anyhow::anyhow!("--lean-traces: {error}")))?;
+    }
     if let Some(corpus) = &corpus {
         quire_rs::coverage::resolve_formalizes(&mut graph, &corpus.spec, &registry, &scope);
     } else {
@@ -392,6 +410,27 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         OutputFormat::Human => emit_human(ctx, &report)?,
     }
     Ok(())
+}
+
+fn load_lean_manifest(ctx: &Ctx, scope: &Path, raw: &str) -> Result<Option<LeanManifest>> {
+    let path = match safety::validate_input_path("--lean-traces", raw) {
+        Ok(path) => path,
+        Err(safety::PathError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+            ix_cli_kit::streams::Record::warning(
+                "LeanTraceManifestMissing",
+                &format!("--lean-traces '{raw}' is missing; continuing without Lean claims"),
+            )
+            .emit(ctx.diagnostics);
+            return Ok(None);
+        }
+        Err(error) => return Err(error).context("validating --lean-traces"),
+    };
+    let bytes = super::export::read_bounded("--lean-traces", &path)?;
+    let revision = super::export::worktree_head(scope)
+        .context("--lean-traces requires the selected Git worktree root and its HEAD")?;
+    LeanManifest::parse(&bytes, &revision)
+        .map(Some)
+        .map_err(|error| super::failure::invalid(anyhow::anyhow!("--lean-traces '{raw}': {error}")))
 }
 
 /// Build the engine [`Query`] the CLI arguments describe, run it, and return
@@ -659,7 +698,12 @@ fn implements_record(i: &ImplementsRelation, extraction: &SymbolExtraction) -> I
 }
 
 fn formalizes_record(f: &FormalizesRelation, extraction: &SymbolExtraction) -> FormalizesRecord {
-    let language = symbol_language(extraction, &f.symbol_id).map(str::to_string);
+    let language = if f.is_lean() {
+        Some("lean")
+    } else {
+        symbol_language(extraction, &f.symbol_id)
+    }
+    .map(str::to_string);
     let confidence = language.as_deref().map(|l| language_confidence(l).as_str());
     FormalizesRecord {
         trace_id: f.trace_id.clone(),
@@ -798,10 +842,18 @@ fn emit_human(ctx: &Ctx, report: &TraceReport) -> anyhow::Result<()> {
         );
     }
     for f in &report.claims.formalizes {
+        let (line, language) = if f.language.as_deref() == Some("lean") {
+            (
+                f.line.map(|line| format!(":{line}")).unwrap_or_default(),
+                " [lean]",
+            )
+        } else {
+            (String::new(), "")
+        };
         primary_line!(
             "{}",
             &format!(
-                "  formalizes  {} formalized by {}::{} [{}]{}",
+                "  formalizes  {} formalized by {}{line}::{} [{}]{language}{}",
                 f.trace_id,
                 f.path,
                 f.symbol,
@@ -995,7 +1047,7 @@ fn render_tsv(report: &TraceReport) -> String {
             [
                 &f.trace_id,
                 &f.path,
-                &f.line.to_string(),
+                &f.line.map(|line| line.to_string()).unwrap_or_default(),
                 &f.symbol,
                 &f.form,
                 "",

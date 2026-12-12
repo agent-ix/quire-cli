@@ -10,8 +10,11 @@
 mod common;
 
 use std::fs;
+use std::path::Path;
+use std::process::Command;
 
 use ix_trace_rs::trace;
+use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use common::quire;
@@ -976,61 +979,96 @@ fn named_repository_validates_module_paths_before_probing_spec() {
 
 const LEAN_CRITERION_ID: &str = "ix://example/rules/FR-001-AC-1";
 
-fn lean_formalizes_fixture(dir: &TempDir) -> (String, String) {
+fn lean_formalizes_fixture(dir: &TempDir) -> (String, String, String) {
     let scope = formalizes_tree(dir);
     fs::write(
         dir.path().join("rules/Proof.lean"),
         format!(
-            "namespace Demo\n-- formalizes: {LEAN_CRITERION_ID}\n\
+            "namespace Demo\n@[formalizes \"{LEAN_CRITERION_ID}\"]\n\
              theorem proof : True := True.intro\n\
+             -- formalizes: {LEAN_CRITERION_ID}\n\
              theorem unmarked : True := True.intro\nend Demo\n"
         ),
     )
     .expect("write Lean source");
-    let module = dir.path().join("lean-module");
-    fs::create_dir(&module).expect("mkdir module");
+    let module = formalizes_module(dir);
+    let module_manifest = Path::new(&module).join("manifest.yaml");
+    let manifest = fs::read_to_string(&module_manifest).expect("read formalizes model");
     fs::write(
-        module.join("manifest.yaml"),
-        r#"name: lean-module
-manifest_version: 1.0.0
-version: 0.0.1
-artifact_types:
-- name: FR
-  grammar_ref: iso-spec-core
-traceability:
-  trace_targets:
-  - name: acceptance-criterion
-    archetype: FR
-    section: Acceptance Criteria
-    id_column: ID
-  obligations:
-  - name: acceptance-criterion
-    target: acceptance-criterion
-    statement_column: Criteria
-    method_column: Verification
-  trace_tags:
-    formalizes:
-    - name: lean-formalizes-comment
-      language: lean
-      syntax: comment
-      pattern: '^--\s*formalizes:\s*(.*)$'
-      template: '-- formalizes: {ids}'
-    - name: qsl-formalizes-comment
-      language: qsl
-      syntax: comment
-      pattern: '^//\s*formalizes:\s*(.*)$'
-      template: '// formalizes: {ids}'
-"#,
+        module_manifest,
+        manifest.replace(
+            "  trace_targets: []",
+            "  trace_targets:\n  - name: acceptance-criterion\n    archetype: FR\n    section: Acceptance Criteria\n    id_column: ID\n\
+             \x20 obligations:\n  - name: acceptance-criterion\n    target: acceptance-criterion\n    statement_column: Criteria\n    method_column: Verification",
+        ),
     )
-    .expect("write Lean module manifest");
-    (scope, module.to_string_lossy().into_owned())
+    .expect("write criterion declarations");
+    git(dir.path(), &["init", "-q", "--object-format=sha1"]);
+    git(dir.path(), &["add", "spec", "rules"]);
+    git(
+        dir.path(),
+        &[
+            "-c",
+            "user.name=Quire Fixture",
+            "-c",
+            "user.email=quire@example.test",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "Lean fixture",
+        ],
+    );
+    let revision = git(dir.path(), &["rev-parse", "HEAD"]);
+    let artifact = dir.path().join("lean-bindings.json");
+    write_lean_manifest(
+        &artifact,
+        &json!({
+            "schema": "ix-trace-lean.bindings/v1",
+            "revision": revision.trim(),
+            "toolchain": {"version": "4.36.0", "commit": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"},
+            "modules": [{
+                "module": "Proof",
+                "path": "rules/Proof.lean",
+                "bindings": [{
+                    "theorem": [{"kind": "string", "value": "Demo"}, {"kind": "string", "value": "proof"}],
+                    "criterion_id": LEAN_CRITERION_ID,
+                    "line": 3
+                }]
+            }]
+        }),
+    );
+    (scope, module, artifact.to_string_lossy().into_owned())
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .expect("run git fixture setup");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("git output")
+}
+
+fn write_lean_manifest(path: impl AsRef<Path>, value: &Value) {
+    fs::write(path, serde_json::to_vec(value).expect("serialize manifest"))
+        .expect("write manifest");
+}
+
+fn read_lean_manifest(path: &str) -> Value {
+    serde_json::from_slice(&fs::read(path).expect("read manifest")).expect("parse fixture manifest")
 }
 
 #[trace("FR-045-AC-13")]
 #[test]
 fn lean_qualified_and_bare_ids_and_inverse_theorem_return_the_same_claim() {
     let dir = TempDir::new().expect("tmp");
-    let (scope, module) = lean_formalizes_fixture(&dir);
+    let (scope, module, artifact) = lean_formalizes_fixture(&dir);
     let repo = format!("example/rules={scope}");
     for (flag, selector) in [
         ("--id", LEAN_CRITERION_ID),
@@ -1038,7 +1076,16 @@ fn lean_qualified_and_bare_ids_and_inverse_theorem_return_the_same_claim() {
         ("--symbol", "rules/Proof.lean#Demo.proof"),
     ] {
         let report = trace_json(&[
-            "trace", "--repo", &repo, "--module", &module, flag, selector, "--json",
+            "trace",
+            "--repo",
+            &repo,
+            "--module",
+            &module,
+            "--lean-traces",
+            &artifact,
+            flag,
+            selector,
+            "--json",
         ]);
         let claims = report["claims"]["formalizes"]
             .as_array()
@@ -1056,33 +1103,38 @@ fn lean_qualified_and_bare_ids_and_inverse_theorem_return_the_same_claim() {
 
 #[trace("FR-045-AC-14")]
 #[test]
-fn lean_qualified_claim_requires_the_right_authority_and_a_declared_marker() {
+fn lean_qualified_claim_requires_the_right_authority_and_an_exported_binding() {
     let dir = TempDir::new().expect("tmp");
-    let (scope, module) = lean_formalizes_fixture(&dir);
+    let (scope, module, artifact) = lean_formalizes_fixture(&dir);
     let repo = format!("example/rules={scope}");
     let other_repo = format!("example/other={scope}");
-    let qsl_module = formalizes_module(&dir);
-    for (root_flag, root, module, flag, selector) in [
+    for (root_flag, root, flag, selector) in [
         (
             "--repo",
             repo.as_str(),
-            module.as_str(),
             "--id",
             "ix://example/other/FR-001-AC-1",
         ),
-        ("--repo", &other_repo, &module, "--id", LEAN_CRITERION_ID),
-        ("--scope", &scope, &module, "--id", LEAN_CRITERION_ID),
+        ("--repo", &other_repo, "--id", LEAN_CRITERION_ID),
+        ("--scope", &scope, "--id", LEAN_CRITERION_ID),
         (
             "--repo",
             &repo,
-            &module,
             "--symbol",
             "rules/Proof.lean#Demo.unmarked",
         ),
-        ("--repo", &repo, &qsl_module, "--id", LEAN_CRITERION_ID),
     ] {
         let report = trace_json(&[
-            "trace", root_flag, root, "--module", module, flag, selector, "--json",
+            "trace",
+            root_flag,
+            root,
+            "--module",
+            &module,
+            "--lean-traces",
+            &artifact,
+            flag,
+            selector,
+            "--json",
         ]);
         assert!(report["claims"].get("formalizes").is_none(), "{report}");
     }
@@ -1092,7 +1144,7 @@ fn lean_qualified_claim_requires_the_right_authority_and_a_declared_marker() {
 #[test]
 fn lean_prefix_matches_resolved_criteria_without_folding_authority_punctuation() {
     let dir = TempDir::new().expect("tmp");
-    let (scope, module) = lean_formalizes_fixture(&dir);
+    let (scope, module, artifact) = lean_formalizes_fixture(&dir);
     let repo = format!("example/rules={scope}");
     for selector in [
         "FR-001",
@@ -1100,7 +1152,17 @@ fn lean_prefix_matches_resolved_criteria_without_folding_authority_punctuation()
         "ix://example/rules/FR-001-AC-1",
     ] {
         let report = trace_json(&[
-            "trace", "--repo", &repo, "--module", &module, "--id", selector, "--prefix", "--json",
+            "trace",
+            "--repo",
+            &repo,
+            "--module",
+            &module,
+            "--lean-traces",
+            &artifact,
+            "--id",
+            selector,
+            "--prefix",
+            "--json",
         ]);
         let lean: Vec<_> = report["claims"]["formalizes"]
             .as_array()
@@ -1122,7 +1184,17 @@ fn lean_prefix_matches_resolved_criteria_without_folding_authority_punctuation()
         "FR-001-AC-10",
     ] {
         let report = trace_json(&[
-            "trace", "--repo", &repo, "--module", &module, "--id", selector, "--prefix", "--json",
+            "trace",
+            "--repo",
+            &repo,
+            "--module",
+            &module,
+            "--lean-traces",
+            &artifact,
+            "--id",
+            selector,
+            "--prefix",
+            "--json",
         ]);
         assert!(report["claims"].get("formalizes").is_none(), "{report}");
         assert_eq!(report["query"]["matched_ids"], serde_json::json!([]));
@@ -1133,7 +1205,7 @@ fn lean_prefix_matches_resolved_criteria_without_folding_authority_punctuation()
 #[test]
 fn named_repository_resolves_a_qualified_criterion_for_qsl_and_lean() {
     let dir = TempDir::new().expect("tmp");
-    let (scope, module) = lean_formalizes_fixture(&dir);
+    let (scope, module, artifact) = lean_formalizes_fixture(&dir);
     fs::write(
         dir.path().join("rules/qualified.native"),
         format!(
@@ -1148,6 +1220,8 @@ fn named_repository_resolves_a_qualified_criterion_for_qsl_and_lean() {
         &repo,
         "--module",
         &module,
+        "--lean-traces",
+        &artifact,
         "--id",
         LEAN_CRITERION_ID,
         "--json",
@@ -1172,6 +1246,197 @@ fn named_repository_resolves_a_qualified_criterion_for_qsl_and_lean() {
             .any(|claim| claim["language"] == "qsl" && claim["symbol"] == "Qualified"),
         "{report}"
     );
+}
+
+#[trace("FR-045-AC-17")]
+#[test]
+fn lean_manifest_preflights_path_kind_and_size_before_the_module() {
+    let dir = TempDir::new().expect("tmp");
+    let scope = dir.path().to_str().expect("scope");
+    let oversized = dir.path().join("large.json");
+    fs::File::create(&oversized)
+        .expect("create sparse oversized fixture")
+        .set_len(16 * 1024 * 1024 + 1)
+        .expect("set oversized length");
+    for (path, status, reason) in [
+        ("../escapes.json", 2, "../escapes.json"),
+        (scope, 3, "not a regular file"),
+        (oversized.to_str().expect("path"), 3, "larger than 16 MiB"),
+    ] {
+        let output = run(&[
+            "trace",
+            "--scope",
+            scope,
+            "--module",
+            "../module",
+            "--lean-traces",
+            path,
+            "--id",
+            "FR-001",
+        ]);
+        assert_eq!(output.code, Some(status), "{}", output.stderr);
+        assert!(output.stderr.contains("--lean-traces"), "{}", output.stderr);
+        assert!(output.stderr.contains(reason), "{}", output.stderr);
+        assert!(!output.stderr.contains("--module"), "{}", output.stderr);
+        assert!(output.stdout.is_empty(), "{}", output.stdout);
+    }
+}
+
+#[trace("FR-045-AC-18")]
+#[test]
+fn lean_manifest_rejects_unavailable_head_stale_malformed_and_out_of_scope() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, module, artifact) = lean_formalizes_fixture(&dir);
+    let child = dir.path().join("rules");
+    let output = run(&[
+        "trace",
+        "--scope",
+        child.to_str().expect("scope"),
+        "--module",
+        &module,
+        "--lean-traces",
+        &artifact,
+        "--id",
+        "FR-001",
+    ]);
+    assert_eq!(output.code, Some(3), "{}", output.stderr);
+    assert!(
+        output.stderr.contains("Git worktree root"),
+        "{}",
+        output.stderr
+    );
+    assert!(output.stdout.is_empty());
+
+    let original = read_lean_manifest(&artifact);
+    let mut stale = original.clone();
+    stale["revision"] = json!("0000000000000000000000000000000000000000");
+    let mut malformed = original.clone();
+    malformed["schema"] = json!("wrong/v1");
+    fs::write(
+        dir.path().join("spec/Hidden.lean"),
+        "theorem hidden : True := True.intro\n",
+    )
+    .expect("write Lean source under excluded document root");
+    let mut out_of_scope = original;
+    out_of_scope["modules"][0]["path"] = json!("spec/Hidden.lean");
+    for (document, reason) in [
+        (stale, "differs from checkout revision"),
+        (malformed, "unsupported Lean bindings schema"),
+        (out_of_scope, "outside the selected scope"),
+    ] {
+        write_lean_manifest(&artifact, &document);
+        let output = run(&[
+            "trace",
+            "--scope",
+            &scope,
+            "--module",
+            &module,
+            "--lean-traces",
+            &artifact,
+            "--id",
+            "FR-001",
+            "--json",
+        ]);
+        assert_eq!(output.code, Some(3), "{}", output.stderr);
+        assert!(output.stderr.contains("--lean-traces"), "{}", output.stderr);
+        assert!(output.stderr.contains(reason), "{}", output.stderr);
+        assert!(output.stdout.is_empty(), "{}", output.stdout);
+    }
+}
+
+#[trace("FR-045-AC-19")]
+#[test]
+fn absent_empty_and_missing_lean_manifests_leave_qsl_claims_available() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, module, artifact) = lean_formalizes_fixture(&dir);
+    let repo = format!("example/rules={scope}");
+    let mut empty = read_lean_manifest(&artifact);
+    empty["modules"][0]["bindings"] = json!([]);
+    write_lean_manifest(&artifact, &empty);
+    let missing = dir.path().join("missing.json");
+    let base = [
+        "trace", "--repo", &repo, "--module", &module, "--id", "FR-001", "--prefix", "--json",
+    ];
+    let omitted = run(&base);
+    assert_eq!(omitted.code, Some(0), "{}", omitted.stderr);
+    assert!(!omitted.stderr.contains("LeanTraceManifestMissing"));
+    let report: Value = serde_json::from_str(&omitted.stdout).expect("report");
+    let claims = report["claims"]["formalizes"].as_array().expect("claims");
+    assert_eq!(claims.len(), 1, "{report}");
+    assert_eq!(claims[0]["language"], "qsl");
+    for (path, should_warn) in [
+        (&artifact[..], false),
+        (missing.to_str().expect("path"), true),
+    ] {
+        let args: Vec<_> = base.into_iter().chain(["--lean-traces", path]).collect();
+        let output = run(&args);
+        assert_eq!(output.code, Some(0), "{}", output.stderr);
+        assert_eq!(output.stdout, omitted.stdout);
+        assert_eq!(
+            output.stderr.contains("continuing without Lean claims"),
+            should_warn,
+            "{}",
+            output.stderr
+        );
+    }
+}
+
+#[trace("FR-045-AC-20")]
+#[test]
+fn lean_manifest_provenance_and_optional_source_line_render_in_every_format() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, module, artifact) = lean_formalizes_fixture(&dir);
+    let repo = format!("example/rules={scope}");
+    let mut generated = read_lean_manifest(&artifact);
+    for (line, site) in [(Some(3), "rules/Proof.lean:3"), (None, "rules/Proof.lean")] {
+        if line.is_none() {
+            generated["modules"][0]["bindings"][0]
+                .as_object_mut()
+                .expect("binding")
+                .remove("line");
+            write_lean_manifest(&artifact, &generated);
+        }
+        let base = [
+            "trace",
+            "--repo",
+            &repo,
+            "--module",
+            &module,
+            "--lean-traces",
+            &artifact,
+            "--symbol",
+            "rules/Proof.lean#Demo.proof",
+        ];
+        let args = |format| {
+            base.into_iter()
+                .chain(["--format", format])
+                .collect::<Vec<_>>()
+        };
+        let report = trace_json(&args("json"));
+        let claim = &report["claims"]["formalizes"][0];
+        assert_eq!(claim["line"], json!(line), "{report}");
+        assert_eq!(claim["language"], "lean", "{report}");
+        assert_eq!(claim["form"], "ix-trace-lean", "{report}");
+        let human = run(&args("human"));
+        assert_eq!(human.code, Some(0), "{}", human.stderr);
+        assert!(
+            human
+                .stdout
+                .contains(&format!("{site}::Demo.proof [ix-trace-lean] [lean]")),
+            "{}",
+            human.stdout
+        );
+        let tsv = run(&args("tsv"));
+        assert_eq!(tsv.code, Some(0), "{}", tsv.stderr);
+        let expected_line = line.map(|line| line.to_string()).unwrap_or_default();
+        assert!(
+            tsv.stdout.contains(&format!(
+                "\trules/Proof.lean\t{expected_line}\tDemo.proof\tix-trace-lean\t\tlean\t"
+            )),
+            "{}",
+            tsv.stdout
+        );
+    }
 }
 
 /// FR-045-AC-3: an id the corpus does not define never appears as a relation,
