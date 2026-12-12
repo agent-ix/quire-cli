@@ -279,6 +279,7 @@ struct TraceReport {
 #[implements("FR-045-AC-8")]
 #[implements("FR-045-AC-9")]
 #[implements("FR-045-AC-11", "FR-045-AC-12")]
+#[implements("FR-045-AC-13", "FR-045-AC-14")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let selector_count = [
         args.id.is_some(),
