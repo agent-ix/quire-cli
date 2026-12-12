@@ -89,7 +89,8 @@ pub struct Args {
     #[arg(long, value_name = "PATH")]
     pub module: Vec<String>,
 
-    /// Forward query: an exact trace id (`FR-047`, `FR-047-AC-2`, ...).
+    /// Forward query: an exact trace id. Qualified Lean criterion ids use
+    /// the identity supplied with `--repo`.
     /// Exactly one of --id/--symbol/--file is required.
     #[arg(long, value_name = "ID", conflicts_with_all = ["symbol", "file"])]
     pub id: Option<String>,
@@ -208,9 +209,8 @@ struct ImplementsRecord {
     confidence: Option<&'static str>,
 }
 
-/// A `formalizes` claim: a QSL declaration stating the queried id(s) as the
-/// requirement it formalizes (FR-094). Neither evidence nor scope, so it is
-/// never folded into `verifies` or `implements`.
+/// A `formalizes` claim from a QSL declaration or a Lean theorem (FR-094).
+/// The trace id retains the declaration's authored spelling.
 #[derive(Debug, Clone, Serialize)]
 struct FormalizesRecord {
     trace_id: String,

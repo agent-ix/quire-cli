@@ -51,10 +51,17 @@ The clause commands require one or more explicit module roots. They load only
 those roots as a closed set and merge the active vocabulary across them; they do
 not discover additional modules from the environment or default search paths.
 
-Use `quire trace --repo example/rules=./rules` when formalization resolution
-needs the repository identity. Quire reads documents from `./rules/spec`
-and walks source under `./rules`. An explicit `--scope` selects an anonymous
-repository instead. With neither option, trace uses the current directory.
+Use a named repository to query a Lean theorem marker with a qualified criterion
+ID. Quire reads documents from `./rules/spec` and walks source under `./rules`.
+The selected module must declare the Lean marker form.
+
+```bash
+quire trace --repo example/rules=./rules --module /path/to/process-module \
+  --id ix://example/rules/FR-001-AC-1
+```
+
+An explicit `--scope` selects an anonymous repository. With neither option,
+trace uses the current directory.
 
 Global flags:
 
