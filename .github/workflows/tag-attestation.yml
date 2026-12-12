@@ -10,13 +10,18 @@ jobs:
     name: Validate release tag
     runs-on: ubuntu-24.04
     steps:
+      - name: Reject non-tag dispatches
+        if: github.ref_type != 'tag'
+        run: |
+          echo "::error::dispatch tag attestation on a release tag" >&2
+          exit 1
+
       - name: Require a version tag
         shell: bash
         env:
-          RELEASE_REF: ${{ github.ref }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          if [[ "$RELEASE_REF" != "refs/tags/$RELEASE_TAG" || ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::dispatch tag attestation on a vX.Y.Z release tag" >&2
             exit 1
           fi

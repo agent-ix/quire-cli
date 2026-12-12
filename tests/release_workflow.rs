@@ -88,20 +88,34 @@ fn manual_publish_workflow_stays_independent_of_tag_attestation() {
     let preflight = required(required(jobs, "validate-tag"), "steps")
         .as_sequence()
         .expect("tag preflight steps");
-    assert_eq!(preflight.len(), 1, "tag preflight does not check out code");
-    let guard = &preflight[0];
+    assert_eq!(preflight.len(), 2);
+    assert!(
+        preflight.iter().all(|step| step.get("uses").is_none()),
+        "tag preflight does not invoke actions or check out code"
+    );
+    let refuse_non_tag = &preflight[0];
+    assert_eq!(
+        required_str(refuse_non_tag, "if"),
+        "github.ref_type != 'tag'"
+    );
+    assert_eq!(
+        required_str(refuse_non_tag, "run"),
+        "echo \"::error::dispatch tag attestation on a release tag\" >&2\nexit 1\n"
+    );
+    let guard = &preflight[1];
     let environment = required(guard, "env");
     assert_eq!(
-        required_str(environment, "RELEASE_REF"),
-        "${{ github.ref }}"
+        environment.as_mapping().map(|mapping| mapping.len()),
+        Some(1)
     );
     assert_eq!(
         required_str(environment, "RELEASE_TAG"),
         "${{ github.ref_name }}"
     );
-    assert!(required_str(guard, "run").contains(
-        r#"[[ "$RELEASE_REF" != "refs/tags/$RELEASE_TAG" || ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]"#,
-    ));
+    assert!(
+        required_str(guard, "run")
+            .contains(r#"[[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]"#,)
+    );
     assert!(required_str(guard, "run").contains("exit 1"));
     assert_eq!(
         required_str(required(jobs, "build-targets"), "needs"),
