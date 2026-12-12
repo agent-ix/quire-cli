@@ -1757,7 +1757,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.66.0#5ea60f34d59319bf543bb2c6c982d3ce7954c538"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.66.1#6452fcd99965e82b6023af913938549fb155603f"
 dependencies = [
  "quire-code-parse",
 ]
@@ -1805,8 +1805,8 @@ dependencies = [
 
 [[package]]
 name = "quire-rs"
-version = "0.66.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.66.0#5ea60f34d59319bf543bb2c6c982d3ce7954c538"
+version = "0.66.1"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.66.1#6452fcd99965e82b6023af913938549fb155603f"
 dependencies = [
  "agent-ix-semantic-schema",
  "globset",
