@@ -16,6 +16,9 @@ mod producer;
 mod template;
 mod tool;
 
+pub(super) use custom::read_bounded;
+pub(super) use identity::worktree_head;
+
 use ix_trace_rs::implements;
 use std::fs;
 use std::path::{Path, PathBuf};

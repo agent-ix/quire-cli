@@ -9,6 +9,20 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.56.0] — 2026-12-11
+
+### Changed
+
+- `quire trace --lean-traces <FILE>` reads theorem bindings from an
+  `ix-trace-lean` compiler export for the selected repository's SHA-1 Git
+  HEAD and source scope. An explicitly requested missing file warns and
+  preserves the other trace results. Lean claims show exporter provenance
+  and can have an absent source line.
+- Adopt quire-rs 0.67.0 (tag `v0.67.0`), which retires the Lean source-comment
+  format. Use the compatible `spec-artifacts-process` module from
+  [spec-artifacts-process #202](https://github.com/agent-ix/spec-artifacts-process/pull/202)
+  or later.
+
 ## [0.55.0] — 2026-12-11
 
 ### Added
@@ -1139,7 +1153,8 @@ that does not know it, so the CLI has to ship first.
   output encoding (FR-005..008).
 - Static-binary, zero-unsafe, no-network, and CLI-stability gates (NFR-002..006).
 
-[Unreleased]: https://github.com/agent-ix/quire-cli/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/agent-ix/quire-cli/compare/v0.56.0...HEAD
+[0.56.0]: https://github.com/agent-ix/quire-cli/compare/v0.55.0...v0.56.0
 [0.53.0]: https://github.com/agent-ix/quire-cli/compare/v0.52.1...v0.53.0
 [0.2.4]: https://github.com/agent-ix/quire-cli/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/agent-ix/quire-cli/compare/v0.2.1...v0.2.3

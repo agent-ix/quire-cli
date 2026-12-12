@@ -9,7 +9,7 @@ use std::path::Path;
 use super::Format;
 use crate::commands::failure;
 
-/// The largest template or approval file accepted.
+/// The largest input file accepted by the bounded reader.
 const MAX_INPUT_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The extension a template for `to` must have.
@@ -39,7 +39,8 @@ pub(super) fn load(path: &Path, to: Format) -> anyhow::Result<Vec<u8>> {
 /// Reads the regular file at `path` for the option `flag`, at most 16 MiB. A
 /// missing path, a non-regular file (a FIFO would block on open) or an
 /// oversized file is exit 3; a permission refusal is exit 2.
-pub(super) fn read_bounded(flag: &str, path: &Path) -> anyhow::Result<Vec<u8>> {
+#[implements("FR-045-AC-17")]
+pub(in crate::commands) fn read_bounded(flag: &str, path: &Path) -> anyhow::Result<Vec<u8>> {
     let resolved = fs::canonicalize(path).map_err(|error| io_error(flag, path, error))?;
     // Checked before opening: opening a FIFO would block.
     let before = fs::metadata(&resolved).map_err(|error| io_error(flag, path, error))?;

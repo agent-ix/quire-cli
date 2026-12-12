@@ -50,6 +50,7 @@
 use ix_trace_rs::implements;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -57,6 +58,7 @@ use clap::Parser;
 use serde::Serialize;
 
 use quire_cli::safety;
+use quire_rs::symbols::lean_bindings::LeanManifest;
 use quire_rs::symbols::trace::{
     trace_id_segments, FormalizesRelation, ImplementsRelation, Mention, SymbolGraph,
     VerifiesRelation,
@@ -77,6 +79,11 @@ pub struct Args {
     /// Name the repository whose `spec/` and source files are queried.
     #[arg(long, value_name = "ORG/REPO=DIR", conflicts_with = "scope", value_parser = parse_repo)]
     pub repo: Option<RepoArg>,
+
+    /// Read native Lean bindings from a compiler export for the selected
+    /// repository's current SHA-1 Git HEAD. A missing file warns and skips Lean.
+    #[arg(long, value_name = "FILE")]
+    pub lean_traces: Option<String>,
 
     /// Module directory supplying the `traceability:` model. Functionally
     /// required — like `coverage` and unlike `symbols` — because the graph
@@ -100,6 +107,7 @@ pub struct Args {
     /// every symbol sharing it. A bare name matching more than one symbol is
     /// ambiguous: every candidate is listed in `ambiguous_matches`, never
     /// picked for you. Exactly one of --id/--symbol/--file is required.
+    /// For Lean, use the path and rendered theorem name from the trace claim.
     #[arg(long, value_name = "REF", conflicts_with_all = ["id", "file"])]
     pub symbol: Option<String>,
 
@@ -218,7 +226,7 @@ struct FormalizesRecord {
     trace_id: String,
     symbol: String,
     path: String,
-    line: usize,
+    line: Option<usize>,
     form: String,
     language: Option<String>,
     confidence: Option<&'static str>,
@@ -283,6 +291,7 @@ struct TraceReport {
 #[implements("FR-045-AC-11", "FR-045-AC-12")]
 #[implements("FR-045-AC-13", "FR-045-AC-14")]
 #[implements("FR-005-AC-6", "FR-045-AC-16")]
+#[implements("FR-045-AC-18")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let selector_count = [
         args.id.is_some(),
@@ -304,6 +313,12 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         safety::validate_dir_path("--scope", &args.scope)
             .with_context(|| format!("validating --scope '{}'", args.scope))?
     };
+    let lean_manifest = args
+        .lean_traces
+        .as_deref()
+        .map(|raw| load_lean_manifest(ctx, &scope, raw))
+        .transpose()?
+        .flatten();
 
     // FR-077 needs a declared traceability model to compute at all — unlike
     // `symbols`, which reports the walk with no declaration. Same resolution
@@ -327,6 +342,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     super::emit_extraction_diagnostics(ctx, &extraction.diagnostics);
 
     let mut graph = quire_rs::symbols::trace::bind(&extraction, model);
+    if let Some(manifest) = &lean_manifest {
+        manifest
+            .import(&extraction, &mut graph)
+            .map_err(|error| super::failure::invalid(anyhow::anyhow!("--lean-traces: {error}")))?;
+    }
     if let Some(corpus) = &corpus {
         quire_rs::coverage::resolve_formalizes(&mut graph, &corpus.spec, &registry, &scope);
     } else {
@@ -388,10 +408,33 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             "{}",
             ix_cli_kit::json::encode(&quire_cli::engine::attach(&report), ctx.pretty)?
         ),
-        OutputFormat::Tsv => primary!("{}", render_tsv(&report)),
+        OutputFormat::Tsv => primary!("{}", render_tsv(&report, &graph)),
         OutputFormat::Human => emit_human(ctx, &report)?,
     }
     Ok(())
+}
+
+#[implements("FR-045-AC-17", "FR-045-AC-18", "FR-045-AC-19")]
+fn load_lean_manifest(ctx: &Ctx, scope: &Path, raw: &str) -> Result<Option<LeanManifest>> {
+    let path = match safety::validate_input_path("--lean-traces", raw) {
+        Ok(path) => path,
+        Err(safety::PathError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+            ix_cli_kit::streams::Record::warning(
+                "LeanTraceManifestMissing",
+                &format!("--lean-traces '{raw}' is missing; continuing without Lean claims"),
+            )
+            .emit(ctx.diagnostics);
+            return Ok(None);
+        }
+        Err(error) => return Err(error).context("validating --lean-traces"),
+    };
+    let bytes = super::export::read_bounded("--lean-traces", &path)?;
+    let revision = super::export::worktree_head(scope).context(
+        "--lean-traces requires the selected Git worktree root with a SHA-1 HEAD commit",
+    )?;
+    LeanManifest::parse(&bytes, &revision)
+        .map(Some)
+        .map_err(|error| super::failure::invalid(anyhow::anyhow!("--lean-traces '{raw}': {error}")))
 }
 
 /// Build the engine [`Query`] the CLI arguments describe, run it, and return
@@ -420,7 +463,7 @@ fn run_query(
         ));
     }
     if let Some(symbol) = &args.symbol {
-        let query = parse_symbol_query(symbol);
+        let query = resolve_symbol_query(symbol, graph, extraction)?;
         let result = trace_search::search(graph, extraction, &query)?;
         return Ok((describe_query(&query), result));
     }
@@ -435,6 +478,39 @@ fn run_query(
         },
         result,
     ))
+}
+
+#[implements("FR-045-AC-21")]
+fn resolve_symbol_query(
+    raw: &str,
+    graph: &SymbolGraph,
+    extraction: &SymbolExtraction,
+) -> Result<Query> {
+    let fallback = parse_symbol_query(raw);
+    // Match the full reference against imported declarations. The path
+    // itself can contain the separator.
+    let mut matches = graph.lean_declarations.values().filter(|declaration| {
+        raw.strip_prefix(declaration.path.as_str())
+            .and_then(|suffix| suffix.strip_prefix('#'))
+            == Some(declaration.qualified_name.as_str())
+    });
+    let Some(declaration) = matches.next() else {
+        return Ok(fallback);
+    };
+    let other_language_match = matches!(
+        &fallback,
+        Query::Symbol { path, qualified_name } if path != &declaration.path
+            && extraction.symbols.iter().any(|symbol| {
+                symbol.path == *path && symbol.qualified_name == *qualified_name
+            })
+    );
+    if matches.next().is_some() || other_language_match {
+        invalid_request!("ambiguous --symbol reference '{raw}' matches multiple declarations");
+    }
+    Ok(Query::Symbol {
+        path: declaration.path.clone(),
+        qualified_name: declaration.qualified_name.clone(),
+    })
 }
 
 /// `{path}#{qualified_name}` splits into an exact [`Query::Symbol`]; anything
@@ -658,8 +734,14 @@ fn implements_record(i: &ImplementsRelation, extraction: &SymbolExtraction) -> I
     }
 }
 
+#[implements("FR-045-AC-20")]
 fn formalizes_record(f: &FormalizesRelation, extraction: &SymbolExtraction) -> FormalizesRecord {
-    let language = symbol_language(extraction, &f.symbol_id).map(str::to_string);
+    let language = if f.is_lean() {
+        Some("lean")
+    } else {
+        symbol_language(extraction, &f.symbol_id)
+    }
+    .map(str::to_string);
     let confidence = language.as_deref().map(|l| language_confidence(l).as_str());
     FormalizesRecord {
         trace_id: f.trace_id.clone(),
@@ -740,6 +822,7 @@ fn confidence_suffix(confidence: Option<&str>) -> String {
     }
 }
 
+#[implements("FR-045-AC-20")]
 fn emit_human(ctx: &Ctx, report: &TraceReport) -> anyhow::Result<()> {
     primary_line!("{}", &format!("resolved: {}", report.resolved));
 
@@ -798,10 +881,18 @@ fn emit_human(ctx: &Ctx, report: &TraceReport) -> anyhow::Result<()> {
         );
     }
     for f in &report.claims.formalizes {
+        let (line, language) = if f.language.as_deref() == Some("lean") {
+            (
+                f.line.map(|line| format!(":{line}")).unwrap_or_default(),
+                " [lean]",
+            )
+        } else {
+            (String::new(), "")
+        };
         primary_line!(
             "{}",
             &format!(
-                "  formalizes  {} formalized by {}::{} [{}]{}",
+                "  formalizes  {} formalized by {}{line}::{} [{}]{language}{}",
                 f.trace_id,
                 f.path,
                 f.symbol,
@@ -951,12 +1042,12 @@ fn tsv_line(kind: &str, cells: [&str; 8]) -> String {
 /// data with no column name saying so (review finding #4). A claim row
 /// leaves `bucket` empty; a citation row leaves `form` empty.
 ///
-/// An `ambiguous` row is emitted per `ambiguous_matches` entry (`path` and
-/// `symbol` split from its `path#qualified_name` form) so a TSV consumer can
+/// An `ambiguous` row is emitted per `ambiguous_matches` entry so a TSV consumer can
 /// tell an ambiguous query apart from a zero-match one — both used to render
 /// as the bare header line with nothing to distinguish them (review finding
 /// #4).
-fn render_tsv(report: &TraceReport) -> String {
+#[implements("FR-045-AC-20", "FR-045-AC-21")]
+fn render_tsv(report: &TraceReport, graph: &SymbolGraph) -> String {
     let mut out =
         String::from("kind\ttrace_id\tpath\tline\tsymbol\tform\tbucket\tlanguage\tconfidence\n");
     for v in &report.claims.verifies {
@@ -995,7 +1086,7 @@ fn render_tsv(report: &TraceReport) -> String {
             [
                 &f.trace_id,
                 &f.path,
-                &f.line.to_string(),
+                &f.line.map(|line| line.to_string()).unwrap_or_default(),
                 &f.symbol,
                 &f.form,
                 "",
@@ -1019,8 +1110,23 @@ fn render_tsv(report: &TraceReport) -> String {
             ],
         ));
     }
+    let lean_locations: BTreeSet<_> = if report.ambiguous_matches.is_empty() {
+        BTreeSet::new()
+    } else {
+        graph
+            .lean_declarations
+            .values()
+            .map(|decl| (decl.path.as_str(), decl.qualified_name.as_str()))
+            .collect()
+    };
     for m in &report.ambiguous_matches {
-        let (path, symbol) = m.split_once('#').unwrap_or((m.as_str(), ""));
+        // Rendered Lean names escape '#' within quoted components. Only use
+        // the last separator if its fields match an imported declaration.
+        let (path, symbol) = m
+            .rsplit_once('#')
+            .filter(|parts| lean_locations.contains(parts))
+            .or_else(|| m.split_once('#'))
+            .unwrap_or((m.as_str(), ""));
         out.push_str(&tsv_line(
             "ambiguous",
             ["", path, "", symbol, "", "", "", ""],
@@ -1200,6 +1306,32 @@ mod tests {
         );
     }
 
+    #[trace("FR-045-AC-21")]
+    #[test]
+    fn duplicate_rendered_lean_reference_is_refused() {
+        use quire_rs::symbols::lean_bindings::{LeanDeclaration, LeanNameComponent};
+
+        let mut graph = SymbolGraph::default();
+        let declaration = LeanDeclaration {
+            module: "Proof".into(),
+            path: "src#lean/Proof.lean".into(),
+            theorem: vec![LeanNameComponent::String("proof".into())],
+            line: None,
+            qualified_name: "proof".into(),
+        };
+        graph
+            .lean_declarations
+            .insert("first".into(), declaration.clone());
+        graph.lean_declarations.insert("second".into(), declaration);
+        let result = resolve_symbol_query(
+            "src#lean/Proof.lean#proof",
+            &graph,
+            &SymbolExtraction::default(),
+        );
+        let err = result.expect_err("the rendered reference selects two identities");
+        assert!(err.to_string().contains("ambiguous --symbol reference"));
+    }
+
     // Review finding #8: `tsv_cell`/`tsv_line` were copy-pasted from
     // `coverage.rs` with no equivalent of ITS `tc812` escaping test in this
     // file. Pinned here the same way.
@@ -1258,7 +1390,7 @@ mod tests {
             },
             vec![citation("FR-1", "src/other.rs")],
         );
-        let tsv = render_tsv(&report);
+        let tsv = render_tsv(&report, &SymbolGraph::default());
         let mut lines = tsv.lines();
         assert_eq!(
             lines.next(),
@@ -1291,8 +1423,9 @@ mod tests {
             "src/b.rs#tests::outer::helper".to_string(),
         ];
 
-        let zero_tsv = render_tsv(&zero_match);
-        let ambiguous_tsv = render_tsv(&ambiguous);
+        let graph = SymbolGraph::default();
+        let zero_tsv = render_tsv(&zero_match, &graph);
+        let ambiguous_tsv = render_tsv(&ambiguous, &graph);
         assert_ne!(
             zero_tsv, ambiguous_tsv,
             "an ambiguous result must not render identically to a zero-match one"
