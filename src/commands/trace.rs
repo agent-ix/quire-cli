@@ -480,6 +480,7 @@ fn run_query(
     ))
 }
 
+#[implements("FR-045-AC-21")]
 fn resolve_symbol_query(
     raw: &str,
     graph: &SymbolGraph,
@@ -1045,7 +1046,7 @@ fn tsv_line(kind: &str, cells: [&str; 8]) -> String {
 /// tell an ambiguous query apart from a zero-match one — both used to render
 /// as the bare header line with nothing to distinguish them (review finding
 /// #4).
-#[implements("FR-045-AC-20")]
+#[implements("FR-045-AC-20", "FR-045-AC-21")]
 fn render_tsv(report: &TraceReport, graph: &SymbolGraph) -> String {
     let mut out =
         String::from("kind\ttrace_id\tpath\tline\tsymbol\tform\tbucket\tlanguage\tconfidence\n");
