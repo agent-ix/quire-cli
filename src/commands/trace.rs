@@ -282,6 +282,7 @@ struct TraceReport {
 #[implements("FR-045-AC-9")]
 #[implements("FR-045-AC-11", "FR-045-AC-12")]
 #[implements("FR-045-AC-13", "FR-045-AC-14")]
+#[implements("FR-005-AC-6", "FR-045-AC-16")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let selector_count = [
         args.id.is_some(),
@@ -488,6 +489,7 @@ fn describe_query(query: &Query) -> QueryDescription {
 ///
 /// Lean claims use the resolved criterion instead of the marker spelling.
 /// The one named corpus member supplies the authority for a qualified prefix.
+#[implements("FR-045-AC-7", "FR-045-AC-15")]
 fn search_by_prefix(
     prefix: &str,
     authority: Option<&str>,
@@ -581,6 +583,7 @@ fn search_by_prefix(
     ))
 }
 
+#[implements("FR-045-AC-15")]
 fn lean_criterion_prefix<'a>(prefix: &'a str, authority: Option<&str>) -> Option<&'a str> {
     let Some(qualified) = prefix.strip_prefix("ix://") else {
         return Some(prefix);
