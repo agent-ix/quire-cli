@@ -32,6 +32,8 @@ names a requirement it formalizes. Each statement below carries one obligation.
 - When `--repo <ORG/REPO>=<DIR>` is supplied, `quire trace` SHALL use the supplied identity for formalization resolution.
 - `quire trace` SHALL accept at most one `--repo`.
 - When both `--repo` and `--scope` are supplied, `quire trace` SHALL reject the invocation.
+- When `--prefix` queries Lean claims, `quire trace` SHALL compare the criterion prefix by segment against the resolved criterion ID.
+- When a Lean criterion prefix is qualified, `quire trace` SHALL require its authority to match the named repository with ASCII case insensitivity and with punctuation preserved.
 
 ## Acceptance Criteria
 
@@ -51,6 +53,7 @@ names a requirement it formalizes. Each statement below carries one obligation.
 | FR-045-AC-12 | A repeated `--repo`, a simultaneous explicit `--scope`, an invalid `ORG/REPO=DIR` value, an unsafe repository path, or a missing named document root yields a nonzero exit and a diagnostic. | Test |
 | FR-045-AC-13 | With a declared Lean form and a named repository, qualified and bare criterion queries and an inverse theorem query report the same resolved Lean claim. The displayed trace id preserves the authored spelling. | Test |
 | FR-045-AC-14 | A qualified Lean marker yields no claim in an anonymous scope or under a different authority. A module without a Lean marker form yields no Lean claim. | Test |
+| FR-045-AC-15 | A bare criterion prefix and a qualified prefix with the correct authority return each matching Lean relation once and preserve the authored trace id. A different authority or a criterion prefix that crosses a digit segment boundary yields no Lean claim. | Test |
 
 ## Dependencies
 
