@@ -39,6 +39,7 @@ names a requirement it formalizes. Each statement below carries one obligation.
 - When the requested Lean manifest is missing, `quire trace` SHALL warn and continue the query using the other available trace sources.
 - `quire trace` SHALL derive Lean claims solely from a supplied native compiler export.
 - When reporting a Lean claim, `quire trace` SHALL identify its language and native exporter and render an absent source line without inventing a location.
+- When a Lean inverse selector matches an imported declaration's rendered reference, `quire trace` SHALL use the declaration's path and qualified name. When multiple declarations match an exact selector, the command SHALL report ambiguity.
 
 ## Acceptance Criteria
 
@@ -64,6 +65,7 @@ names a requirement it formalizes. Each statement below carries one obligation.
 | FR-045-AC-18 | The command rejects malformed manifests, revision mismatches, scopes without a supported SHA-1 Git HEAD, and manifest modules outside the selected source scope. A linked worktree uses its own HEAD. | Test |
 | FR-045-AC-19 | An explicitly requested missing file emits a diagnostic on stderr and preserves unrelated claims. Omitting the manifest or supplying an empty manifest yields no Lean claims, even if the source contains a legacy comment or a native attribute. | Test |
 | FR-045-AC-20 | A native Lean claim reports language `lean` and form `ix-trace-lean` in JSON and TSV and shows its provenance in human output. A recorded line appears in every format. An absent line is null in JSON, blank in TSV, and omitted in human output. | Test |
+| FR-045-AC-21 | A rendered inverse reference finds its Lean declaration when its path contains `#` or its quoted theorem name contains an escaped `#`. Multiple exact matches report ambiguity. Ambiguous bare-name results in TSV preserve the native paths and theorem names in their own columns. | Test |
 
 ## Dependencies
 
