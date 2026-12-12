@@ -277,6 +277,7 @@ struct Repo {
 }
 
 /// Resolve the full Git HEAD commit for exactly this worktree root.
+#[implements("FR-045-AC-18")]
 pub(in crate::commands) fn worktree_head(root: &Path) -> anyhow::Result<String> {
     let repo = Repo::open(root, Some(root))?;
     if !repo.relative.is_empty() {

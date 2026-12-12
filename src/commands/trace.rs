@@ -290,6 +290,7 @@ struct TraceReport {
 #[implements("FR-045-AC-11", "FR-045-AC-12")]
 #[implements("FR-045-AC-13", "FR-045-AC-14")]
 #[implements("FR-005-AC-6", "FR-045-AC-16")]
+#[implements("FR-045-AC-18")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let selector_count = [
         args.id.is_some(),
@@ -412,6 +413,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[implements("FR-045-AC-17", "FR-045-AC-18", "FR-045-AC-19")]
 fn load_lean_manifest(ctx: &Ctx, scope: &Path, raw: &str) -> Result<Option<LeanManifest>> {
     let path = match safety::validate_input_path("--lean-traces", raw) {
         Ok(path) => path,
@@ -697,6 +699,7 @@ fn implements_record(i: &ImplementsRelation, extraction: &SymbolExtraction) -> I
     }
 }
 
+#[implements("FR-045-AC-20")]
 fn formalizes_record(f: &FormalizesRelation, extraction: &SymbolExtraction) -> FormalizesRecord {
     let language = if f.is_lean() {
         Some("lean")
@@ -784,6 +787,7 @@ fn confidence_suffix(confidence: Option<&str>) -> String {
     }
 }
 
+#[implements("FR-045-AC-20")]
 fn emit_human(ctx: &Ctx, report: &TraceReport) -> anyhow::Result<()> {
     primary_line!("{}", &format!("resolved: {}", report.resolved));
 
@@ -1008,6 +1012,7 @@ fn tsv_line(kind: &str, cells: [&str; 8]) -> String {
 /// tell an ambiguous query apart from a zero-match one — both used to render
 /// as the bare header line with nothing to distinguish them (review finding
 /// #4).
+#[implements("FR-045-AC-20")]
 fn render_tsv(report: &TraceReport) -> String {
     let mut out =
         String::from("kind\ttrace_id\tpath\tline\tsymbol\tform\tbucket\tlanguage\tconfidence\n");
