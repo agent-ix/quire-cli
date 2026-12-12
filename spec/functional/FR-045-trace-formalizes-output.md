@@ -34,6 +34,11 @@ names a requirement it formalizes. Each statement below carries one obligation.
 - When both `--repo` and `--scope` are supplied, `quire trace` SHALL reject the invocation.
 - When `--prefix` queries Lean claims, `quire trace` SHALL compare the criterion prefix by segment against the resolved criterion ID.
 - When a Lean criterion prefix is qualified, `quire trace` SHALL require its authority to match the named repository with ASCII case insensitivity and with punctuation preserved.
+- When `--lean-traces <FILE>` is supplied, `quire trace` SHALL accept at most 16 MiB from a regular file and validate the input path before loading the traceability model or the corpus.
+- When the requested Lean manifest exists, `quire trace` SHALL validate the native export against the selected repository root's Git HEAD and source scope before resolving its criterion IDs.
+- When the requested Lean manifest is missing, `quire trace` SHALL warn and continue the query using the other available trace sources.
+- `quire trace` SHALL derive Lean claims solely from a supplied native compiler export.
+- When reporting a Lean claim, `quire trace` SHALL identify its language and native exporter and render an absent source line without inventing a location.
 
 ## Acceptance Criteria
 
@@ -51,10 +56,14 @@ names a requirement it formalizes. Each statement below carries one obligation.
 | FR-045-AC-10 | With a module that does not declare `trace_tags.formalizes` and a scope containing a `.native` file with no formalizes relation, `quire trace --id <ID> --json` omits `claims.formalizes` and emits the same bytes as the existing trace JSON contract. | Test |
 | FR-045-AC-11 | For a named repository with a known `formalizes` relation, `quire trace --repo ORG/REPO=DIR` finds the same claim by criterion and by repository-relative symbol. The document root is `DIR/spec` and the file path in the claim is relative to `DIR`. | Test |
 | FR-045-AC-12 | A repeated `--repo`, a simultaneous explicit `--scope`, an invalid `ORG/REPO=DIR` value, an unsafe repository path, or a missing named document root yields a nonzero exit and a diagnostic. | Test |
-| FR-045-AC-13 | With a declared Lean form and a named repository, qualified and bare criterion queries and an inverse theorem query report the same resolved Lean claim. The displayed trace id preserves the authored spelling. | Test |
-| FR-045-AC-14 | A qualified Lean marker yields no claim in an anonymous scope or under a different authority. A module without a Lean marker form yields no Lean claim. | Test |
+| FR-045-AC-13 | With a native Lean manifest and a named repository, qualified and bare criterion queries and an inverse theorem query report the same resolved Lean claim. The displayed trace id preserves the authored spelling. | Test |
+| FR-045-AC-14 | An imported qualified Lean binding yields no claim in an anonymous scope or under a different authority. A declaration outside the manifest yields no Lean claim. | Test |
 | FR-045-AC-15 | A bare criterion prefix and a qualified prefix with the correct authority return each matching Lean relation once and preserve the authored trace id. A different authority or a criterion prefix that crosses a digit segment boundary yields no Lean claim. | Test |
-| FR-045-AC-16 | In a named repository, a qualified criterion query lists both the QSL and Lean relations when each declaration carries a marker for that criterion. | Test |
+| FR-045-AC-16 | In a named repository, a qualified criterion query lists both the QSL marker relation and the native Lean binding for the same criterion. | Test |
+| FR-045-AC-17 | An unsafe input path fails before module or corpus loading. A directory or an input larger than 16 MiB is rejected. | Test |
+| FR-045-AC-18 | The command rejects malformed manifests, revision mismatches, scopes without a repository HEAD, and manifest modules outside the selected source scope. | Test |
+| FR-045-AC-19 | An explicitly requested missing file emits a diagnostic on stderr and preserves unrelated claims. Omitting the manifest or supplying an empty manifest yields no Lean claims, even if the source contains a legacy comment or a native attribute. | Test |
+| FR-045-AC-20 | A native Lean claim reports language `lean` and form `ix-trace-lean` in JSON and TSV and shows its provenance in human output. A recorded line appears in every format. An absent line is null in JSON, blank in TSV, and omitted in human output. | Test |
 
 ## Dependencies
 
