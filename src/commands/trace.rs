@@ -115,6 +115,8 @@ pub struct Args {
     /// `traceability.rs` states this outright) — this is a caller-requested,
     /// CLI-side string match layered on top of the engine's exact query, not
     /// an engine capability.
+    /// For Lean the prefix matches the resolved criterion ID. A qualified
+    /// prefix requires the authority supplied with `--repo`.
     #[arg(long, requires = "id")]
     pub prefix: bool,
 
@@ -295,18 +297,8 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let exclude_globs = compile_exclude_globs(&args.exclude_path)?;
 
-    let corpus = args
-        .repo
-        .as_ref()
-        .map(|repo| Corpus::from_repos(std::slice::from_ref(repo)))
-        .transpose()?;
-    let scope = if let Some(corpus) = &corpus {
-        corpus
-            .members
-            .first()
-            .context("a named trace scope requires one corpus member")?
-            .root
-            .clone()
+    let scope = if let Some(repo) = &args.repo {
+        repo.validate_root()?
     } else {
         safety::validate_dir_path("--scope", &args.scope)
             .with_context(|| format!("validating --scope '{}'", args.scope))?
@@ -320,6 +312,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     // refusal's wording, for one invocation.
     let registry = super::coverage::load_registry_for(ctx, &args.module, &scope)?;
     let model = super::require_traceability_model(&registry)?;
+    let corpus = args
+        .repo
+        .as_ref()
+        .map(|repo| Corpus::from_validated_repo(repo, &scope))
+        .transpose()?;
 
     let extraction = quire_rs::symbols::extract_tree_scoped(
         &scope,
@@ -408,7 +405,8 @@ fn run_query(
 ) -> Result<(QueryDescription, trace_search::SearchResult)> {
     if let Some(id) = &args.id {
         if args.prefix {
-            return search_by_prefix(id, graph, extraction);
+            let authority = args.repo.as_ref().map(|repo| repo.identity.as_str());
+            return search_by_prefix(id, authority, graph, extraction);
         }
         let result = trace_search::search(graph, extraction, &Query::Id(id.clone()))?;
         return Ok((
@@ -487,15 +485,30 @@ fn describe_query(query: &Query) -> QueryDescription {
 /// finding H2). `matched_ids` in the returned [`QueryDescription`] still
 /// lists every distinct RAW spelling that matched, for transparency; only the
 /// search itself is deduplicated by normalized form.
+///
+/// Lean claims use the resolved criterion instead of the marker spelling.
+/// The one named corpus member supplies the authority for a qualified prefix.
 fn search_by_prefix(
     prefix: &str,
+    authority: Option<&str>,
     graph: &SymbolGraph,
     extraction: &SymbolExtraction,
 ) -> Result<(QueryDescription, trace_search::SearchResult)> {
+    let lean_symbols: BTreeSet<_> = graph
+        .resolved_lean_formalizations()
+        .map(|(claim, _)| claim.symbol_id.as_str())
+        .collect();
+    let legacy = |claim: &FormalizesRelation| !lean_symbols.contains(claim.symbol_id.as_str());
     let mut ids: BTreeSet<&str> = BTreeSet::new();
     ids.extend(graph.verifies.iter().map(|v| v.trace_id.as_str()));
     ids.extend(graph.implements.iter().map(|i| i.trace_id.as_str()));
-    ids.extend(graph.formalizes.iter().map(|f| f.trace_id.as_str()));
+    ids.extend(
+        graph
+            .formalizes
+            .iter()
+            .filter(|claim| legacy(claim))
+            .map(|claim| claim.trace_id.as_str()),
+    );
     ids.extend(graph.mentions.iter().map(|m| m.trace_id.as_str()));
     let boundary_matched: Vec<String> = ids
         .into_iter()
@@ -520,8 +533,16 @@ fn search_by_prefix(
         let r = trace_search::search(graph, extraction, &Query::Id(id.clone()))?;
         verifies.extend(r.verifies);
         implements.extend(r.implements);
-        formalizes.extend(r.formalizes);
+        formalizes.extend(r.formalizes.into_iter().filter(legacy));
         citations.extend(r.citations);
+    }
+    if let Some(criterion_prefix) = lean_criterion_prefix(prefix, authority) {
+        formalizes.extend(
+            graph
+                .resolved_lean_formalizations()
+                .filter(|(_, criterion)| prefix_matches(&criterion.id, criterion_prefix))
+                .map(|(claim, _)| claim.clone()),
+        );
     }
     // `Query::Id` matches by the engine's fold, which discards separators, so
     // it can return rows spelled differently from every boundary match.
@@ -558,6 +579,16 @@ fn search_by_prefix(
         },
         result,
     ))
+}
+
+fn lean_criterion_prefix<'a>(prefix: &'a str, authority: Option<&str>) -> Option<&'a str> {
+    let Some(qualified) = prefix.strip_prefix("ix://") else {
+        return Some(prefix);
+    };
+    let (requested, criterion) = qualified.rsplit_once('/')?;
+    requested
+        .eq_ignore_ascii_case(authority?)
+        .then_some(criterion)
 }
 
 /// The engine's normalized id: the concatenation of its own

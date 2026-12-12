@@ -22,6 +22,14 @@ pub struct RepoArg {
     pub dir: String,
 }
 
+impl RepoArg {
+    /// Check the root path without loading corpus documents.
+    pub(super) fn validate_root(&self) -> anyhow::Result<PathBuf> {
+        safety::validate_dir_path("--repo", &self.dir)
+            .with_context(|| format!("validating --repo '{}={}'", self.identity, self.dir))
+    }
+}
+
 /// clap value parser for `<ORG/REPO>=<DIR>`; the error names the value.
 pub fn parse_repo(raw: &str) -> Result<RepoArg, String> {
     let bad = || format!("'{raw}' is not <ORG/REPO>=<DIR>");
@@ -68,11 +76,15 @@ impl Corpus {
     pub fn from_repos(repos: &[RepoArg]) -> anyhow::Result<Self> {
         let mut roots = Vec::with_capacity(repos.len());
         for repo in repos {
-            let root = safety::validate_dir_path("--repo", &repo.dir)
-                .with_context(|| format!("validating --repo '{}={}'", repo.identity, repo.dir))?;
+            let root = repo.validate_root()?;
             roots.push((Some(repo.identity.clone()), root));
         }
         Self::load(roots)
+    }
+
+    /// Load one named repository from its preflighted canonical root.
+    pub(super) fn from_validated_repo(repo: &RepoArg, root: &Path) -> anyhow::Result<Self> {
+        Self::load(vec![(Some(repo.identity.clone()), root.to_path_buf())])
     }
 
     fn load(roots: Vec<(Option<String>, PathBuf)>) -> anyhow::Result<Self> {

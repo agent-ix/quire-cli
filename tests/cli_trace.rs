@@ -930,6 +930,7 @@ fn named_repository_resolves_formalizes_by_id_and_symbol() {
 #[test]
 fn named_repository_refuses_invalid_or_conflicting_inputs() {
     let dir = TempDir::new().expect("tmp");
+    let module = formalizes_module(&dir);
     let scope = dir.path().to_string_lossy();
     let repo = format!("example/rules={scope}");
     let unsafe_repo = format!("example/rules={scope}/..");
@@ -938,7 +939,7 @@ fn named_repository_refuses_invalid_or_conflicting_inputs() {
         (vec!["--repo", &repo, "--repo", &repo], "--repo"),
         (vec!["--repo", "example"], "ORG/REPO"),
         (vec!["--repo", &unsafe_repo], ".."),
-        (vec!["--repo", &repo], "spec"),
+        (vec!["--repo", &repo, "--module", &module], "spec"),
     ] {
         let mut command = vec!["trace", "--id", "FR-001"];
         command.extend(args);
@@ -951,6 +952,26 @@ fn named_repository_refuses_invalid_or_conflicting_inputs() {
         );
         assert!(out.stdout.is_empty(), "{}", out.stdout);
     }
+}
+
+#[trace("FR-005-AC-6")]
+#[test]
+fn named_repository_validates_module_paths_before_probing_spec() {
+    let dir = TempDir::new().expect("tmp");
+    let repo = format!("example/rules={}", dir.path().display());
+    let out = run(&[
+        "trace",
+        "--repo",
+        &repo,
+        "--module",
+        "../escape",
+        "--id",
+        "FR-001",
+    ]);
+    assert_eq!(out.code, Some(2), "{}", out.stderr);
+    assert!(out.stderr.contains("--module"), "{}", out.stderr);
+    assert!(out.stderr.contains("../escape"), "{}", out.stderr);
+    assert!(out.stdout.is_empty(), "{}", out.stdout);
 }
 
 const LEAN_CRITERION_ID: &str = "ix://example/rules/FR-001-AC-1";
@@ -994,6 +1015,11 @@ traceability:
       syntax: comment
       pattern: '^--\s*formalizes:\s*(.*)$'
       template: '-- formalizes: {ids}'
+    - name: qsl-formalizes-comment
+      language: qsl
+      syntax: comment
+      pattern: '^//\s*formalizes:\s*(.*)$'
+      template: '// formalizes: {ids}'
 "#,
     )
     .expect("write Lean module manifest");
@@ -1060,6 +1086,92 @@ fn lean_qualified_claim_requires_the_right_authority_and_a_declared_marker() {
         ]);
         assert!(report["claims"].get("formalizes").is_none(), "{report}");
     }
+}
+
+#[trace("FR-045-AC-15")]
+#[test]
+fn lean_prefix_matches_resolved_criteria_without_folding_authority_punctuation() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, module) = lean_formalizes_fixture(&dir);
+    let repo = format!("example/rules={scope}");
+    for selector in [
+        "FR-001",
+        "ix://EXAMPLE/RuLeS/FR-001",
+        "ix://example/rules/FR-001-AC-1",
+    ] {
+        let report = trace_json(&[
+            "trace", "--repo", &repo, "--module", &module, "--id", selector, "--prefix", "--json",
+        ]);
+        let lean: Vec<_> = report["claims"]["formalizes"]
+            .as_array()
+            .expect("formalizes claims")
+            .iter()
+            .filter(|claim| claim["language"] == "lean")
+            .collect();
+        assert_eq!(lean.len(), 1, "{report}");
+        assert_eq!(lean[0]["trace_id"], LEAN_CRITERION_ID);
+        assert!(report["query"]["matched_ids"]
+            .as_array()
+            .expect("matched ids")
+            .contains(&serde_json::json!(LEAN_CRITERION_ID)));
+    }
+    for selector in [
+        "ix://example/rules_/FR-001-AC-1",
+        "ix://example/other/FR-001",
+        "ix://example/rules/FR-0010",
+        "FR-001-AC-10",
+    ] {
+        let report = trace_json(&[
+            "trace", "--repo", &repo, "--module", &module, "--id", selector, "--prefix", "--json",
+        ]);
+        assert!(report["claims"].get("formalizes").is_none(), "{report}");
+        assert_eq!(report["query"]["matched_ids"], serde_json::json!([]));
+    }
+}
+
+#[trace("FR-045-AC-16")]
+#[test]
+fn named_repository_resolves_a_qualified_criterion_for_qsl_and_lean() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, module) = lean_formalizes_fixture(&dir);
+    fs::write(
+        dir.path().join("rules/qualified.native"),
+        format!(
+            "language qsl\n\n// formalizes: {LEAN_CRITERION_ID}\npre Qualified using v on M::S::op {{\n}}\n",
+        ),
+    )
+    .expect("write QSL source");
+    let repo = format!("example/rules={scope}");
+    let report = trace_json(&[
+        "trace",
+        "--repo",
+        &repo,
+        "--module",
+        &module,
+        "--id",
+        LEAN_CRITERION_ID,
+        "--json",
+    ]);
+    let claims = report["claims"]["formalizes"].as_array().expect("claims");
+    assert_eq!(claims.len(), 2, "{report}");
+    assert!(
+        claims
+            .iter()
+            .all(|claim| claim["trace_id"] == LEAN_CRITERION_ID),
+        "{report}"
+    );
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim["language"] == "lean" && claim["symbol"] == "Demo.proof"),
+        "{report}"
+    );
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim["language"] == "qsl" && claim["symbol"] == "Qualified"),
+        "{report}"
+    );
 }
 
 /// FR-045-AC-3: an id the corpus does not define never appears as a relation,
