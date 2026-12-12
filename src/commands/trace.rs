@@ -81,7 +81,7 @@ pub struct Args {
     pub repo: Option<RepoArg>,
 
     /// Read native Lean bindings from a compiler export for the selected
-    /// repository's current Git HEAD. A missing file warns and skips Lean.
+    /// repository's current SHA-1 Git HEAD. A missing file warns and skips Lean.
     #[arg(long, value_name = "FILE")]
     pub lean_traces: Option<String>,
 
@@ -428,8 +428,9 @@ fn load_lean_manifest(ctx: &Ctx, scope: &Path, raw: &str) -> Result<Option<LeanM
         Err(error) => return Err(error).context("validating --lean-traces"),
     };
     let bytes = super::export::read_bounded("--lean-traces", &path)?;
-    let revision = super::export::worktree_head(scope)
-        .context("--lean-traces requires the selected Git worktree root and its HEAD")?;
+    let revision = super::export::worktree_head(scope).context(
+        "--lean-traces requires the selected Git worktree root with a SHA-1 HEAD commit",
+    )?;
     LeanManifest::parse(&bytes, &revision)
         .map(Some)
         .map_err(|error| super::failure::invalid(anyhow::anyhow!("--lean-traces '{raw}': {error}")))

@@ -1005,20 +1005,7 @@ fn lean_formalizes_fixture(dir: &TempDir) -> (String, String, String) {
     .expect("write criterion declarations");
     git(dir.path(), &["init", "-q", "--object-format=sha1"]);
     git(dir.path(), &["add", "spec", "rules"]);
-    git(
-        dir.path(),
-        &[
-            "-c",
-            "user.name=Quire Fixture",
-            "-c",
-            "user.email=quire@example.test",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            "Lean fixture",
-        ],
-    );
+    git_commit(dir.path(), "Lean fixture");
     let revision = git(dir.path(), &["rev-parse", "HEAD"]);
     let artifact = dir.path().join("lean-bindings.json");
     write_lean_manifest(
@@ -1053,6 +1040,24 @@ fn git(dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).expect("git output")
+}
+
+fn git_commit(dir: &Path, message: &str) {
+    git(
+        dir,
+        &[
+            "-c",
+            "user.name=Quire Fixture",
+            "-c",
+            "user.email=quire@example.test",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            message,
+        ],
+    );
 }
 
 fn write_lean_manifest(path: impl AsRef<Path>, value: &Value) {
@@ -1342,6 +1347,69 @@ fn lean_manifest_rejects_unavailable_head_stale_malformed_and_out_of_scope() {
         assert!(output.stderr.contains(reason), "{}", output.stderr);
         assert!(output.stdout.is_empty(), "{}", output.stdout);
     }
+}
+
+#[trace("FR-045-AC-18")]
+#[test]
+fn lean_manifest_uses_linked_worktree_head_and_refuses_sha256_checkout() {
+    let dir = TempDir::new().expect("tmp");
+    let (_, module, artifact) = lean_formalizes_fixture(&dir);
+    let checkouts = TempDir::new().expect("checkout parent");
+    let linked = checkouts.path().join("linked");
+    git(
+        dir.path(),
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            linked.to_str().expect("linked path"),
+        ],
+    );
+    git_commit(dir.path(), "Move the primary worktree HEAD");
+    let repo = format!("example/rules={}", linked.display());
+    let report = trace_json(&[
+        "trace",
+        "--repo",
+        &repo,
+        "--module",
+        &module,
+        "--lean-traces",
+        &artifact,
+        "--id",
+        LEAN_CRITERION_ID,
+        "--json",
+    ]);
+    assert_eq!(
+        report["claims"]["formalizes"][0]["symbol"], "Demo.proof",
+        "{report}"
+    );
+
+    let sha256 = checkouts.path().join("sha256");
+    fs::create_dir(&sha256).expect("create SHA-256 fixture");
+    git(&sha256, &["init", "-q", "--object-format=sha256"]);
+    git_commit(&sha256, "Create SHA-256 HEAD");
+    let mut manifest = read_lean_manifest(&artifact);
+    manifest["revision"] = json!(git(&sha256, &["rev-parse", "HEAD"]).trim());
+    write_lean_manifest(&artifact, &manifest);
+    let output = run(&[
+        "trace",
+        "--scope",
+        sha256.to_str().expect("checkout path"),
+        "--module",
+        &module,
+        "--lean-traces",
+        &artifact,
+        "--id",
+        LEAN_CRITERION_ID,
+        "--json",
+    ]);
+    assert_eq!(output.code, Some(3), "{}", output.stderr);
+    assert!(
+        output.stderr.contains("SHA-1 HEAD commit"),
+        "{}",
+        output.stderr
+    );
+    assert!(output.stdout.is_empty());
 }
 
 #[trace("FR-045-AC-19")]
