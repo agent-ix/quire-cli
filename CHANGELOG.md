@@ -9,12 +9,28 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.56.1] — 2026-12-12
+
 ### Added
 
 - `quire validate --okf --vault` validates a vault of notes in place: the
   directory itself (positional, `--scope` or each `--repo` DIR) is the document
   root, notes whose frontmatter has a `type` or an `id` are validated wherever
   they sit, and prose notes with neither are skipped with no finding (FR-014 §D, PLAT-2182).
+
+### Changed
+
+- Adopt quire-rs 0.67.1 (tag `v0.67.1`). Modules that opt in to
+  `located-relationships` extract format 2 with named, source-located
+  relationships and separate bounds at both ends. Aggregate roots derive
+  their members from admitted composite rows.
+- Validation checks typed references against loaded corpus members and
+  reports cycles in typed relationship rows. Frontmatter relationship targets
+  contribute their declared edge without also being scanned as body links.
+
+### Fixed
+
+- Lock `serde_json` to the patched 1.0.157 release used by the engine.
 
 ## [0.56.0] — 2026-12-11
 
