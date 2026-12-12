@@ -1106,6 +1106,73 @@ fn lean_qualified_and_bare_ids_and_inverse_theorem_return_the_same_claim() {
     }
 }
 
+#[trace("FR-045-AC-21")]
+#[test]
+fn lean_symbol_references_keep_hashes_in_paths_and_quoted_names() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, model, artifact) = lean_formalizes_fixture(&dir);
+    let repo = format!("example/rules={scope}");
+    fs::create_dir(dir.path().join("src#lean")).expect("create Lean source directory");
+    let mut manifest = read_lean_manifest(&artifact);
+    let mut modules = Vec::new();
+    let paths = ["src#lean/Proof.lean", "src#lean/Other.lean"];
+    for (module, path) in ["Proof", "Other"].into_iter().zip(paths) {
+        fs::write(
+            dir.path().join(path),
+            "namespace Demo\ntheorem «proof#hash» : True := True.intro\nend Demo\n",
+        )
+        .expect("write Lean module");
+        let mut entry = manifest["modules"][0].clone();
+        entry["module"] = json!(module);
+        entry["path"] = json!(path);
+        entry["bindings"][0]["theorem"][1]["value"] = json!("proof#hash");
+        entry["bindings"][0]["line"] = json!(2);
+        modules.push(entry);
+    }
+    git(dir.path(), &["add", "src#lean"]);
+    git_commit(dir.path(), "Add Lean module paths containing a hash");
+    manifest["revision"] = json!(git(dir.path(), &["rev-parse", "HEAD"]).trim());
+    manifest["modules"] = json!(modules);
+    write_lean_manifest(&artifact, &manifest);
+
+    let base = [
+        "trace",
+        "--repo",
+        &repo,
+        "--module",
+        &model,
+        "--lean-traces",
+        &artifact,
+        "--symbol",
+    ];
+    let path = paths[0];
+    let name = r"Demo.«proof\u{23}hash»";
+    let reference = format!("{path}#{name}");
+    let args: Vec<_> = base.into_iter().chain([&reference[..], "--json"]).collect();
+    let report = trace_json(&args);
+    assert_eq!(report["query"]["path"], path);
+    assert_eq!(report["query"]["qualified_name"], name);
+    let claims = report["claims"]["formalizes"].as_array().expect("claims");
+    assert_eq!(claims.len(), 1, "{report}");
+    assert_eq!(claims[0]["path"], path);
+    assert_eq!(claims[0]["symbol"], name);
+
+    let bare = r"«proof\u{23}hash»";
+    let args: Vec<_> = base.into_iter().chain([bare, "--format", "tsv"]).collect();
+    let result = run(&args);
+    assert_eq!(result.code, Some(0), "{}", result.stderr);
+    for path in paths {
+        assert!(
+            result
+                .stdout
+                .contains(&format!("ambiguous\t\t{path}\t\t{name}\t")),
+            "{}",
+            result.stdout
+        );
+    }
+    assert_eq!(result.stdout.lines().count(), 3, "{}", result.stdout);
+}
+
 #[trace("FR-045-AC-14")]
 #[test]
 fn lean_qualified_claim_requires_the_right_authority_and_an_exported_binding() {

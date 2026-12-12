@@ -107,6 +107,7 @@ pub struct Args {
     /// every symbol sharing it. A bare name matching more than one symbol is
     /// ambiguous: every candidate is listed in `ambiguous_matches`, never
     /// picked for you. Exactly one of --id/--symbol/--file is required.
+    /// For Lean, use the path and rendered theorem name from the trace claim.
     #[arg(long, value_name = "REF", conflicts_with_all = ["id", "file"])]
     pub symbol: Option<String>,
 
@@ -407,7 +408,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             "{}",
             ix_cli_kit::json::encode(&quire_cli::engine::attach(&report), ctx.pretty)?
         ),
-        OutputFormat::Tsv => primary!("{}", render_tsv(&report)),
+        OutputFormat::Tsv => primary!("{}", render_tsv(&report, &graph)),
         OutputFormat::Human => emit_human(ctx, &report)?,
     }
     Ok(())
@@ -462,7 +463,7 @@ fn run_query(
         ));
     }
     if let Some(symbol) = &args.symbol {
-        let query = parse_symbol_query(symbol);
+        let query = resolve_symbol_query(symbol, graph, extraction)?;
         let result = trace_search::search(graph, extraction, &query)?;
         return Ok((describe_query(&query), result));
     }
@@ -477,6 +478,38 @@ fn run_query(
         },
         result,
     ))
+}
+
+fn resolve_symbol_query(
+    raw: &str,
+    graph: &SymbolGraph,
+    extraction: &SymbolExtraction,
+) -> Result<Query> {
+    let fallback = parse_symbol_query(raw);
+    // Match the full reference against imported declarations. The path
+    // itself can contain the separator.
+    let mut matches = graph.lean_declarations.values().filter(|declaration| {
+        raw.strip_prefix(declaration.path.as_str())
+            .and_then(|suffix| suffix.strip_prefix('#'))
+            == Some(declaration.qualified_name.as_str())
+    });
+    let Some(declaration) = matches.next() else {
+        return Ok(fallback);
+    };
+    let other_language_match = matches!(
+        &fallback,
+        Query::Symbol { path, qualified_name } if path != &declaration.path
+            && extraction.symbols.iter().any(|symbol| {
+                symbol.path == *path && symbol.qualified_name == *qualified_name
+            })
+    );
+    if matches.next().is_some() || other_language_match {
+        invalid_request!("ambiguous --symbol reference '{raw}' matches multiple declarations");
+    }
+    Ok(Query::Symbol {
+        path: declaration.path.clone(),
+        qualified_name: declaration.qualified_name.clone(),
+    })
 }
 
 /// `{path}#{qualified_name}` splits into an exact [`Query::Symbol`]; anything
@@ -1008,13 +1041,12 @@ fn tsv_line(kind: &str, cells: [&str; 8]) -> String {
 /// data with no column name saying so (review finding #4). A claim row
 /// leaves `bucket` empty; a citation row leaves `form` empty.
 ///
-/// An `ambiguous` row is emitted per `ambiguous_matches` entry (`path` and
-/// `symbol` split from its `path#qualified_name` form) so a TSV consumer can
+/// An `ambiguous` row is emitted per `ambiguous_matches` entry so a TSV consumer can
 /// tell an ambiguous query apart from a zero-match one — both used to render
 /// as the bare header line with nothing to distinguish them (review finding
 /// #4).
 #[implements("FR-045-AC-20")]
-fn render_tsv(report: &TraceReport) -> String {
+fn render_tsv(report: &TraceReport, graph: &SymbolGraph) -> String {
     let mut out =
         String::from("kind\ttrace_id\tpath\tline\tsymbol\tform\tbucket\tlanguage\tconfidence\n");
     for v in &report.claims.verifies {
@@ -1077,8 +1109,23 @@ fn render_tsv(report: &TraceReport) -> String {
             ],
         ));
     }
+    let lean_locations: BTreeSet<_> = if report.ambiguous_matches.is_empty() {
+        BTreeSet::new()
+    } else {
+        graph
+            .lean_declarations
+            .values()
+            .map(|decl| (decl.path.as_str(), decl.qualified_name.as_str()))
+            .collect()
+    };
     for m in &report.ambiguous_matches {
-        let (path, symbol) = m.split_once('#').unwrap_or((m.as_str(), ""));
+        // Rendered Lean names escape '#' within quoted components. Only use
+        // the last separator if its fields match an imported declaration.
+        let (path, symbol) = m
+            .rsplit_once('#')
+            .filter(|parts| lean_locations.contains(parts))
+            .or_else(|| m.split_once('#'))
+            .unwrap_or((m.as_str(), ""));
         out.push_str(&tsv_line(
             "ambiguous",
             ["", path, "", symbol, "", "", "", ""],
@@ -1258,6 +1305,32 @@ mod tests {
         );
     }
 
+    #[trace("FR-045-AC-21")]
+    #[test]
+    fn duplicate_rendered_lean_reference_is_refused() {
+        use quire_rs::symbols::lean_bindings::{LeanDeclaration, LeanNameComponent};
+
+        let mut graph = SymbolGraph::default();
+        let declaration = LeanDeclaration {
+            module: "Proof".into(),
+            path: "src#lean/Proof.lean".into(),
+            theorem: vec![LeanNameComponent::String("proof".into())],
+            line: None,
+            qualified_name: "proof".into(),
+        };
+        graph
+            .lean_declarations
+            .insert("first".into(), declaration.clone());
+        graph.lean_declarations.insert("second".into(), declaration);
+        let result = resolve_symbol_query(
+            "src#lean/Proof.lean#proof",
+            &graph,
+            &SymbolExtraction::default(),
+        );
+        let err = result.expect_err("the rendered reference selects two identities");
+        assert!(err.to_string().contains("ambiguous --symbol reference"));
+    }
+
     // Review finding #8: `tsv_cell`/`tsv_line` were copy-pasted from
     // `coverage.rs` with no equivalent of ITS `tc812` escaping test in this
     // file. Pinned here the same way.
@@ -1316,7 +1389,7 @@ mod tests {
             },
             vec![citation("FR-1", "src/other.rs")],
         );
-        let tsv = render_tsv(&report);
+        let tsv = render_tsv(&report, &SymbolGraph::default());
         let mut lines = tsv.lines();
         assert_eq!(
             lines.next(),
@@ -1349,8 +1422,9 @@ mod tests {
             "src/b.rs#tests::outer::helper".to_string(),
         ];
 
-        let zero_tsv = render_tsv(&zero_match);
-        let ambiguous_tsv = render_tsv(&ambiguous);
+        let graph = SymbolGraph::default();
+        let zero_tsv = render_tsv(&zero_match, &graph);
+        let ambiguous_tsv = render_tsv(&ambiguous, &graph);
         assert_ne!(
             zero_tsv, ambiguous_tsv,
             "an ambiguous result must not render identically to a zero-match one"
