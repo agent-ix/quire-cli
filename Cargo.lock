@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "agent-ix-semantic-schema"
-version = "0.3.0"
-source = "git+https://github.com/agent-ix/filament-core-data?rev=850129fa6b8499de5d61e6cf916c00838df18953#850129fa6b8499de5d61e6cf916c00838df18953"
+version = "0.3.1"
+source = "git+https://github.com/agent-ix/filament-core-data?rev=18ea589c4154d7f9be37e4dfb60bc53e8b58bc20#18ea589c4154d7f9be37e4dfb60bc53e8b58bc20"
 
 [[package]]
 name = "ahash"
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "quire-cli"
-version = "0.56.0"
+version = "0.56.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1757,7 +1757,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.67.0#22d03c0992ea3248822ae32f76656b5f2d250126"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.67.1#222970fb32c7aaed30296240b0d907293953272e"
 dependencies = [
  "quire-code-parse",
 ]
@@ -1804,8 +1804,8 @@ dependencies = [
 
 [[package]]
 name = "quire-rs"
-version = "0.67.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.67.0#22d03c0992ea3248822ae32f76656b5f2d250126"
+version = "0.67.1"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.67.1#222970fb32c7aaed30296240b0d907293953272e"
 dependencies = [
  "agent-ix-semantic-schema",
  "globset",
@@ -2025,10 +2025,11 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.151"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
  "indexmap",
  "itoa",
  "memchr",

@@ -11,10 +11,6 @@
     {
       "target": "StR-001",
       "type": "implements"
-    },
-    {
-      "target": "StR-001",
-      "type": "references"
     }
   ],
   "engine": {
