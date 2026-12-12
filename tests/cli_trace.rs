@@ -953,6 +953,115 @@ fn named_repository_refuses_invalid_or_conflicting_inputs() {
     }
 }
 
+const LEAN_CRITERION_ID: &str = "ix://example/rules/FR-001-AC-1";
+
+fn lean_formalizes_fixture(dir: &TempDir) -> (String, String) {
+    let scope = formalizes_tree(dir);
+    fs::write(
+        dir.path().join("rules/Proof.lean"),
+        format!(
+            "namespace Demo\n-- formalizes: {LEAN_CRITERION_ID}\n\
+             theorem proof : True := True.intro\n\
+             theorem unmarked : True := True.intro\nend Demo\n"
+        ),
+    )
+    .expect("write Lean source");
+    let module = dir.path().join("lean-module");
+    fs::create_dir(&module).expect("mkdir module");
+    fs::write(
+        module.join("manifest.yaml"),
+        r#"name: lean-module
+manifest_version: 1.0.0
+version: 0.0.1
+artifact_types:
+- name: FR
+  grammar_ref: iso-spec-core
+traceability:
+  trace_targets:
+  - name: acceptance-criterion
+    archetype: FR
+    section: Acceptance Criteria
+    id_column: ID
+  obligations:
+  - name: acceptance-criterion
+    target: acceptance-criterion
+    statement_column: Criteria
+    method_column: Verification
+  trace_tags:
+    formalizes:
+    - name: lean-formalizes-comment
+      language: lean
+      syntax: comment
+      pattern: '^--\s*formalizes:\s*(.*)$'
+      template: '-- formalizes: {ids}'
+"#,
+    )
+    .expect("write Lean module manifest");
+    (scope, module.to_string_lossy().into_owned())
+}
+
+#[trace("FR-045-AC-13")]
+#[test]
+fn lean_qualified_and_bare_ids_and_inverse_theorem_return_the_same_claim() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, module) = lean_formalizes_fixture(&dir);
+    let repo = format!("example/rules={scope}");
+    for (flag, selector) in [
+        ("--id", LEAN_CRITERION_ID),
+        ("--id", "FR-001-AC-1"),
+        ("--symbol", "rules/Proof.lean#Demo.proof"),
+    ] {
+        let report = trace_json(&[
+            "trace", "--repo", &repo, "--module", &module, flag, selector, "--json",
+        ]);
+        let claims = report["claims"]["formalizes"]
+            .as_array()
+            .expect("formalizes array");
+        assert_eq!(claims.len(), 1, "{report}");
+        assert_eq!(claims[0]["trace_id"], LEAN_CRITERION_ID);
+        assert_eq!(claims[0]["symbol"], "Demo.proof");
+        assert_eq!(claims[0]["path"], "rules/Proof.lean");
+        assert_eq!(claims[0]["language"], "lean");
+        assert_eq!(claims[0]["confidence"], "structural");
+        assert_eq!(report["claims"]["verifies"], serde_json::json!([]));
+        assert_eq!(report["claims"]["implements"], serde_json::json!([]));
+    }
+}
+
+#[trace("FR-045-AC-14")]
+#[test]
+fn lean_qualified_claim_requires_the_right_authority_and_a_declared_marker() {
+    let dir = TempDir::new().expect("tmp");
+    let (scope, module) = lean_formalizes_fixture(&dir);
+    let repo = format!("example/rules={scope}");
+    let other_repo = format!("example/other={scope}");
+    let qsl_module = formalizes_module(&dir);
+    for (root_flag, root, module, flag, selector) in [
+        (
+            "--repo",
+            repo.as_str(),
+            module.as_str(),
+            "--id",
+            "ix://example/other/FR-001-AC-1",
+        ),
+        ("--repo", &other_repo, &module, "--id", LEAN_CRITERION_ID),
+        ("--scope", &scope, &module, "--id", LEAN_CRITERION_ID),
+        (
+            "--repo",
+            &repo,
+            &module,
+            "--symbol",
+            "rules/Proof.lean#Demo.unmarked",
+        ),
+        ("--repo", &repo, &qsl_module, "--id", LEAN_CRITERION_ID),
+    ] {
+        let report = trace_json(&[
+            "trace", root_flag, root, "--module", module, flag, selector, "--json",
+        ]);
+        assert!(report["claims"].get("formalizes").is_none(), "{report}");
+    }
+}
+
 /// FR-045-AC-3: an id the corpus does not define never appears as a relation,
 /// FR-045-AC-10: a module without the QSL marker form keeps the existing trace
 /// JSON bytes even when the scope contains a `.native` file.
