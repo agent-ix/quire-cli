@@ -48,6 +48,11 @@ carry no libc restriction and install on glibc and musl hosts alike.
 - The tag-attestation workflow SHALL fail closed when retained release
   evidence is unavailable; it SHALL NOT write a release attestation or passing
   Test Result from absent evidence.
+- After local release checks, the release owner dispatches tag attestation on
+  the exact version tag with
+  `gh workflow run tag-attestation.yml -R agent-ix/quire-cli --ref vX.Y.Z`.
+  The workflow SHALL refuse non-tag refs before the build and check out the
+  selected tag's commit for both build and packaging.
 
 ## Acceptance Criteria
 
@@ -57,7 +62,7 @@ carry no libc restriction and install on glibc and musl hosts alike.
 | FR-022-AC-2 | Under an npm install, `quire update` exits non-zero and names `npm install -g @agent-ix/quire-cli@latest` instead of replacing the binary. | Inspection (release workflow post-publish smoke) |
 | FR-022-AC-3 | The release workflow publishes only when dispatched with `publish` true, authenticates to public npm by OIDC Trusted Publishing, and passes the four built targets as `artifacts/<rust-target>/quire[.exe]`. | Inspection |
 | FR-022-AC-4 | `quire-dist verify-binary` fails unless the built executable's `--version` equals the release version, and the release workflow runs it for each target before packaging. | Test |
-| FR-022-AC-5 | A workflow-parsing integration test confirms `.github/workflows/release.yml` remains `workflow_dispatch`-only and both GitHub Release creation and npm publication remain gated by `inputs.publish`; the additive `.github/workflows/tag-attestation.yml` runs on `v*` tag pushes and invokes the Engineering Assurance reusable attestation workflow independently of the manual release workflow. | Test |
+| FR-022-AC-5 | A workflow-parsing integration test confirms both release workflows are manual dispatch only. GitHub Release creation and npm publishing require `inputs.publish`. Tag attestation requires a `vX.Y.Z` tag ref before building, checks out the dispatch SHA, and invokes the Engineering Assurance workflow independently of the publication workflow. | Test |
 | FR-022-AC-6 | At the exact release candidate revision, the release owner runs `make test` and prepares a report containing test results, requirement coverage, uncovered requirements, known defects, and the Quire and Quoin versions used. | Demonstration |
 | FR-022-AC-7 | The release owner attaches the completed report to the release manually before publishing; no workflow attachment or attestation is claimed. | Inspection |
 | FR-022-AC-8 | If retained release evidence is unavailable, the tag-attestation workflow fails closed without writing a release attestation or passing Test Result. | Test |
