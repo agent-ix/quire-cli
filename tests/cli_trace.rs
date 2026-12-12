@@ -893,6 +893,66 @@ fn forward_query_lists_the_declaration_under_formalizes_only() {
     assert_eq!(v["resolved"], true);
 }
 
+#[trace("FR-045-AC-11")]
+#[test]
+fn named_repository_resolves_formalizes_by_id_and_symbol() {
+    let dir = TempDir::new().expect("tmp");
+    let module = formalizes_module(&dir);
+    let scope = formalizes_tree(&dir);
+    let repo = format!("example/rules={scope}");
+    let forward = trace_json(&[
+        "trace", "--repo", &repo, "--module", &module, "--id", "FR-001", "--json",
+    ]);
+    let inverse = trace_json(&[
+        "trace",
+        "--repo",
+        &repo,
+        "--module",
+        &module,
+        "--symbol",
+        "rules/rules.native#P1",
+        "--json",
+    ]);
+    let claims = forward["claims"]["formalizes"]
+        .as_array()
+        .expect("formalizes claims");
+    assert_eq!(claims.len(), 1, "{forward}");
+    assert_eq!(claims[0]["trace_id"], "FR-001");
+    assert_eq!(claims[0]["path"], "rules/rules.native");
+    assert_eq!(claims[0]["symbol"], "P1");
+    assert_eq!(
+        inverse["claims"]["formalizes"],
+        forward["claims"]["formalizes"]
+    );
+}
+
+#[trace("FR-045-AC-12")]
+#[test]
+fn named_repository_refuses_invalid_or_conflicting_inputs() {
+    let dir = TempDir::new().expect("tmp");
+    let scope = dir.path().to_string_lossy();
+    let repo = format!("example/rules={scope}");
+    let unsafe_repo = format!("example/rules={scope}/..");
+    for (args, diagnostic) in [
+        (vec!["--repo", &repo, "--scope", &scope], "--scope"),
+        (vec!["--repo", &repo, "--repo", &repo], "--repo"),
+        (vec!["--repo", "example"], "ORG/REPO"),
+        (vec!["--repo", &unsafe_repo], ".."),
+        (vec!["--repo", &repo], "spec"),
+    ] {
+        let mut command = vec!["trace", "--id", "FR-001"];
+        command.extend(args);
+        let out = run(&command);
+        assert_ne!(out.code, Some(0), "{command:?}");
+        assert!(
+            out.stderr.contains(diagnostic),
+            "expected {diagnostic} in diagnostic for {command:?}: {}",
+            out.stderr
+        );
+        assert!(out.stdout.is_empty(), "{}", out.stdout);
+    }
+}
+
 /// FR-045-AC-3: an id the corpus does not define never appears as a relation,
 /// FR-045-AC-10: a module without the QSL marker form keeps the existing trace
 /// JSON bytes even when the scope contains a `.native` file.

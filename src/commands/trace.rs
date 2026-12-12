@@ -64,6 +64,7 @@ use quire_rs::symbols::trace::{
 use quire_rs::symbols::trace_search::{self, language_confidence, symbol_language, Query};
 use quire_rs::symbols::SymbolExtraction;
 
+use crate::commands::corpus_input::{parse_repo, Corpus, RepoArg};
 use crate::commands::Ctx;
 
 #[derive(Debug, Parser)]
@@ -72,6 +73,10 @@ pub struct Args {
     /// `spec/`, the same two-root split `coverage` uses.
     #[arg(long, default_value = ".")]
     pub scope: String,
+
+    /// Name the repository whose `spec/` and source files are queried.
+    #[arg(long, value_name = "ORG/REPO=DIR", conflicts_with = "scope", value_parser = parse_repo)]
+    pub repo: Option<RepoArg>,
 
     /// Module directory supplying the `traceability:` model. Functionally
     /// required — like `coverage` and unlike `symbols` — because the graph
@@ -288,8 +293,22 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let exclude_globs = compile_exclude_globs(&args.exclude_path)?;
 
-    let scope = safety::validate_dir_path("--scope", &args.scope)
-        .with_context(|| format!("validating --scope '{}'", args.scope))?;
+    let corpus = args
+        .repo
+        .as_ref()
+        .map(|repo| Corpus::from_repos(std::slice::from_ref(repo)))
+        .transpose()?;
+    let scope = if let Some(corpus) = &corpus {
+        corpus
+            .members
+            .first()
+            .context("a named trace scope requires one corpus member")?
+            .root
+            .clone()
+    } else {
+        safety::validate_dir_path("--scope", &args.scope)
+            .with_context(|| format!("validating --scope '{}'", args.scope))?
+    };
 
     // FR-077 needs a declared traceability model to compute at all — unlike
     // `symbols`, which reports the walk with no declaration. Same resolution
@@ -308,7 +327,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     super::emit_extraction_diagnostics(ctx, &extraction.diagnostics);
 
     let mut graph = quire_rs::symbols::trace::bind(&extraction, model);
-    super::coverage::resolve_formalizes_in_scope(&mut graph, &scope, &registry)?;
+    if let Some(corpus) = &corpus {
+        quire_rs::coverage::resolve_formalizes(&mut graph, &corpus.spec, &registry, &scope);
+    } else {
+        super::coverage::resolve_formalizes_in_scope(&mut graph, &scope, &registry)?;
+    }
 
     let (query_desc, mut result) = run_query(&args, &graph, &extraction)?;
 
