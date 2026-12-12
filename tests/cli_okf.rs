@@ -488,3 +488,132 @@ fn okf_strict_fails_on_warning_only_finding() {
     okf(&dir, false).success().stderr(pred.clone());
     okf(&dir, true).failure().code(3).stderr(pred);
 }
+
+/// A vault: typed notes in topic folders beside prose notes, one with
+/// frontmatter holding neither `type` nor `id` and one with no frontmatter.
+fn vault(extra: &[(&str, String)]) -> TempDir {
+    let mut files: Vec<(String, String)> = vec![
+        (
+            "Risks/Controls/a.md".into(),
+            note_doc("A-1", "control", &["HZ-1"]),
+        ),
+        ("Risks/hz.md".into(), note_doc("HZ-1", "hazard", &[])),
+        (
+            "Meetings/sync.md".into(),
+            "---\ntitle: Weekly sync\ntags: [meeting]\n---\n# Weekly sync\n\nSee A-1.\n".into(),
+        ),
+        ("Home.md".into(), "# Home\n\nWelcome.\n".into()),
+    ];
+    files.extend(extra.iter().map(|(a, b)| (a.to_string(), b.clone())));
+    let refs: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    bundle(&refs)
+}
+
+fn okf_vault(args: &[&std::ffi::OsStr]) -> assert_cmd::assert::Assert {
+    let mut cmd = quire();
+    cmd.arg("validate").arg("--okf").arg("--strict");
+    cmd.args(args)
+        .arg("--module")
+        .arg(okf_edge_module())
+        .assert()
+}
+
+// FR-014-AC-18: under `--vault` the typed notes are validated wherever they
+// sit and the prose notes are skipped with no finding, so a conformant vault
+// passes `--strict`; without `--vault` the note with frontmatter but no
+// `type` is the base-contract error. A note with an `id` but no `type`, and a
+// present but empty `type`, are still refused, and a frontmatter block that
+// is not a mapping still warns.
+#[trace("FR-014-AC-18")]
+#[test]
+fn okf_vault_validates_typed_notes_in_place_and_skips_prose() {
+    let dir = vault(&[]);
+    okf_vault(&["--vault".as_ref(), dir.path().as_os_str()])
+        .success()
+        .stderr(predicate::str::is_empty());
+    okf_vault(&[dir.path().as_os_str()])
+        .failure()
+        .code(3)
+        .stderr(
+            predicate::str::contains("sync.md")
+                .and(predicate::str::contains("[frontmatter]"))
+                .and(predicate::str::contains("Home.md")),
+        );
+
+    let empty_type = vault(&[("Drafts/x.md", "---\nid: X-1\ntype: \"\"\n---\n# x\n".into())]);
+    okf_vault(&["--vault".as_ref(), empty_type.path().as_os_str()])
+        .failure()
+        .code(3)
+        .stderr(predicate::str::contains("x.md").and(predicate::str::contains("[frontmatter]")));
+
+    let id_only = vault(&[("Drafts/z.md", "---\nid: Z-1\ntitle: z\n---\n# z\n".into())]);
+    okf_vault(&["--vault".as_ref(), id_only.path().as_os_str()])
+        .failure()
+        .code(3)
+        .stderr(predicate::str::contains("z.md").and(predicate::str::contains("[frontmatter]")));
+
+    let malformed = vault(&[("Drafts/y.md", "---\n- a list\n---\n# y\n".into())]);
+    okf_vault(&["--vault".as_ref(), malformed.path().as_os_str()])
+        .failure()
+        .code(3)
+        .stderr(
+            predicate::str::contains("y.md")
+                .and(predicate::str::contains("[malformed-frontmatter]")),
+        );
+}
+
+// FR-014-AC-19: bare ids resolve across a vault's folders, and a vault with
+// no `origin` remote takes its identity from `--repo <ORG/REPO>=<DIR>`,
+// which `--vault` reads as the document root with no spec/ folder; a
+// dangling bare id fails `--strict`.
+#[trace("FR-014-AC-19")]
+#[test]
+fn okf_vault_resolves_bare_ids_across_folders_and_reads_a_repo_member_in_place() {
+    let dir = vault(&[]);
+    let member = format!("acme/kb={}", dir.path().display());
+    okf_vault(&["--vault".as_ref(), "--repo".as_ref(), member.as_ref()])
+        .success()
+        .stderr(predicate::str::is_empty());
+
+    okf_vault(&["--repo".as_ref(), member.as_ref()])
+        .failure()
+        .code(3)
+        .stderr(predicate::str::contains("spec"));
+
+    let broken = vault(&[("Risks/Controls/b.md", note_doc("B-1", "control", &["HZ-9"]))]);
+    okf_vault(&["--vault".as_ref(), broken.path().as_os_str()])
+        .failure()
+        .code(3)
+        .stderr(predicate::str::contains(
+            "dangling reference 'HZ-9' (edge 'mitigates')",
+        ));
+}
+
+// FR-014-AC-20: with no positional, `--vault` reads `--scope` itself rather
+// than `<scope>/spec`; `--vault` without `--okf` is an argv error.
+#[trace("FR-014-AC-20")]
+#[test]
+fn okf_vault_reads_the_scope_in_place_and_requires_okf() {
+    let dir = vault(&[]);
+    okf_vault(&[
+        "--vault".as_ref(),
+        "--scope".as_ref(),
+        dir.path().as_os_str(),
+    ])
+    .success()
+    .stderr(predicate::str::is_empty());
+
+    quire()
+        .arg("validate")
+        .arg("--vault")
+        .arg(dir.path())
+        .arg("--module")
+        .arg(okf_edge_module())
+        .assert()
+        .failure()
+        .code(3)
+        .stderr(predicate::str::contains("--okf"));
+}

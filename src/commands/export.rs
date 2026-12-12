@@ -426,6 +426,7 @@ fn export_markdown(ctx: &Ctx, args: &Args, text: &str) -> anyhow::Result<()> {
             summary: false,
             severity: Vec::new(),
             repo: Vec::new(),
+            vault: false,
         },
         validate::Source::Committed(&source.committed),
     )?;

@@ -53,7 +53,7 @@ validation to `quire-rs`. The behavioral surface is specified below.
 The CLI SHALL accept an `--okf` flag on the `validate` subcommand:
 
 ```
-quire validate [<DIR>] --okf [--strict] [--scope <DIR>] [--module <PATH>]
+quire validate [<DIR>] --okf [--strict] [--vault] [--scope <DIR>] [--module <PATH>]
 ```
 
 With `--okf`, the **bundle root** is the positional argument when one is given,
@@ -103,6 +103,33 @@ The positional `documents` argument is now `required_unless_present = "okf"`:
   `<scope>/spec`. A scope with no `spec/` directory is a **named error**, never
   a silent fallback to walking the scope (CR note below).
 
+### §D — `--vault`: a vault of typed and prose notes, read in place
+
+A knowledge-base vault keeps notes in topic folders and mixes typed notes with
+prose notes. With `--vault` (accepted only with `--okf`):
+
+- The document root is the bundle directory itself: the positional directory,
+  `--scope` when none is given, or each `--repo <ORG/REPO>=<DIR>` member's `<DIR>`.
+  It is not `<DIR>/spec`, and it is also the reference root.
+- A note whose frontmatter has a `type` or an `id` key is a document wherever it sits
+  in the tree and is validated as in §A and §B.
+- A note with no frontmatter block, or with frontmatter holding neither key, is prose:
+  it is not loaded and yields no finding, in both postures.
+- A note with an `id` but no `type` is still refused by §B: an id is how other notes
+  cite it, so it must not drop out of the bundle silently. So is a `type` that is
+  present but empty or not a string. A frontmatter block that is not a YAML mapping
+  keeps its `[malformed-frontmatter]` warning, since its author meant a frontmatter
+  block.
+- Bare ids resolve across the vault's notes as across any bundle. A vault with no
+  `origin` remote has no bundle package (FR-014-AC-10), so its `## Relationships`
+  rows are not checked; `--repo <ORG/REPO>=<DIR>` names its identity, and several
+  `--repo` vaults load as one corpus (quire-rs FR-085).
+
+This is an explicit, opt-in exception to the CR note below. That note removed the
+crawl of a whole repository because it read `README.md`, `CHANGELOG.md` and plans as
+untyped documents; a vault skips untyped notes, which is what makes reading the whole
+directory safe, and nothing changes when `--vault` is absent.
+
 ## Acceptance Criteria
 
 | ID | Criteria | Verification |
@@ -124,6 +151,9 @@ The positional `documents` argument is now `required_unless_present = "okf"`:
 | FR-014-AC-15 | A finding with `line` `None` renders byte-identically to the pre-FR-014-AC-12 form `<path>: <message> [<reason>]` in human output and as the same JSON record, with no `line`, `path` or `reason` key | Test |
 | FR-014-AC-16 | Bundle diagnostics are emitted warnings first, then errors, each in the engine's order, in both human and JSON output, whether or not they carry a line | Test |
 | FR-014-AC-17 | With `--module $M` where `$M` declares a `required_relations` entry narrowed by `when_any` (quire-rs FR-058), `quire validate --okf <DIR>` loads the module and exits **0**; stderr carries one warning tagged with the relation's `check` token for each document in scope of a `when_any` condition that lacks the required edge, and none for a document in scope of no condition or one that has the edge. A `when_any` the engine refuses (for example a `direction` other than `outgoing` or `incoming`) exits **3** naming the relation | Test |
+| FR-014-AC-18 | `quire validate --okf --strict --vault <DIR> --module $M` over a directory holding typed notes in nested folders, a note with frontmatter but neither `type` nor `id` and a note with no frontmatter exits **0** with empty stderr; the same command without `--vault` exits **3** naming the untyped note with `[frontmatter]` and the frontmatter-less note. A note with an `id` but no `type`, and a note whose `type` is present but empty, each still exit **3** with `[frontmatter]` under `--vault`, and a note whose frontmatter block is not a YAML mapping still yields `[malformed-frontmatter]`. | Test |
+| FR-014-AC-19 | Under `--vault`, a typed note's bare-id edge to a typed note in another folder resolves; `quire validate --okf --strict --vault --repo acme/kb=<DIR>`, with no `<DIR>/spec`, exits **0**, the same `--repo` without `--vault` exits **3** naming the missing spec root, and a bare-id edge to an absent id exits **3** with `dangling reference`. | Test |
+| FR-014-AC-20 | `quire validate --okf --strict --vault --scope <DIR>` with no positional validates `<DIR>` itself, not `<DIR>/spec`, and exits **0** over a conformant vault; `quire validate --vault <DIR>` without `--okf` is an argv error, exit **3**, naming `--okf`. | Test |
 
 > **CR note (two roots from one scope, 2026-08-15):** AC-6 previously read
 > "validates the `--scope` directory as the bundle root". That is no longer what

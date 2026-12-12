@@ -73,7 +73,8 @@ pub struct Args {
     /// With --okf, a corpus member `<ORG/REPO>=<DIR>`, repeatable. The members
     /// load as one corpus (quire-rs FR-085), so an edge into a sibling
     /// repository resolves, and each member's documents are validated against
-    /// it with the roots `(<DIR>/spec, <DIR>)`. Each finding names its member.
+    /// it with the roots `(<DIR>/spec, <DIR>)`, or `(<DIR>, <DIR>)` under
+    /// --vault. Each finding names its member.
     /// Not accepted with --scope or a positional bundle directory. Without
     /// --module, ambient module discovery is bounded by the first --repo
     /// member only, so --repo order decides which modules load.
@@ -85,6 +86,15 @@ pub struct Args {
         conflicts_with = "documents"
     )]
     pub repo: Vec<super::corpus_input::RepoArg>,
+
+    /// With --okf, read each bundle as a vault of notes (FR-014 §D): the
+    /// positional directory, --scope, or each --repo DIR itself is the
+    /// document root, not its spec/ folder; a note whose frontmatter has a
+    /// `type` or an `id` is validated wherever it sits, and a note with
+    /// neither is prose and skipped with no finding. Bare ids resolve across the notes of a
+    /// vault as across any bundle.
+    #[arg(long, requires = "okf")]
+    pub vault: bool,
 
     /// Treat advisory warnings as failures: with --strict, any warning
     /// (for example the unknown-`object:` case from composed type+object
@@ -475,6 +485,8 @@ fn emit_property_summary(
 #[implements("FR-014-AC-6")]
 #[implements("FR-014-AC-8")]
 #[implements("FR-014-AC-9")]
+#[implements("FR-014-AC-19")]
+#[implements("FR-014-AC-20")]
 fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow::Result<()> {
     if !args.repo.is_empty() {
         return run_okf_corpus(ctx, args, registry);
@@ -484,8 +496,11 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
     // repository-wide crawl #91 removed — while the module's traceability
     // paths keep resolving against the scope (FR-049-AC-9). An explicit
     // positional directory is honored as given, self-contained.
+    // A vault (FR-014 §D) is read where it sits, scope included: skipping
+    // untyped notes is what keeps the crawl from reading prose as documents.
+    let layout = layout_of(args);
     let roots: Vec<(PathBuf, PathBuf)> = if args.documents.is_empty() {
-        vec![(super::spec_root_of(scope)?, scope.to_path_buf())]
+        vec![(layout.document_root(scope)?, scope.to_path_buf())]
     } else {
         args.documents
             .iter()
@@ -509,7 +524,7 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
         let document_root =
             safety::validate_dir_path("bundle", &document_root.display().to_string())
                 .with_context(|| format!("validating bundle root '{}'", document_root.display()))?;
-        let mut spec = quire_rs::Spec::from_path(&document_root);
+        let mut spec = quire_rs::Spec::from_repo(layout.load(&document_root));
         // quire-rs FR-076: declaring the bundle's own repo identity (the
         // checkout holding the bundle, not the caller's cwd or scope) lets a
         // cross-repo `ix://<other-org>/<other-repo>/ID` target be skipped
@@ -538,11 +553,20 @@ fn run_okf_corpus(ctx: &Ctx, args: &Args, registry: &Registry) -> anyhow::Result
     } else {
         BundlePosture::Okf
     };
-    let corpus = super::corpus_input::Corpus::from_repos(&args.repo)?;
+    let corpus = super::corpus_input::Corpus::from_repos_in(&args.repo, layout_of(args))?;
     let report = quire_rs::validate_corpus(&corpus.spec, registry, posture, &corpus.root_pairs())
         .map_err(|e| invalid_error!("{e}"))?;
     surface_bundle(ctx, &report);
     okf_verdict(args, report.errors.len(), report.warnings.len())
+}
+
+/// How `--okf` reads its bundles: as vaults under `--vault`.
+fn layout_of(args: &Args) -> super::corpus_input::Layout {
+    if args.vault {
+        super::corpus_input::Layout::Vault
+    } else {
+        super::corpus_input::Layout::Spec
+    }
 }
 
 /// The OKF exit verdict: any error fails; under `--strict` any warning does.

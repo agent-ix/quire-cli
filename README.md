@@ -333,6 +333,19 @@ purpose: `--scope` keeps them repository-relative, while a positional bundle
 is treated as self-contained and resolves them against itself. Use `--scope`
 when the module declares paths like `document: spec/matrix.md`.
 
+A knowledge-base vault, with notes in topic folders and typed notes beside
+prose notes, is validated where it sits with `--vault`: the directory itself is
+the document root, a note whose frontmatter has a `type` or an `id` is validated
+wherever it sits, and a note with neither is skipped with no finding. Bare ids resolve across
+the vault. Name a vault's identity with `--repo` when it has no `origin` remote,
+so its `## Relationships` rows are checked; several `--repo` vaults load as one
+corpus.
+
+```bash
+quire validate --okf --strict --vault path/to/vault
+quire validate --okf --strict --vault --repo acme/kb=path/to/kb --repo acme/kb-leadership=path/to/kb-leadership
+```
+
 Without `--okf`, bundle directories validated via `--scope "spec/**/*.md"` keep
 the strict per-file posture (archetype conformance, resolvable references,
 complete indexes are all hard requirements).
