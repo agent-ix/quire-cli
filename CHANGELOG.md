@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.57.0] — 2026-12-16
+
+### Changed
+
+- Adopt quire-rs 0.69.0 (tag `v0.69.0`), including support for
+  `traceability.vocabulary_coverage.enabled_when_any` so requirement
+  vocabulary checks remain inactive for governance-only corpora (PLAT-2185).
+
 ## [0.56.1] — 2026-12-12
 
 ### Added
