@@ -1226,8 +1226,8 @@ source = "git+https://github.com/agent-ix/ix-trace-rs?tag=v0.1.2#e29cc07f70394ff
 
 [[package]]
 name = "ix-trace-rs"
-version = "0.1.2"
-source = "git+https://github.com/agent-ix/ix-trace-rs?branch=main#4d2747f82a155a2d4cdae060f1f29b2c6a3bf206"
+version = "0.1.3"
+source = "git+https://github.com/agent-ix/ix-trace-rs?branch=main#9eef9db8656726039e56b185b4905a9b832e290d"
 
 [[package]]
 name = "jiff"
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "quire-cli"
-version = "0.56.1"
+version = "0.57.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1757,7 +1757,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.67.1#222970fb32c7aaed30296240b0d907293953272e"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.69.0#92f4035cdd0b8bb6df1a24f4488f4e443d3b962e"
 dependencies = [
  "quire-code-parse",
 ]
@@ -1767,7 +1767,7 @@ name = "quire-code-parse"
 version = "0.2.4"
 source = "git+https://github.com/agent-ix/quire-code-rs?tag=v0.2.4#7fcd25576d1b090dc039a7bceb092a9e73b3c373"
 dependencies = [
- "ix-trace-rs 0.1.2 (git+https://github.com/agent-ix/ix-trace-rs?tag=v0.1.2)",
+ "ix-trace-rs 0.1.2",
  "thiserror",
  "tree-sitter",
  "tree-sitter-bash",
@@ -1804,14 +1804,14 @@ dependencies = [
 
 [[package]]
 name = "quire-rs"
-version = "0.67.1"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.67.1#222970fb32c7aaed30296240b0d907293953272e"
+version = "0.69.0"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.69.0#92f4035cdd0b8bb6df1a24f4488f4e443d3b962e"
 dependencies = [
  "agent-ix-semantic-schema",
  "globset",
  "ignore",
  "indexmap",
- "ix-trace-rs 0.1.2 (git+https://github.com/agent-ix/ix-trace-rs?branch=main)",
+ "ix-trace-rs 0.1.3",
  "jsonschema 0.56.0",
  "loom",
  "num-bigint",
