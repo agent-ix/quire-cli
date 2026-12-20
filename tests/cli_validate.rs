@@ -36,6 +36,71 @@ fn it_047_valid_markdown_exits_0_no_output() {
         .stderr(predicate::str::is_empty());
 }
 
+#[trace("FR-004-AC-26")]
+#[test]
+fn explicit_module_set_reports_missing_manifest_and_validates_with_surviving_root() {
+    let empty = tempdir().expect("module root without a manifest");
+    let missing = empty.path().canonicalize().expect("canonical module root");
+    let valid = validate_module();
+    let message = format!(
+        "module load failed: manifest.yaml not found in module root ({})",
+        missing.join("manifest.yaml").display()
+    );
+
+    quire()
+        .arg("validate")
+        .arg(validate_doc("valid-fr.md"))
+        .arg("--module")
+        .arg(&missing)
+        .assert()
+        .code(3)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains(&message));
+
+    for (first, second) in [(&missing, &valid), (&valid, &missing)] {
+        quire()
+            .arg("validate")
+            .arg(validate_doc("valid-fr.md"))
+            .arg("--module")
+            .arg(first)
+            .arg("--module")
+            .arg(second)
+            .assert()
+            .success()
+            .stdout(predicate::str::is_empty())
+            .stderr(predicate::str::contains(&message));
+
+        let output = quire()
+            .args(["--diagnostics-format", "json", "validate"])
+            .arg(validate_doc("broken-fr.md"))
+            .arg("--module")
+            .arg(first)
+            .arg("--module")
+            .arg(second)
+            .output()
+            .expect("validate with one loadable root");
+        assert_eq!(output.status.code(), Some(3));
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8(output.stderr).expect("UTF-8 diagnostics");
+        let records: Vec<serde_json::Value> = stderr
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON diagnostic"))
+            .collect();
+        assert!(
+            records.iter().any(|record| {
+                record["kind"] == "ModuleLoadFailure" && record["message"] == message
+            }),
+            "missing root was not diagnosed: {stderr}"
+        );
+        assert!(
+            records.iter().any(|record| {
+                record["kind"] == "ValidationError" && record["reason"] == "assert"
+            }),
+            "surviving root did not validate the document: {stderr}"
+        );
+    }
+}
+
 // FR-004-AC-2: a broken document exits 1 with a line-numbered
 // diagnostic naming the failing section/assert.
 #[trace("FR-004-AC-2")]
