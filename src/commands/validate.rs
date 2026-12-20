@@ -678,7 +678,7 @@ fn parse_remote_package(url: &str) -> Option<String> {
 #[implements("FR-004-AC-25")]
 pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Result<Registry> {
     let registry = if !args.module.is_empty() {
-        super::load_module_set_registry(ctx, &args.module)?
+        load_explicit_modules(ctx, &args.module)?
     } else if scope.join("manifest.yaml").is_file() {
         super::load_module_registry(ctx, scope)?
     } else {
@@ -701,6 +701,42 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
         );
     }
     Ok(registry)
+}
+
+#[implements("FR-004-AC-26")]
+fn load_explicit_modules(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Registry> {
+    let paths = super::validate_module_roots(modules)?;
+    let roots: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+    let mut loaded = Registry::load_module_set(&roots);
+    if roots.len() > 1 && matches!(loaded, Err(quire_rs::QuireError::ManifestError { .. })) {
+        // The registry constructor refuses malformed manifests. Its loader
+        // retains each refused path and reason alongside the surviving roots.
+        let outcome = quire_rs::loader::load_module_set(&roots);
+        if !outcome.manifest_errors.is_empty() && !outcome.modules.is_empty() {
+            let rejected: std::collections::BTreeSet<_> = outcome
+                .manifest_errors
+                .iter()
+                .filter_map(|failure| failure.path.parent())
+                .collect();
+            let surviving: Vec<_> = roots
+                .into_iter()
+                .filter(|root| !rejected.contains(root))
+                .collect();
+            // Compose the surviving roots together so cross-module references
+            // and merge diagnostics use the ordinary registry rules.
+            loaded = Registry::load_module_set(&surviving);
+            for failure in outcome.manifest_errors {
+                let error = quire_rs::QuireError::ManifestError {
+                    path: failure.path,
+                    message: failure.message,
+                };
+                let message = format!("loading module set: {error}");
+                ix_cli_kit::streams::Record::error("ModuleLoadFailure", &message)
+                    .emit(ctx.diagnostics);
+            }
+        }
+    }
+    super::report_module_set_load(ctx, loaded)
 }
 
 /// Scoped module discovery shared by every command whose `--module` is

@@ -167,7 +167,6 @@ pub fn emit_extraction_diagnostics(ctx: &Ctx, diagnostics: &[quire_rs::symbols::
 ///
 /// The explicit roots replace ambient discovery: neither the module-path
 /// environment variables nor the default install root is consulted.
-/// Manifest failures are reported even if other roots load successfully.
 pub fn load_module_set_registry(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Registry> {
     let roots = validate_module_roots(modules)?;
     load_module_set_roots(ctx, &roots)
@@ -194,10 +193,17 @@ fn validate_module_roots(modules: &[String]) -> anyhow::Result<Vec<PathBuf>> {
         .collect()
 }
 
-#[implements("FR-004-AC-26")]
 fn load_module_set_roots(ctx: &Ctx, roots: &[PathBuf]) -> anyhow::Result<Registry> {
     let refs: Vec<&Path> = roots.iter().map(|p| p.as_path()).collect();
-    let registry = Registry::load_module_set(&refs)
+    report_module_set_load(ctx, Registry::load_module_set(&refs))
+}
+
+#[implements("FR-004-AC-26")]
+fn report_module_set_load(
+    ctx: &Ctx,
+    loaded: Result<Registry, quire_rs::QuireError>,
+) -> anyhow::Result<Registry> {
+    let registry = loaded
         .map_err(failure::invalid)
         .context("loading module set")?;
     emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
