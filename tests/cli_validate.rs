@@ -36,6 +36,145 @@ fn it_047_valid_markdown_exits_0_no_output() {
         .stderr(predicate::str::is_empty());
 }
 
+#[trace("FR-004-AC-26")]
+#[test]
+fn explicit_module_set_reports_missing_manifest_and_validates_with_surviving_root() {
+    let empty = tempdir().expect("module root without a manifest");
+    let missing = empty.path().canonicalize().expect("canonical module root");
+    let valid = validate_module();
+    let message = format!(
+        "module load failed: manifest.yaml not found in module root ({})",
+        missing.join("manifest.yaml").display()
+    );
+
+    quire()
+        .arg("validate")
+        .arg(validate_doc("valid-fr.md"))
+        .arg("--module")
+        .arg(&missing)
+        .assert()
+        .code(3)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains(&message));
+
+    for (first, second) in [(&missing, &valid), (&valid, &missing)] {
+        quire()
+            .arg("validate")
+            .arg(validate_doc("valid-fr.md"))
+            .arg("--module")
+            .arg(first)
+            .arg("--module")
+            .arg(second)
+            .assert()
+            .success()
+            .stdout(predicate::str::is_empty())
+            .stderr(predicate::str::contains(&message));
+
+        let output = quire()
+            .args(["--diagnostics-format", "json", "validate"])
+            .arg(validate_doc("broken-fr.md"))
+            .arg("--module")
+            .arg(first)
+            .arg("--module")
+            .arg(second)
+            .output()
+            .expect("validate with one loadable root");
+        assert_eq!(output.status.code(), Some(3));
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8(output.stderr).expect("UTF-8 diagnostics");
+        let records: Vec<serde_json::Value> = stderr
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON diagnostic"))
+            .collect();
+        assert!(
+            records.iter().any(|record| {
+                record["kind"] == "ModuleLoadFailure" && record["message"] == message
+            }),
+            "missing root was not diagnosed: {stderr}"
+        );
+        assert!(
+            records.iter().any(|record| {
+                record["kind"] == "ValidationError" && record["reason"] == "assert"
+            }),
+            "surviving root did not validate the document: {stderr}"
+        );
+    }
+}
+
+#[trace("FR-004-AC-26")]
+#[test]
+fn explicit_module_set_recovers_from_malformed_manifest() {
+    let temp = tempdir().expect("module fixtures");
+    let root = temp.path().canonicalize().expect("canonical fixture root");
+    let malformed = root.join("malformed");
+    let missing = root.join("missing");
+    let manifest = malformed.join("manifest.yaml");
+    fs::create_dir(&malformed).expect("malformed module root");
+    fs::create_dir(&missing).expect("module root without a manifest");
+    fs::write(&manifest, "name: [\n").expect("malformed manifest");
+
+    let single = quire()
+        .args(["--diagnostics-format", "json", "validate"])
+        .arg(validate_doc("valid-fr.md"))
+        .arg("--module")
+        .arg(&malformed)
+        .output()
+        .expect("validate with only the malformed root");
+    assert_eq!(single.status.code(), Some(3));
+    assert!(single.stdout.is_empty());
+    let single: serde_json::Value =
+        serde_json::from_slice(&single.stderr).expect("JSON refusal for malformed manifest");
+    assert_eq!(single["kind"], "QuireError");
+    let message = single["message"].as_str().expect("refusal message");
+    assert!(message.contains("ManifestError"), "{message}");
+    assert!(
+        message.contains(&manifest.display().to_string()),
+        "{message}"
+    );
+
+    let valid = validate_module();
+    for roots in [
+        &[&malformed, &valid][..],
+        &[&valid, &malformed],
+        &[&missing, &valid, &malformed],
+    ] {
+        let mut command = quire();
+        command
+            .args(["--diagnostics-format", "json", "validate"])
+            .arg(validate_doc("valid-fr.md"));
+        for root in roots {
+            command.arg("--module").arg(root);
+        }
+        let output = command.output().expect("validate with mixed module roots");
+        let stderr = String::from_utf8(output.stderr).expect("UTF-8 diagnostics");
+        assert!(output.status.success(), "roots {roots:?}: {stderr}");
+        assert!(output.stdout.is_empty());
+        let records: Vec<serde_json::Value> = stderr
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON diagnostic"))
+            .collect();
+        assert_eq!(records.len(), roots.len() - 1, "roots {roots:?}: {stderr}");
+        assert!(
+            records.iter().any(|record| {
+                record["kind"] == "ModuleLoadFailure" && record["message"] == message
+            }),
+            "malformed root was not diagnosed: {stderr}"
+        );
+        if roots.contains(&&missing) {
+            let path = missing.join("manifest.yaml").display().to_string();
+            assert!(
+                records.iter().any(|record| {
+                    record["kind"] == "ModuleLoadFailure"
+                        && record["message"].as_str().is_some_and(|message| {
+                            message.contains("manifest.yaml not found") && message.contains(&path)
+                        })
+                }),
+                "missing root was not diagnosed alongside the malformed root: {stderr}"
+            );
+        }
+    }
+}
+
 // FR-004-AC-2: a broken document exits 1 with a line-numbered
 // diagnostic naming the failing section/assert.
 #[trace("FR-004-AC-2")]

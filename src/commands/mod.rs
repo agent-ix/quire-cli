@@ -162,26 +162,11 @@ pub fn emit_extraction_diagnostics(ctx: &Ctx, diagnostics: &[quire_rs::symbols::
     }
 }
 
-/// Load a single module registry for a `--module <PATH>` argument and
-/// surface load problems eagerly (FR-004 CR note / upstream
-/// FR-013-AC-13).
-///
-/// The tolerant engine load reports a missing `manifest.yaml` (or an
-/// unloadable manifest) as an `ArchetypeLoadFailure` while returning an
-/// EMPTY registry; commands that ignored `failures()` then died later
-/// with a misleading `UnknownArchetype`. When the load produced zero
-/// modules and at least one failure, fail fast with the real reason.
 /// Load a closed registry for repeatable `--module <PATH>` arguments
 /// (upstream FR-013, agent-ix/quire-rs#405).
 ///
 /// The explicit roots replace ambient discovery: neither the module-path
 /// environment variables nor the default install root is consulted.
-///
-/// Load problems surface eagerly for the same reason as
-/// [`load_module_registry`]: the tolerant engine load reports an unloadable
-/// manifest as an `ArchetypeLoadFailure` while returning an EMPTY registry,
-/// and a caller that ignored `failures()` then died later with a misleading
-/// `UnknownArchetype`.
 pub fn load_module_set_registry(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Registry> {
     let roots = validate_module_roots(modules)?;
     load_module_set_roots(ctx, &roots)
@@ -210,16 +195,43 @@ fn validate_module_roots(modules: &[String]) -> anyhow::Result<Vec<PathBuf>> {
 
 fn load_module_set_roots(ctx: &Ctx, roots: &[PathBuf]) -> anyhow::Result<Registry> {
     let refs: Vec<&Path> = roots.iter().map(|p| p.as_path()).collect();
-    let registry = Registry::load_module_set(&refs)
+    report_module_set_load(ctx, Registry::load_module_set(&refs))
+}
+
+#[implements("FR-004-AC-26")]
+fn report_module_set_load(
+    ctx: &Ctx,
+    loaded: Result<Registry, quire_rs::QuireError>,
+) -> anyhow::Result<Registry> {
+    let registry = loaded
         .map_err(failure::invalid)
         .context("loading module set")?;
     emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
-    if registry.module_names().count() == 0 {
-        if let Some(f) = registry.failures().first() {
-            invalid_request!("module load failed: {} ({})", f.reason, f.path.display());
-        }
+    let mut failures = registry.failures().iter();
+    let fatal = if registry.module_names().next().is_none() {
+        failures.next()
+    } else {
+        None
+    };
+    // The engine's manifest marker also covers declaration drops. Those come
+    // from loaded modules and are handled by the callers that consume them.
+    for failure in failures.filter(|f| f.archetype == "<manifest>" && f.declaration.is_none()) {
+        ix_cli_kit::streams::Record::error("ModuleLoadFailure", &module_load_message(failure))
+            .emit(ctx.diagnostics);
+    }
+    if let Some(failure) = fatal {
+        let message = module_load_message(failure);
+        invalid_request!("{message}");
     }
     Ok(registry)
+}
+
+fn module_load_message(failure: &quire_rs::ArchetypeLoadFailure) -> String {
+    format!(
+        "module load failed: {} ({})",
+        failure.reason,
+        failure.path.display()
+    )
 }
 
 #[derive(Debug)]
