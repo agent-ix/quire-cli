@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "agent-ix-semantic-schema"
 version = "0.3.1"
-source = "git+https://github.com/agent-ix/filament-core-data?rev=18ea589c4154d7f9be37e4dfb60bc53e8b58bc20#18ea589c4154d7f9be37e4dfb60bc53e8b58bc20"
+source = "git+https://github.com/agent-ix/filament-core-data?rev=fb2f6ccdd8a24ad50821ddf60db39d04d31d18af#fb2f6ccdd8a24ad50821ddf60db39d04d31d18af"
 
 [[package]]
 name = "ahash"
@@ -1227,7 +1227,7 @@ source = "git+https://github.com/agent-ix/ix-trace-rs?tag=v0.1.2#e29cc07f70394ff
 [[package]]
 name = "ix-trace-rs"
 version = "0.1.3"
-source = "git+https://github.com/agent-ix/ix-trace-rs?branch=main#9eef9db8656726039e56b185b4905a9b832e290d"
+source = "git+https://github.com/agent-ix/ix-trace-rs?tag=v0.1.3#9eef9db8656726039e56b185b4905a9b832e290d"
 
 [[package]]
 name = "jiff"
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "quire-cli"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1757,7 +1757,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.69.0#92f4035cdd0b8bb6df1a24f4488f4e443d3b962e"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.70.0#df2b2bbf2f6263f0c0e4665e1097371d73ff2a00"
 dependencies = [
  "quire-code-parse",
 ]
@@ -1804,8 +1804,8 @@ dependencies = [
 
 [[package]]
 name = "quire-rs"
-version = "0.69.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.69.0#92f4035cdd0b8bb6df1a24f4488f4e443d3b962e"
+version = "0.70.0"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.70.0#df2b2bbf2f6263f0c0e4665e1097371d73ff2a00"
 dependencies = [
  "agent-ix-semantic-schema",
  "globset",
