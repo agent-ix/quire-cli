@@ -204,6 +204,7 @@ silently ignored the flag.
 | FR-004-AC-21 | Requirement-**grammar** findings are advisory, distinct from the `object:` warning of AC-10: a structurally valid document carrying grammar violations exits **0**, and each finding appears on stderr under its `[<grammar>:<check>]` label; stdout stays empty | Test |
 | FR-004-AC-22 | `--strict` escalates grammar findings the same way it escalates the AC-11 `object:` warning — the same document that exits 0 without it exits **3** with it. This is the per-repo promotion lever: a converted repo flips its grammar to blocking in CI without a module change | Test |
 | FR-004-AC-25 | If loading a module rejects an unknown key in its `semantic:` block, `validate` exits **3** before validating the document, with stderr identifying the semantic failure key and the module's `manifest.yaml` path; stdout is empty. This diagnostic takes precedence over an unknown document type. | Test |
+| FR-004-AC-26 | When one of two explicit `--module` roots has a missing or unloadable manifest, `validate` reports its manifest path and load reason on stderr in either argument order, including in JSON diagnostics. The reason and path match the failure reported when that root is supplied alone. The mixed run still validates documents with the successfully loaded root and uses the resulting validation exit status. The failing root supplied alone exits **3**. | Test |
 
 ## Dependencies
 
