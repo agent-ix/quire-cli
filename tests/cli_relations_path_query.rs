@@ -1,0 +1,634 @@
+//! FR-050 process-boundary tests over real committed corpora.
+
+mod common;
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use ix_trace_rs::trace;
+use quire_rs::corpus::walk::load_documents;
+use quire_rs::path_query::{
+    query_paths, Coverage, PathQueryCorpus, PathQueryError, PathQueryModules, PathQueryReport,
+    PathQueryRequest, SnapshotMember,
+};
+use quire_rs::{CorpusMember, Diagnostic, Registry, Spec};
+use serde_json::{json, Value};
+use tempfile::{tempdir, TempDir};
+
+const MANIFEST: &str = r#"
+name: paths-fixture
+manifest_version: 1.0.0
+version: 1.0.0
+semantic:
+  package: test/paths
+  contract_version: 1.0.0
+  exports: [node]
+  targets: [json-schema, markdown]
+  mappings: [relationships]
+edge_types:
+  reads: {description: Read a dataset, category: structural}
+object_types:
+- name: node
+  allowed_links: {reads: [node]}
+  data_schema: {schema: node.json}
+traceability:
+  path_families:
+    'test/paths:reads':
+      verb: reads
+      from_types: [node]
+      to_types: [node]
+      declarations: [frontmatter]
+      edge_fields: {}
+  path_policies:
+  - id: test/read-policy
+    version: '1'
+    families:
+      'test/paths:reads': {directions: [forward], minimum_confidence: declared}
+"#;
+
+const SEED: &str = "---\nid: READER\ntype: node\ntitle: Reader\n---\n";
+const TARGET: &str = "---\nid: DATASET\ntype: node\ntitle: Dataset\n---\n";
+const SOURCE: &str = concat!(
+    "---\r\nid: READER\r\ntype: node\r\ntitle: Réader\r\nrelationships:\r\n",
+    "  - type: reads\r\n    target: ix://test/destination/DATASET\r\n",
+    "  - type: reads\r\n    target: ix://test/destination/MISSING\r\n",
+    "  - type: reads\r\n    target: ix://test/destination/DATASET\r\n",
+    "---\r\n"
+);
+
+fn write(dir: &Path, path: &str, contents: &str) {
+    let path = dir.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, contents).unwrap();
+}
+
+fn git(dir: &Path, args: &[&str], input: Option<&str>) -> String {
+    let mut command = Command::new("git");
+    command
+        .current_dir(dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let mut child = command.spawn().unwrap();
+    if let Some(input) = input {
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{args:?}: {}", stderr(&output));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+fn init(dir: &Path, format: &str) {
+    fs::create_dir_all(dir).unwrap();
+    git(dir, &["init", "-q", "--object-format", format], None);
+}
+
+fn commit(dir: &Path, parent: Option<&str>) -> String {
+    git(dir, &["add", "--force", "--all"], None);
+    let tree = git(dir, &["write-tree"], None);
+    let parent = parent.map_or_else(String::new, |parent| format!("parent {parent}\n"));
+    // Build a deterministic fixture object without changing Git identity.
+    let body = format!(
+        "tree {tree}\n{parent}author Fixture <fixture@example.invalid> 1700000000 +0000\n\
+         committer Fixture <fixture@example.invalid> 1700000000 +0000\n\nfixture\n"
+    );
+    let id = git(
+        dir,
+        &["hash-object", "-t", "commit", "-w", "--stdin"],
+        Some(&body),
+    );
+    git(dir, &["update-ref", "HEAD", &id], None);
+    id
+}
+
+struct Rig {
+    temp: TempDir,
+    module: PathBuf,
+    source: PathBuf,
+    destination: PathBuf,
+    source_revision: String,
+    destination_revision: String,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let temp = tempdir().unwrap();
+        let module = temp.path().join("module");
+        write(&module, "manifest.yaml", MANIFEST);
+        write(
+            &module,
+            "node.json",
+            r#"{"type":"object","properties":{"relations":{"type":"array"}}}"#,
+        );
+        let source = temp.path().join("source");
+        init(&source, "sha1");
+        write(&source, "spec/source.md", SOURCE);
+        let source_revision = commit(&source, None);
+        let destination = temp.path().join("destination");
+        init(&destination, "sha256");
+        write(&destination, "spec/dest.md", TARGET);
+        write(&destination, "spec/collision.md", SEED);
+        let destination_revision = commit(&destination, None);
+        Self {
+            temp,
+            module,
+            source,
+            destination,
+            source_revision,
+            destination_revision,
+        }
+    }
+
+    fn request(&self) -> Value {
+        json!({
+            "schema": "quire.path-query/v1",
+            "policy": {"id": "test/read-policy", "version": "1"},
+            "members": [
+                {"repo": "Test/Source", "revision": self.source_revision, "coverage": "complete"},
+                {"repo": "test/destination", "revision": self.destination_revision, "coverage": "complete"},
+            ],
+            "scope": "TenantA", "as_of": "2026-04-01T09:00:00Z",
+            "seeds": ["ix://test/source/READER"],
+            "steps": [{
+                "name": "reads-record", "family": "test/paths:reads", "direction": "forward",
+                "from_types": ["node"], "to_types": ["node"], "repeat": {"min":1,"max":1}, "where": []
+            }],
+            "limits": {"max_depth": 8, "max_paths": 10, "max_work": 40}
+        })
+    }
+
+    fn run(&self, request: &Value, options: &[&str]) -> Output {
+        self.invoke(&request.to_string(), false, false, options)
+    }
+
+    fn invoke(&self, bytes: &str, stdin: bool, reverse: bool, options: &[&str]) -> Output {
+        let mut cmd = common::quire();
+        let mut mappings = [
+            mapping("TEST/source", &self.source),
+            mapping("test/Destination", &self.destination),
+        ];
+        if reverse {
+            mappings.reverse();
+        }
+        cmd.env("PATH", self.temp.path())
+            .args(["relations", "--path-query"]);
+        if stdin {
+            cmd.arg("-").stdin(Stdio::piped());
+        } else {
+            write(self.temp.path(), "request.json", bytes);
+            cmd.arg(self.temp.path().join("request.json"));
+        }
+        cmd.arg("--module").arg(&self.module);
+        for mapping in mappings {
+            cmd.arg("--repo").arg(mapping);
+        }
+        cmd.args(options)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        if stdin {
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(bytes.as_bytes())
+                .unwrap();
+        }
+        child.wait_with_output().unwrap()
+    }
+
+    fn direct(&self, body: &Value) -> Result<PathQueryReport, PathQueryError> {
+        let registry = Registry::load_module_set(&[&self.module]).unwrap();
+        assert!(registry.failures().is_empty(), "{:?}", registry.failures());
+        let make_load = |files: &[(&str, &str)]| {
+            load_documents(
+                files
+                    .iter()
+                    .map(|(name, text)| (PathBuf::from(name), text.to_string()))
+                    .collect(),
+            )
+        };
+        let spec = Spec::from_members(vec![
+            CorpusMember {
+                identity: Some("test/source".to_owned()),
+                load: make_load(&[("spec/source.md", SOURCE)]),
+            },
+            CorpusMember {
+                identity: Some("test/destination".to_owned()),
+                load: make_load(&[("spec/dest.md", TARGET), ("spec/collision.md", SEED)]),
+            },
+        ])
+        .unwrap();
+        let snapshots = [
+            SnapshotMember {
+                repo: "test/source".into(),
+                revision: self.source_revision.clone(),
+                coverage: Coverage::Complete,
+            },
+            SnapshotMember {
+                repo: "test/destination".into(),
+                revision: self.destination_revision.clone(),
+                coverage: Coverage::Complete,
+            },
+        ];
+        let corpus = PathQueryCorpus::from_spec(&spec, &registry, &snapshots).unwrap();
+        let modules = PathQueryModules::from_registry(&registry);
+        query_paths(
+            Some(&corpus),
+            &modules,
+            &PathQueryRequest::from_json(body.to_string().as_bytes())?,
+        )
+    }
+
+    fn with_evidence(&self) -> Value {
+        let mut request = self.request();
+        let first = self.direct(&request).unwrap().paths.remove(0);
+        request["evidence"] = json!({
+            "required_kinds": ["authority"],
+            "records": [{
+                "kind": "authority", "producer": "filament", "record_id": "decision-42",
+                "record_revision": "review-2", "state": "current", "outcome": "deny", "premises": null,
+                "binding": {
+                    "root": first.root, "hops": first.hops, "scope": request["scope"], "as_of": request["as_of"],
+                    "members": [
+                        {"repo":"test/destination", "revision":self.destination_revision},
+                        {"repo":"test/source", "revision":self.source_revision},
+                    ],
+                    "policy": request["policy"]
+                }
+            }]
+        });
+        request
+    }
+}
+
+fn mapping(identity: &str, path: &Path) -> String {
+    format!("{identity}={}", path.display())
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8(output.stderr.clone()).unwrap()
+}
+
+fn report(output: &Output, code: i32) -> Value {
+    assert_eq!(output.status.code(), Some(code), "{}", stderr(output));
+    assert!(output.stderr.is_empty(), "{}", stderr(output));
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn failure(output: &Output, code: i32) -> String {
+    assert_eq!(output.status.code(), Some(code), "{}", stderr(output));
+    assert!(output.stdout.is_empty(), "{:?}", output.stdout);
+    assert!(!output.stderr.is_empty());
+    stderr(output)
+}
+
+#[test]
+#[trace("FR-050-AC-1", "FR-006-AC-2", "FR-006-AC-6")]
+fn canonical_report_matches_direct_engine_across_streams_and_checkout_changes() {
+    let rig = Rig::new();
+    let request = rig.with_evidence();
+    let direct = rig.direct(&request).unwrap();
+    assert_eq!(direct.paths.len(), 2);
+    assert_eq!(direct.paths[0].evidence[0].outcome, "deny");
+    assert!(direct
+        .gaps
+        .iter()
+        .any(|gap| gap.code.as_str() == "dangling_target"));
+    let expected = format!("{}\n", serde_json::to_string(&direct).unwrap()).into_bytes();
+    let bytes = format!(" \n\t{request}\r\n");
+    let file = rig.invoke(&bytes, false, false, &["--json"]);
+    assert_eq!(report(&file, 0), serde_json::to_value(&direct).unwrap());
+    assert_eq!(file.stdout, expected);
+    let stdin = rig.invoke(&bytes, true, false, &["--json"]);
+    assert_eq!(report(&stdin, 0), serde_json::to_value(&direct).unwrap());
+    assert_eq!(stdin.stdout, expected);
+    let pretty = rig.run(&request, &["--json", "--pretty"]);
+    assert_eq!(report(&pretty, 0), serde_json::to_value(&direct).unwrap());
+    assert_eq!(
+        pretty.stdout,
+        format!("{}\n", serde_json::to_string_pretty(&direct).unwrap()).into_bytes()
+    );
+    write(&rig.source, "spec/source.md", SEED);
+    write(&rig.source, "spec/untracked.md", SOURCE);
+    write(&rig.source, ".gitignore", "spec/\n");
+    let repeat = rig.invoke(&bytes, false, true, &["--json"]);
+    assert_eq!(report(&repeat, 0), serde_json::to_value(&direct).unwrap());
+    assert_eq!(repeat.stdout, expected);
+    failure(
+        &rig.invoke(&format!("{bytes}{{}}"), true, false, &["--json"]),
+        3,
+    );
+}
+
+#[test]
+#[trace("FR-050-AC-2", "FR-050-AC-3")]
+fn human_coordinates_and_strict_exit_follow_the_full_report() {
+    let rig = Rig::new();
+    let mut request = rig.with_evidence();
+    request["limits"]["max_paths"] = json!(1);
+    let direct = rig.direct(&request).unwrap();
+    let ordinary = rig.run(&request, &["--json"]);
+    let strict = rig.run(&request, &["--json", "--strict"]);
+    assert_eq!(report(&ordinary, 0)["truncation"], json!(["max_paths"]));
+    assert_eq!(report(&strict, 1), serde_json::to_value(&direct).unwrap());
+    assert_eq!(strict.stdout, ordinary.stdout);
+    let human = rig.run(&request, &[]);
+    assert!(human.status.success(), "{}", stderr(&human));
+    assert!(human.stderr.is_empty());
+    let human = String::from_utf8(human.stdout).unwrap();
+    let [start, end] = direct.paths[0].hops[0].occurrence.span;
+    let member = format!("Member test/source@{} (complete)", rig.source_revision);
+    let span = format!(
+        "via test/source@{} spec/source.md bytes {start}..{end}",
+        rig.source_revision
+    );
+    let ordered = [
+        "Policy test/read-policy@1",
+        "Scope TenantA",
+        "As of 2026-04-01T09:00:00Z",
+        member.as_str(),
+        "Limits max_depth=8 max_paths=1 max_work=40",
+        "Result partial (1 paths)",
+        "Path ix://test/source/READER",
+        "reads-record forward -> ix://test/destination/DATASET",
+        span.as_str(),
+        "Evidence authority filament decision-42@review-2 outcome=deny",
+        "Gap dangling_target",
+        "Truncation max_paths",
+    ];
+    let mut remaining = human.as_str();
+    for item in ordered {
+        remaining = remaining
+            .split_once(item)
+            .unwrap_or_else(|| panic!("'{item}' missing in {human}"))
+            .1;
+    }
+    assert!(!human.contains(&rig.temp.path().display().to_string()));
+
+    // A readable seed without outgoing relationships yields zero matches.
+    request["seeds"] = json!(["ix://test/destination/DATASET"]);
+    let complete = rig.run(&request, &[]);
+    let complete_strict = rig.run(&request, &["--strict"]);
+    assert!(complete.status.success());
+    assert!(complete_strict.status.success());
+    assert_eq!(complete_strict.stdout, complete.stdout);
+    let complete = String::from_utf8(complete.stdout).unwrap();
+    assert!(complete.contains("Scope TenantA\n"));
+    assert!(complete.contains("Result complete (0 paths)"));
+    request["scope"] = json!("tenanta");
+    request["members"][0]["coverage"] = json!("partial");
+    let partial = rig.run(&request, &[]);
+    let partial_strict = rig.run(&request, &["--strict"]);
+    assert!(partial.status.success());
+    assert_eq!(partial_strict.status.code(), Some(1));
+    assert_eq!(partial_strict.stdout, partial.stdout);
+    let partial = String::from_utf8(partial.stdout).unwrap();
+    assert!(partial.contains("Scope tenanta\n"));
+    assert!(partial.contains("Result partial (0 paths)"));
+}
+
+#[test]
+#[trace("FR-050-AC-4", "FR-006-AC-1", "FR-006-AC-3")]
+fn fatal_diagnostics_preserve_engine_codes_subjects_and_candidates() {
+    let rig = Rig::new();
+    failure(&rig.invoke("[", true, false, &["--json"]), 3);
+    for (field, value, expected) in [
+        ("schema", json!("quire.path-query/v2"), "invalid_request"),
+        (
+            "policy",
+            json!({"id":"test/read-policy", "version":"2"}),
+            "unknown_policy",
+        ),
+        ("seeds", json!(["READER"]), "ambiguous_seed"),
+    ] {
+        let mut request = rig.request();
+        request[field] = value;
+        let direct = rig.direct(&request).unwrap_err();
+        let human = failure(&rig.run(&request, &["--json"]), 3);
+        assert!(human.starts_with(expected), "{human}");
+        let expected_diagnostic = Diagnostic::from(direct).to_json();
+        let diagnostic = failure(
+            &rig.run(&request, &["--json", "--diagnostics-format=json"]),
+            3,
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&diagnostic).unwrap(),
+            expected_diagnostic
+        );
+        if expected == "ambiguous_seed" {
+            assert_eq!(
+                human,
+                "ambiguous_seed: READER (ix://test/destination/READER, ix://test/source/READER)\n"
+            );
+        }
+    }
+    let mut request = rig.request();
+    request["steps"][0]["family"] = json!("test/paths:unknown");
+    assert!(failure(&rig.run(&request, &["--json"]), 3).starts_with("invalid_step:"));
+    request["steps"][0]["family"] = json!("test/paths:reads");
+    request["steps"][0]["direction"] = json!("reverse");
+    assert!(failure(&rig.run(&request, &["--json"]), 2).starts_with("policy_refusal:"));
+
+    let mut request = rig.request();
+    request["members"][0]["revision"] = json!(rig.source_revision.to_uppercase());
+    assert!(failure(&rig.run(&request, &["--json"]), 3).contains("full lowercase"));
+    let duplicate = mapping("test/source", &rig.source);
+    assert!(
+        failure(&rig.run(&rig.request(), &["--repo", &duplicate]), 3).contains("duplicate --repo")
+    );
+    let escaped = mapping("test/extra", &rig.source.join(".."));
+    assert!(failure(&rig.run(&rig.request(), &["--repo", &escaped]), 2).contains("PathTraversal"));
+    let extra = mapping("test/extra", &rig.source);
+    assert!(failure(&rig.run(&rig.request(), &["--repo", &extra]), 3).contains("outside"));
+    request = rig.request();
+    request["members"][0]["coverage"] = json!("unavailable");
+    assert!(failure(&rig.run(&request, &["--json"]), 3).contains("no --repo mapping"));
+}
+
+#[test]
+#[trace("FR-050-AC-4", "FR-050-AC-6")]
+fn member_mapping_is_required_only_for_available_members() {
+    let rig = Rig::new();
+    let mut request = rig.request();
+    let run_unmapped = |request: &Value, module: Option<&Path>| {
+        let name = "unmapped.json";
+        write(rig.temp.path(), name, &request.to_string());
+        let mut command = common::quire();
+        command.args(["relations", "--json", "--path-query"]);
+        command.arg(rig.temp.path().join(name));
+        if let Some(module) = module {
+            command.arg("--module").arg(module);
+        }
+        command.output().unwrap()
+    };
+    assert!(failure(&run_unmapped(&request, None), 3).contains("--module"));
+    assert!(
+        failure(&run_unmapped(&request, Some(&rig.module)), 3).contains("missing --repo mapping")
+    );
+    request["members"][0]["coverage"] = json!("unavailable");
+    request["members"][1]["coverage"] = json!("unavailable");
+    // A deliberately unavailable member has no local object format to check.
+    request["members"][0]["revision"] = json!("producer-revision");
+    let value = report(&run_unmapped(&request, Some(&rig.module)), 0);
+    assert_eq!(value["paths"], json!([]));
+    assert_eq!(value["status"], "partial");
+    assert_eq!(
+        value["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|gap| (&gap["code"], &gap["repo"]))
+            .collect::<Vec<_>>(),
+        [
+            (&json!("missing_member"), &json!("test/destination")),
+            (&json!("missing_member"), &json!("test/source"))
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-4")]
+fn explicit_module_refuses_a_symlink_outside_the_module_root() {
+    let rig = Rig::new();
+    let schema = rig.module.join("node.json");
+    let external = rig.temp.path().join("external.json");
+    fs::rename(&schema, &external).unwrap();
+    std::os::unix::fs::symlink(external, schema).unwrap();
+    let error = failure(&rig.run(&rig.request(), &["--json"]), 2);
+    assert!(
+        error.contains("PathTraversal") && error.contains("node.json"),
+        "{error}"
+    );
+}
+
+#[test]
+#[trace("FR-050-AC-5")]
+fn conflicts_name_path_query_and_the_other_mode() {
+    let rig = Rig::new();
+    let request = rig.request();
+    for (flag, value) in [
+        ("--scope", Some(".")),
+        ("--relation", Some("reads")),
+        ("--design", None),
+        ("--flow", None),
+        ("--health-data-flows", None),
+        ("--pretty", None),
+    ] {
+        let mut args = vec![flag];
+        args.extend(value);
+        let error = failure(&rig.run(&request, &args), 3);
+        assert!(
+            error.contains("--path-query") && error.contains(flag),
+            "{error}"
+        );
+    }
+    let mut cmd = common::quire();
+    let output = cmd
+        .args(["relations", "--path-query", "-", "--path-query", "-"])
+        .output()
+        .unwrap();
+    assert!(failure(&output, 3).contains("--path-query"));
+}
+
+#[test]
+#[trace("FR-050-AC-6")]
+fn selected_commit_controls_paths_and_worktree_is_untouched() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    write(&rig.source, "spec/tracked-but-ignored.md", SOURCE);
+    write(&rig.source, ".gitignore", "/spec/tracked-but-ignored.md\n");
+    write(&rig.source, "spec/.hidden.md", SOURCE);
+    write(&rig.source, "spec/{{template}}/source.md", SOURCE);
+    let next = commit(&rig.source, Some(&rig.source_revision));
+    let mut request = rig.request();
+    let porcelain = git(&rig.source, &["status", "--porcelain"], None);
+    let head = fs::read(rig.source.join(".git/HEAD")).unwrap();
+    let index = fs::read(rig.source.join(".git/index")).unwrap();
+    assert_eq!(
+        report(&rig.run(&request, &["--json"]), 0)["paths"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    request["members"][0]["revision"] = json!(next);
+    let next_report = report(&rig.run(&request, &["--json"]), 0);
+    assert_eq!(next_report["paths"], json!([]));
+    assert_eq!(next_report["status"], "complete");
+    assert_eq!(head, fs::read(rig.source.join(".git/HEAD")).unwrap());
+    assert_eq!(index, fs::read(rig.source.join(".git/index")).unwrap());
+    assert_eq!(
+        porcelain,
+        git(&rig.source, &["status", "--porcelain"], None)
+    );
+}
+
+fn loose_object(dir: &Path, id: &str) -> PathBuf {
+    let (prefix, rest) = id.split_at(2);
+    dir.join(".git/objects").join(prefix).join(rest)
+}
+
+#[test]
+#[trace("FR-050-AC-6")]
+fn unreadable_objects_distinguish_member_loss_from_partial_coverage() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/subdir/child.md", TARGET);
+    write(
+        &rig.source,
+        "spec/losable.md",
+        &TARGET.replace("DATASET", "ANOTHER"),
+    );
+    let pin = commit(&rig.source, Some(&rig.source_revision));
+    let mut request = rig.request();
+    request["members"][0]["revision"] = json!(pin);
+    let resolve = |suffix: &str| git(&rig.source, &["rev-parse", &format!("{pin}{suffix}")], None);
+    for (id, gap, coverage) in [
+        (pin.clone(), "missing_member", "unavailable"),
+        (resolve("^{tree}"), "missing_member", "unavailable"),
+        (resolve(":spec"), "missing_member", "unavailable"),
+        (resolve(":spec/subdir"), "partial_source", "partial"),
+        (resolve(":spec/losable.md"), "partial_source", "partial"),
+    ] {
+        let path = loose_object(&rig.source, &id);
+        let bytes = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        let value = report(&rig.run(&request, &["--json", "--strict"]), 1);
+        fs::write(path, bytes).unwrap();
+        assert_eq!(value["members"][1]["coverage"], coverage);
+        assert!(value["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["code"] == gap && item["repo"] == "test/source"));
+        assert_eq!(
+            value["paths"].as_array().unwrap().len(),
+            if coverage == "partial" { 2 } else { 0 }
+        );
+    }
+    let blob = resolve(":spec/losable.md");
+    request["members"][0]["revision"] = json!(blob);
+    assert!(failure(&rig.run(&request, &["--json"]), 3).contains("does not name a commit"));
+
+    fs::remove_dir_all(rig.source.join("spec")).unwrap();
+    let absent = commit(&rig.source, Some(&pin));
+    request["members"][0]["revision"] = json!(absent);
+    assert!(failure(&rig.run(&request, &["--json"]), 3).contains("spec/ document tree"));
+    write(&rig.source, "spec", "this is a blob");
+    let wrong_type = commit(&rig.source, Some(&absent));
+    request["members"][0]["revision"] = json!(wrong_type);
+    assert!(failure(&rig.run(&request, &["--json"]), 3).contains("spec/ document tree"));
+}

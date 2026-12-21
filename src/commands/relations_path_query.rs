@@ -3,13 +3,13 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ix_trace_rs::implements;
 use quire_cli::safety;
 use quire_rs::path_query::{
-    query_paths, Coverage, Occurrence, PathHop, PathQueryCorpus, PathQueryModules,
-    PathQueryReport, PathQueryRequest, QueryMember, ReportStatus, SnapshotMember,
+    query_paths, Coverage, Occurrence, PathHop, PathQueryCorpus, PathQueryModules, PathQueryReport,
+    PathQueryRequest, QueryMember, ReportStatus, SnapshotMember,
 };
 use quire_rs::{CorpusMember, Spec};
 
@@ -36,8 +36,17 @@ pub(super) fn run(ctx: &Ctx, input: &str, args: &Args) -> anyhow::Result<()> {
     let repos = validate_repos(&args.repo)?;
     let request = read_request(input)?;
     check_mappings(request.members(), &repos)?;
+    for root in &module_roots {
+        validate_module_contents(root)?;
+    }
     let registry = super::load_relation_module_roots(ctx, module_roots)?;
-    super::require_complete_model(&registry)?;
+    if let Some(problem) = registry.failures().first() {
+        invalid_request!(
+            "module load failed: {} ({})",
+            problem.reason,
+            problem.path.display()
+        );
+    }
     let (spec, snapshots) = read_corpus(request.members(), &repos)?;
     let corpus = spec
         .as_ref()
@@ -45,13 +54,14 @@ pub(super) fn run(ctx: &Ctx, input: &str, args: &Args) -> anyhow::Result<()> {
         .transpose()?;
     let modules = PathQueryModules::from_registry(&registry);
     let report = query_paths(corpus.as_ref(), &modules, &request)?;
-    if args.json {
-        let payload = ix_cli_kit::json::encode(&report, ctx.pretty)?;
-        primary_line!("{payload}");
+    let payload = if args.json {
+        let mut json = ix_cli_kit::json::encode(&report, ctx.pretty)?;
+        json.push('\n');
+        json
     } else {
-        let payload = render_human(&report)?;
-        primary!("{payload}");
-    }
+        render_human(&report)?
+    };
+    ix_cli_kit::streams::write_primary_stdout(payload.as_bytes())?;
     if args.strict && report.status == ReportStatus::Partial {
         return Err(failure::ReportedPartial.into());
     }
@@ -74,6 +84,48 @@ fn read_request(path: Option<PathBuf>) -> anyhow::Result<PathQueryRequest> {
 }
 
 #[implements("FR-050-AC-4")]
+fn validate_module_contents(root: &Path) -> anyhow::Result<()> {
+    // Check explicit modules before the registry or provider discovery opens
+    // any manifest, schema or other module file.
+    let input_error = |error: io::Error| {
+        failure::input(
+            anyhow::Error::new(error).context(format!("reading --module '{}'", root.display())),
+        )
+    };
+    let mut directories = vec![root.to_path_buf()];
+    while let Some(dir) = directories.pop() {
+        let mut entries = std::fs::read_dir(dir)
+            .map_err(input_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(input_error)?;
+        entries.sort_unstable_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            let kind = entry.file_type().map_err(input_error)?;
+            let path = entry.path();
+            if kind.is_dir() {
+                directories.push(path);
+            } else if kind.is_symlink() {
+                let target = path.canonicalize().map_err(input_error)?;
+                if !target.starts_with(root) {
+                    let diagnostic = quire_rs::Diagnostic::PathTraversal {
+                        argument: "--module".to_owned(),
+                        path: path.strip_prefix(root).unwrap_or(&path).to_path_buf(),
+                        reason: quire_rs::PathTraversalReason::SymlinkEscape,
+                    };
+                    return Err(safety::PathError::Traversal(diagnostic).into());
+                }
+            }
+        }
+    }
+    let manifest = root.join("manifest.yaml");
+    if !std::fs::metadata(&manifest).map_err(input_error)?.is_file() {
+        return Err(safety::PathError::NotAFile(manifest.display().to_string()).into());
+    }
+    std::fs::File::open(manifest).map_err(input_error)?;
+    Ok(())
+}
+
+#[implements("FR-050-AC-4")]
 fn validate_repos(repos: &[RepoArg]) -> anyhow::Result<BTreeMap<String, PathBuf>> {
     let mut roots = BTreeMap::new();
     for repo in repos {
@@ -91,7 +143,10 @@ fn validate_repos(repos: &[RepoArg]) -> anyhow::Result<BTreeMap<String, PathBuf>
 }
 
 #[implements("FR-050-AC-4")]
-fn check_mappings(members: &[QueryMember], repos: &BTreeMap<String, PathBuf>) -> anyhow::Result<()> {
+fn check_mappings(
+    members: &[QueryMember],
+    repos: &BTreeMap<String, PathBuf>,
+) -> anyhow::Result<()> {
     for repo in repos.keys() {
         let Some(member) = members.iter().find(|member| member.repo == *repo) else {
             invalid_request!("--repo mapping for '{repo}' is outside the path query's members");
@@ -167,7 +222,12 @@ fn render_human(report: &PathQueryReport) -> Result<String, std::fmt::Error> {
         "Limits max_depth={} max_paths={} max_work={}",
         report.limits.max_depth, report.limits.max_paths, report.limits.max_work
     )?;
-    writeln!(text, "Result {} ({} paths)", report.status, report.paths.len())?;
+    writeln!(
+        text,
+        "Result {} ({} paths)",
+        report.status,
+        report.paths.len()
+    )?;
     for path in &report.paths {
         writeln!(text, "Path {}", path.root)?;
         for hop in &path.hops {
@@ -230,7 +290,11 @@ fn render_human(report: &PathQueryReport) -> Result<String, std::fmt::Error> {
 }
 
 fn write_hop(text: &mut String, hop: &PathHop) -> std::fmt::Result {
-    write!(text, "{} {} -> {} via ", hop.step, hop.direction, hop.reached)?;
+    write!(
+        text,
+        "{} {} -> {} via ",
+        hop.step, hop.direction, hop.reached
+    )?;
     write_occurrence(text, &hop.occurrence)
 }
 

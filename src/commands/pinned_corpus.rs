@@ -123,7 +123,11 @@ fn common_git_dir(root: &Path) -> anyhow::Result<PathBuf> {
 fn object_format(common: &Path) -> anyhow::Result<gix_hash::Kind> {
     // The object format is a property of this store, independent of user,
     // worktree, or included Git configuration.
-    let config = fs::read(common.join("config")).map_err(|error| failure::input(error.into()))?;
+    let config = match fs::read(common.join("config")) {
+        Ok(config) => config,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(gix_hash::Kind::Sha1),
+        Err(error) => return Err(failure::input(error.into())),
+    };
     let config = gix_config::File::try_from(config.as_bstr()).map_err(failure::invalid)?;
     match config.raw_value("extensions.objectformat") {
         Err(_) => Ok(gix_hash::Kind::Sha1),
@@ -148,7 +152,7 @@ impl ObjectReader<'_> {
         buffer: &'buffer mut Vec<u8>,
     ) -> anyhow::Result<Option<gix_object::Data<'buffer>>> {
         match self.store.try_find(id, buffer) {
-            Ok(object) => Ok(object),
+            Ok(object) => Ok(object.filter(|data| data.verify_checksum(id).is_ok())),
             Err(error)
                 if error
                     .downcast_any_ref::<io::Error>()
@@ -201,7 +205,10 @@ impl ObjectReader<'_> {
                 continue;
             };
             let is_tree = entry.mode.is_tree();
-            let regular_file = matches!(entry.mode.kind(), EntryKind::Blob | EntryKind::BlobExecutable);
+            let regular_file = matches!(
+                entry.mode.kind(),
+                EntryKind::Blob | EntryKind::BlobExecutable
+            );
             if !(is_tree || regular_file && entry.filename.ends_with(b".md")) {
                 continue;
             }
@@ -210,16 +217,28 @@ impl ObjectReader<'_> {
                 continue;
             };
             let child = Path::new(name);
+            if child.components().any(|part| part == Component::ParentDir) {
+                return Err(
+                    quire_cli::safety::PathError::Traversal(Diagnostic::PathTraversal {
+                        argument: "--repo".to_owned(),
+                        path: directory.path.join(name),
+                        reason: PathTraversalReason::DotDotSegment,
+                    })
+                    .into(),
+                );
+            }
+            let mut parts = child.components();
             if !matches!(
-                (child.components().next(), child.components().nth(1)),
+                (parts.next(), parts.next()),
                 (Some(Component::Normal(part)), None) if part == OsStr::new(name)
             ) {
-                return Err(quire_cli::safety::PathError::Traversal(Diagnostic::PathTraversal {
-                    argument: "--repo".to_owned(),
-                    path: directory.path.join(name),
-                    reason: PathTraversalReason::DotDotSegment,
-                })
-                .into());
+                if name != "." {
+                    invalid_request!(
+                        "invalid Git tree entry '{name}' in '{}'",
+                        directory.path.display()
+                    );
+                }
+                continue;
             }
             if name.starts_with('.') || is_tree && name.starts_with("{{") && name.ends_with("}}") {
                 continue;
@@ -261,7 +280,10 @@ impl ObjectReader<'_> {
             let mut builder = GitignoreBuilder::new(dir);
             if let Some(entry) = tree.entries.iter().find(|entry| {
                 entry.filename.as_slice() == name.as_bytes()
-                    && matches!(entry.mode.kind(), EntryKind::Blob | EntryKind::BlobExecutable)
+                    && matches!(
+                        entry.mode.kind(),
+                        EntryKind::Blob | EntryKind::BlobExecutable
+                    )
             }) {
                 if let Some(content) = self.blob(&entry.oid)? {
                     for line in content.lines() {

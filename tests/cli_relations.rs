@@ -274,6 +274,7 @@ fn human_output_marks_gaps_with_the_check_token_and_ends_with_the_summary() {
 
 #[trace("FR-030-AC-1")]
 #[trace("FR-030-AC-3")]
+#[trace("FR-050-AC-5")]
 #[test]
 fn worked_example_matches_its_snapshots() {
     let world = World::new();
@@ -395,6 +396,7 @@ fn an_untyped_kind_mismatch_target_prints_the_engines_untyped_wording() {
 
 #[trace("FR-030-AC-8")]
 #[trace("FR-030-AC-9")]
+#[trace("FR-050-AC-5")]
 #[test]
 fn relation_restricts_the_report_and_an_unknown_name_is_refused() {
     let world = World::new();

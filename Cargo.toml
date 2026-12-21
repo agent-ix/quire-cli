@@ -39,7 +39,7 @@ gix-odb = { version = "0.87", features = ["sha256"] }
 gix-ref = "0.69"
 gix-object = "0.66"
 gix-hash = { version = "0.28", features = ["sha1", "sha256"] }
-gix-config = "0.60"
+gix-config = { version = "0.62", features = ["sha1"] }
 gix-attributes = "0.37"
 gix-glob = "0.29"
 # FR-034 section A: the tree difference of the release-ancestor rule. The
