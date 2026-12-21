@@ -35,10 +35,11 @@ time = { version = "0.3", features = ["formatting"] }
 # because it depends on `gix-protocol`, which depends on `gix-transport`
 # (NFR-004 bans it); these component crates carry no network code.
 gix-discover = "0.57"
-gix-odb = "0.87"
+gix-odb = { version = "0.87", features = ["sha256"] }
 gix-ref = "0.69"
 gix-object = "0.66"
-gix-hash = { version = "0.28", features = ["sha1"] }
+gix-hash = { version = "0.28", features = ["sha1", "sha256"] }
+gix-config = "0.60"
 gix-attributes = "0.37"
 gix-glob = "0.29"
 # FR-034 section A: the tree difference of the release-ancestor rule. The
@@ -49,6 +50,7 @@ sha2 = "0.10"
 bstr = { version = "1", default-features = false, features = ["std"] }
 gix-imara-diff = "0.3.1"
 crc32fast = "1"
+ignore = "0.4"
 
 [build-dependencies]
 ix-trace-rs = { version = "=0.1.0", git = "https://github.com/agent-ix/ix-trace-rs", rev = "2ce4ebf47f726b9d76388220545cd0abda8a5cfb" }

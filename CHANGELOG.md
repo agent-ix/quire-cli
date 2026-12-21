@@ -11,6 +11,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [0.58.0] — 2026-12-20
 
+- Add `quire relations --path-query` over local Git snapshots. The report
+  preserves distinct path witnesses, their source spans, joined evidence,
+  and any gaps or traversal limits.
+
 ### Changed
 
 - Adopt quire-rs 0.70.0 (tag `v0.70.0`), which embeds the enterprise domain

@@ -53,10 +53,12 @@ pub mod lookup;
 pub mod matrix;
 mod matrix_design;
 pub mod parse;
+mod pinned_corpus;
 pub mod properties;
 pub mod provenance;
 pub mod publish_check;
 pub mod relations;
+mod relations_path_query;
 pub mod schema;
 pub mod selftest;
 pub mod symbols;
@@ -178,7 +180,10 @@ pub fn load_relation_module_set_registry(
     ctx: &Ctx,
     modules: &[String],
 ) -> anyhow::Result<Registry> {
-    let mut roots = validate_module_roots(modules)?;
+    load_relation_module_roots(ctx, validate_module_roots(modules)?)
+}
+
+fn load_relation_module_roots(ctx: &Ctx, mut roots: Vec<PathBuf>) -> anyhow::Result<Registry> {
     add_declared_module_providers(&mut roots).map_err(failure::invalid)?;
     load_module_set_roots(ctx, &roots)
 }

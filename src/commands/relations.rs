@@ -26,6 +26,13 @@ use super::Ctx;
 
 #[derive(Debug, Parser)]
 pub struct Args {
+    /// Query the specified immutable corpus snapshots (FR-050). Read the
+    /// versioned JSON request from FILE, or use - to read stdin.
+    #[arg(long, value_name = "FILE|-", conflicts_with_all = [
+        "scope", "relation", "design", "flow", "health_data_flows"
+    ])]
+    pub path_query: Option<String>,
+
     /// Repository root, loaded as a corpus of one member with no identity.
     /// Documents are read from `<DIR>/spec`. Defaults to the current directory
     /// when no `--repo` is given; not accepted together with `--repo`.
@@ -38,7 +45,8 @@ pub struct Args {
     pub repo: Vec<RepoArg>,
 
     /// Module directory supplying `traceability.required_relations`,
-    /// `design_relations` with `--design`, or `flow_rules` with `--flow`.
+    /// `design_relations` with `--design`, `flow_rules` with `--flow`, or
+    /// path policies and families with `--path-query`.
     /// Repeatable; explicit roots replace ambient discovery, with only exact
     /// installed providers from their `semantic.imports` added as dependencies.
     /// Without it, ambient discovery is bounded by the first `--repo` member,
@@ -69,7 +77,8 @@ pub struct Args {
     #[arg(long)]
     pub json: bool,
 
-    /// Emit the complete report, then exit 1 when a flow denial exists in
+    /// Emit the complete report, then exit 1 when a path report is partial,
+    /// when a flow denial exists in
     /// `--flow` mode, or when relation rows are `uncovered`, `unverified` or
     /// `partial`, no rows were selected (`empty-population`), or every row is
     /// `not-tracked` (`nothing-measured`).
@@ -138,7 +147,11 @@ pub struct Args {
 #[implements("FR-046-AC-7")]
 #[implements("FR-046-AC-8")]
 #[implements("FR-046-AC-9")]
+#[implements("FR-050-AC-5")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
+    if let Some(input) = &args.path_query {
+        return super::relations_path_query::run(ctx, input, &args);
+    }
     if args.health_data_flows {
         let mut conflicting = Vec::new();
         if !args.relation.is_empty() {
