@@ -7,13 +7,10 @@ fictional assurance fixture corpus and module. Both carry the earlier
 
 The historical output was regenerated with each tagged CLI binary and compared
 byte-for-byte with that release's checked-in `tests/fixtures/assurance/v1.json`.
-Both historical releases intentionally produce the same payload bytes for this
-fixture because their published schema bytes and fixture inputs are identical.
-The current payload is the checked-in golden at
-`tests/fixtures/assurance/v1.json`, which is checked against current CLI output
-by `it_138_compact_pretty_and_golden_bytes_are_deterministic`.
+Both releases produce identical bytes for this fixture. The 0.52.0 and 0.52.1
+tags share the [same checked-in payload](quire-cli-0.52.x-quire-rs-0.62.2.json).
 
-The current compatibility test treats the payload as data from its named
-release, checks its identity-bearing fields, accepts the current payload using
-the current engine, and verifies that the current engine refuses each
-historical shape before returning a typed export.
+The compatibility test checks record identities in the released fixtures.
+It verifies that the engine accepts the 0.52.x payload and refuses the 0.32.0
+and 0.33.0 shapes before returning a typed export. The process test compares
+the current CLI output with [the current golden](../v1.json).
