@@ -41,6 +41,9 @@ pub(super) fn run(ctx: &Ctx, input: &str, args: &Args) -> anyhow::Result<()> {
     let mut module_roots = super::validate_module_roots(&args.module)?;
     let repos = validate_repos(&args.repo)?;
     for root in &module_roots {
+        validate_module_symlinks(root)?;
+    }
+    for root in &module_roots {
         validate_module_contents(root)?;
     }
     let request = read_request(input)?;
@@ -52,6 +55,7 @@ pub(super) fn run(ctx: &Ctx, input: &str, args: &Args) -> anyhow::Result<()> {
             .canonicalize()
             .with_context(|| format!("resolving module '{}'", root.display()))
             .map_err(failure::input)?;
+        validate_module_symlinks(&root)?;
         validate_module_contents(&root)?;
     }
     let registry = super::load_module_set_roots(ctx, &module_roots)?;
@@ -96,6 +100,43 @@ fn read_request(path: Option<PathBuf>) -> anyhow::Result<PathQueryRequest> {
     }
     .map_err(|error| failure::input(error.into()))?;
     Ok(PathQueryRequest::from_json(&bytes)?)
+}
+
+/// Check every link using directory entries and canonical paths. Only actual
+/// directories enter the walk. The resolver handles module content reads.
+#[implements("FR-005-AC-4")]
+#[implements("FR-050-AC-4")]
+fn validate_module_symlinks(root: &Path) -> anyhow::Result<()> {
+    let mut directories = vec![root.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        let directory_error = |error| module_input_error(&directory, error);
+        let mut entries = std::fs::read_dir(&directory)
+            .map_err(directory_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(directory_error)?;
+        entries.sort_unstable_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            let path = entry.path();
+            let kind = entry
+                .file_type()
+                .map_err(|error| module_input_error(&path, error))?;
+            if kind.is_dir() {
+                directories.push(path);
+            } else if kind.is_symlink() {
+                let target = path
+                    .canonicalize()
+                    .map_err(|error| module_input_error(&path, error))?;
+                if !target.starts_with(root) {
+                    let relative = path.strip_prefix(root).unwrap_or(&path);
+                    return Err(module_path_refusal(
+                        relative,
+                        PathTraversalReason::SymlinkEscape,
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[implements("FR-050-AC-4")]

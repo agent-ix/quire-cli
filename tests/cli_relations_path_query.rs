@@ -579,6 +579,27 @@ fn explicit_module_refuses_a_symlink_outside_the_module_root() {
 
 #[cfg(unix)]
 #[test]
+#[trace("FR-005-AC-4", "FR-050-AC-4")]
+fn explicit_module_refuses_an_unreferenced_nested_escaping_symlink() {
+    let rig = Rig::new();
+    let request = rig.request();
+    let nested = rig.module.join("notes/nested");
+    fs::create_dir_all(&nested).unwrap();
+    // An internal directory link leads back to a directory already in scope.
+    std::os::unix::fs::symlink(&rig.module, nested.join("module")).unwrap();
+    report(&rig.run(&request, &["--json"]), 0);
+
+    write(rig.temp.path(), "outside/example.json", "{}");
+    std::os::unix::fs::symlink(rig.temp.path().join("outside"), nested.join("external")).unwrap();
+    let error = failure(&rig.run(&request, &["--json"]), 2);
+    assert!(
+        error.contains("PathTraversal") && error.contains("notes/nested/external"),
+        "{error}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 #[trace("FR-050-AC-4", "FR-006-AC-1")]
 fn an_unreadable_declared_module_schema_exits_two() {
     use std::os::unix::fs::PermissionsExt;
