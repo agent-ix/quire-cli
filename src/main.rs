@@ -189,7 +189,8 @@ fn emit_path_query_error(ctx: &commands::Ctx, error: &PathQueryError) -> anyhow:
             ix_cli_kit::streams::write_result(&mut stderr, &message)?;
         }
         DiagnosticsFormat::Human => {
-            ix_cli_kit::streams::write_result(&mut stderr, &diagnostic.to_string())?;
+            ix_cli_kit::streams::Record::error("PathQueryError", &diagnostic.to_string())
+                .write(ctx.diagnostics, &mut stderr)?;
         }
     }
     Ok(())

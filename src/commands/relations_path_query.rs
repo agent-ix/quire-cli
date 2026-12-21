@@ -224,7 +224,7 @@ fn render_human(report: &PathQueryReport) -> Result<String, std::fmt::Error> {
     )?;
     writeln!(
         text,
-        "Result {} ({} paths)",
+        "Result {} (paths={})",
         report.status,
         report.paths.len()
     )?;
@@ -301,11 +301,12 @@ fn write_hop(text: &mut String, hop: &PathHop) -> std::fmt::Result {
 fn write_occurrence(text: &mut String, occurrence: &Occurrence) -> std::fmt::Result {
     write!(
         text,
-        "{}@{} {} bytes {}..{}",
+        "{}@{} {} bytes {}..{} family={}",
         occurrence.repo,
         occurrence.revision,
         occurrence.path,
         occurrence.span[0],
-        occurrence.span[1]
+        occurrence.span[1],
+        occurrence.family
     )
 }

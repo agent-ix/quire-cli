@@ -130,7 +130,7 @@ impl Rig {
         write(
             &module,
             "node.json",
-            r#"{"type":"object","properties":{"relations":{"type":"array"}}}"#,
+            r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"relations":{"type":"array"}}}"#,
         );
         let source = temp.path().join("source");
         init(&source, "sha1");
@@ -361,7 +361,7 @@ fn human_coordinates_and_strict_exit_follow_the_full_report() {
         "As of 2026-04-01T09:00:00Z",
         member.as_str(),
         "Limits max_depth=8 max_paths=1 max_work=40",
-        "Result partial (1 paths)",
+        "Result partial (paths=1)",
         "Path ix://test/source/READER",
         "reads-record forward -> ix://test/destination/DATASET",
         span.as_str(),
@@ -387,7 +387,7 @@ fn human_coordinates_and_strict_exit_follow_the_full_report() {
     assert_eq!(complete_strict.stdout, complete.stdout);
     let complete = String::from_utf8(complete.stdout).unwrap();
     assert!(complete.contains("Scope TenantA\n"));
-    assert!(complete.contains("Result complete (0 paths)"));
+    assert!(complete.contains("Result complete (paths=0)"));
     request["scope"] = json!("tenanta");
     request["members"][0]["coverage"] = json!("partial");
     let partial = rig.run(&request, &[]);
@@ -397,7 +397,7 @@ fn human_coordinates_and_strict_exit_follow_the_full_report() {
     assert_eq!(partial_strict.stdout, partial.stdout);
     let partial = String::from_utf8(partial.stdout).unwrap();
     assert!(partial.contains("Scope tenanta\n"));
-    assert!(partial.contains("Result partial (0 paths)"));
+    assert!(partial.contains("Result partial (paths=0)"));
 }
 
 #[test]
