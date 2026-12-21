@@ -355,6 +355,7 @@ fn assert_object_shape(value: &Value, encoded: &str, marker: &str, expected: &[&
 
 #[test]
 #[trace("FR-046-AC-1", "FR-046-AC-2", "FR-046-AC-5", "FR-046-AC-6")]
+#[trace("FR-050-AC-5")]
 fn emits_the_canonical_health_flow_envelope_from_generic_relation_facts() {
     let (temp, scope) = world(
         "sourceEnd:\n  type: ix://agent-ix/health-flow-fixture/PORT-SOURCE\ntargetEnd:\n  type: ix://agent-ix/health-flow-fixture/PORT-TARGET\n",
@@ -583,6 +584,7 @@ fn health_flow_projection_keeps_valid_flow_and_reports_dropped_relation() {
 
 #[test]
 #[trace("FR-044-AC-5", "FR-044-AC-7")]
+#[trace("FR-050-AC-5")]
 fn flow_mode_passes_through_generic_engine_report_and_applies_strict_exit() {
     let (temp, scope) = world(
         "sourceEnd:\n  type: ix://agent-ix/health-flow-fixture/PORT-SOURCE\ntargetEnd:\n  type: ix://agent-ix/health-flow-fixture/PORT-TARGET\n",

@@ -251,6 +251,7 @@ fn human_output_prints_elements_gaps_and_a_summary_equal_to_the_json() {
 #[trace("FR-041-AC-1")]
 #[trace("FR-041-AC-4")]
 #[trace("FR-041-AC-10")]
+#[trace("FR-050-AC-5")]
 #[test]
 fn worked_example_matches_its_snapshots() {
     let world = World::new(DESIGN);

@@ -102,6 +102,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "assert_cmd"
 version = "2.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -177,6 +183,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
 dependencies = [
  "generic-array",
+]
+
+[[package]]
+name = "block-buffer"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
+dependencies = [
+ "hybrid-array",
 ]
 
 [[package]]
@@ -286,6 +301,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpufeatures"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -327,6 +351,15 @@ checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
 dependencies = [
  "generic-array",
  "typenum",
+]
+
+[[package]]
+name = "crypto-common"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+dependencies = [
+ "hybrid-array",
 ]
 
 [[package]]
@@ -396,8 +429,18 @@ version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
- "block-buffer",
- "crypto-common",
+ "block-buffer 0.10.4",
+ "crypto-common 0.1.7",
+]
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer 0.12.3",
+ "crypto-common 0.2.2",
 ]
 
 [[package]]
@@ -682,6 +725,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "gix-config"
+version = "0.62.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e11ccf82e9630c4e7befbae07cbe90e79de61dc73a34448c2dec70a13da9ebf"
+dependencies = [
+ "bstr",
+ "gix-config-value",
+ "gix-error",
+ "gix-glob",
+ "gix-parallel",
+ "gix-path",
+ "gix-ref",
+ "gix-sec",
+ "gix-trace",
+ "gix-utils",
+ "smallvec",
+ "unicode-bom",
+]
+
+[[package]]
+name = "gix-config-value"
+version = "0.21.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6cdada8bd9c97dc6522505c08226d9c88f0a1286f2c06b9e1bf51c3bf7ad7b2b"
+dependencies = [
+ "bitflags 2.11.1",
+ "bstr",
+ "gix-error",
+ "gix-path",
+ "gix-utils",
+ "libc",
+]
+
+[[package]]
 name = "gix-date"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -768,6 +845,7 @@ dependencies = [
  "gix-error",
  "gix-utils",
  "sha1dc",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -955,6 +1033,7 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "11a9446060447e9ec58f5d333b98bed53389dfa10de5d8dd46fc76d01dfc2954"
 dependencies = [
+ "bstr",
  "fastrand",
  "getrandom 0.4.2",
  "gix-error",
@@ -1045,6 +1124,15 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
+name = "hybrid-array"
+version = "0.4.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
+dependencies = [
+ "typenum",
+]
 
 [[package]]
 name = "icu_collections"
@@ -1218,11 +1306,6 @@ dependencies = [
 name = "ix-trace-rs"
 version = "0.1.0"
 source = "git+https://github.com/agent-ix/ix-trace-rs?rev=2ce4ebf47f726b9d76388220545cd0abda8a5cfb#2ce4ebf47f726b9d76388220545cd0abda8a5cfb"
-
-[[package]]
-name = "ix-trace-rs"
-version = "0.1.2"
-source = "git+https://github.com/agent-ix/ix-trace-rs?tag=v0.1.2#e29cc07f70394ff018884d12406c1e150bded5f4"
 
 [[package]]
 name = "ix-trace-rs"
@@ -1728,6 +1811,7 @@ dependencies = [
  "clap",
  "crc32fast",
  "gix-attributes",
+ "gix-config",
  "gix-diff",
  "gix-discover",
  "gix-glob",
@@ -1737,6 +1821,7 @@ dependencies = [
  "gix-odb",
  "gix-ref",
  "glob",
+ "ignore",
  "ix-cli-kit",
  "ix-trace-rs 0.1.0",
  "jsonschema 0.18.3",
@@ -1746,7 +1831,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "tempfile",
  "time",
  "toml",
@@ -1757,17 +1842,17 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.70.0#df2b2bbf2f6263f0c0e4665e1097371d73ff2a00"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.72.0#eeb122d58f7ebf1023e50d7890d76696f8447687"
 dependencies = [
  "quire-code-parse",
 ]
 
 [[package]]
 name = "quire-code-parse"
-version = "0.2.4"
-source = "git+https://github.com/agent-ix/quire-code-rs?tag=v0.2.4#7fcd25576d1b090dc039a7bceb092a9e73b3c373"
+version = "0.4.0"
+source = "git+https://github.com/agent-ix/quire-code-rs?tag=v0.4.0#edc58861094d15d9ecd6942f06924923ab37fc78"
 dependencies = [
- "ix-trace-rs 0.1.2",
+ "ix-trace-rs 0.1.3",
  "thiserror",
  "tree-sitter",
  "tree-sitter-bash",
@@ -1804,8 +1889,8 @@ dependencies = [
 
 [[package]]
 name = "quire-rs"
-version = "0.70.0"
-source = "git+https://github.com/agent-ix/quire-rs?tag=v0.70.0#df2b2bbf2f6263f0c0e4665e1097371d73ff2a00"
+version = "0.72.0"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.72.0#eeb122d58f7ebf1023e50d7890d76696f8447687"
 dependencies = [
  "agent-ix-semantic-schema",
  "globset",
@@ -1818,6 +1903,7 @@ dependencies = [
  "quire-code-extraction",
  "rayon",
  "regex",
+ "saphyr-parser",
  "serde",
  "serde_json",
  "thiserror",
@@ -1976,6 +2062,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "saphyr-parser"
+version = "0.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0b1b76852c5643f558e7347e4de549474c3ecb7154295a189f4668428c1b453"
+dependencies = [
+ "arraydeque",
+ "thiserror",
+]
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2071,8 +2167,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
- "cpufeatures",
- "digest",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "digest 0.11.3",
 ]
 
 [[package]]

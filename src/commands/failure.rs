@@ -3,12 +3,25 @@
 use ix_cli_kit::exit::Outcome;
 use ix_trace_rs::implements;
 use quire_cli::safety::PathError;
+use quire_rs::path_query::{PathQueryError, PathQueryErrorCode};
 
 #[derive(Debug)]
 pub(crate) struct Failure {
     outcome: Outcome,
     error: anyhow::Error,
 }
+
+/// The full payload already carries the reason for the partial outcome.
+#[derive(Debug)]
+pub(crate) struct ReportedPartial;
+
+impl std::fmt::Display for ReportedPartial {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("partial report")
+    }
+}
+
+impl std::error::Error for ReportedPartial {}
 
 impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -53,8 +66,25 @@ pub(crate) fn input(error: anyhow::Error) -> anyhow::Error {
 
 #[implements("FR-007-AC-2")]
 #[implements("FR-007-AC-8")]
+#[implements("FR-050-AC-3")]
+#[implements("FR-050-AC-4")]
 pub(crate) fn outcome(error: &anyhow::Error) -> Outcome {
     for cause in error.chain() {
+        if cause.is::<ReportedPartial>() {
+            return Outcome::Partial;
+        }
+        if let Some(error) = cause.downcast_ref::<PathQueryError>() {
+            return match error.code {
+                PathQueryErrorCode::PolicyRefusal => Outcome::Refused,
+                PathQueryErrorCode::InvalidRequest
+                | PathQueryErrorCode::InvalidPolicy
+                | PathQueryErrorCode::UnknownPolicy
+                | PathQueryErrorCode::InvalidStep
+                | PathQueryErrorCode::RevisionMismatch
+                | PathQueryErrorCode::AmbiguousSeed
+                | PathQueryErrorCode::InvalidSeed => Outcome::Invalid,
+            };
+        }
         if let Some(failure) = cause.downcast_ref::<Failure>() {
             return failure.outcome;
         }

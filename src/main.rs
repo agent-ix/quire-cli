@@ -12,6 +12,7 @@ use ix_trace_rs::implements;
 
 use ix_cli_kit::exit::Outcome;
 use ix_cli_kit::streams::{ColorChoice, Diagnostics, DiagnosticsFormat};
+use quire_rs::path_query::PathQueryError;
 
 mod commands;
 
@@ -144,6 +145,18 @@ fn main() {
     match result {
         Ok(()) => std::process::exit(i32::from(Outcome::Ok.code())),
         Err(e) => {
+            let outcome = commands::failure::outcome(&e);
+            if e.is::<commands::failure::ReportedPartial>() {
+                std::process::exit(i32::from(outcome.code()));
+            }
+            if let Some(error) = e.downcast_ref::<PathQueryError>() {
+                let outcome = if emit_path_query_error(&ctx, error).is_ok() {
+                    outcome
+                } else {
+                    Outcome::Internal
+                };
+                std::process::exit(i32::from(outcome.code()));
+            }
             // Emit the chain as a single human-readable line (or JSON
             // line) — every command translates upstream errors into
             // anyhow chains, and the leaf message carries the load-
@@ -160,7 +173,25 @@ fn main() {
                 .map(|d| d.kind())
                 .unwrap_or("QuireError");
             ix_cli_kit::streams::Record::error(kind, &msg).emit(ctx.diagnostics);
-            std::process::exit(i32::from(commands::failure::outcome(&e).code()));
+            std::process::exit(i32::from(outcome.code()));
         }
     }
+}
+
+#[implements("FR-006-AC-3")]
+#[implements("FR-050-AC-4")]
+fn emit_path_query_error(ctx: &commands::Ctx, error: &PathQueryError) -> anyhow::Result<()> {
+    let diagnostic = quire_rs::Diagnostic::from(error.clone());
+    let mut stderr = std::io::stderr().lock();
+    match ctx.diagnostics.format {
+        DiagnosticsFormat::Json => {
+            let message = serde_json::to_string(&diagnostic.to_json())?;
+            ix_cli_kit::streams::write_result(&mut stderr, &message)?;
+        }
+        DiagnosticsFormat::Human => {
+            ix_cli_kit::streams::Record::error("PathQueryError", &diagnostic.to_string())
+                .write(ctx.diagnostics, &mut stderr)?;
+        }
+    }
+    Ok(())
 }

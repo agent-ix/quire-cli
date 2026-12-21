@@ -11,7 +11,8 @@ const LEGACY_032_046: &[u8] =
     include_bytes!("fixtures/assurance/compat/quire-cli-0.32.0-quire-rs-0.46.0.json");
 const LEGACY_033_047: &[u8] =
     include_bytes!("fixtures/assurance/compat/quire-cli-0.33.0-quire-rs-0.47.1.json");
-const CURRENT_052_062: &[u8] = include_bytes!("fixtures/assurance/v1.json");
+const RELEASED_052_062: &[u8] =
+    include_bytes!("fixtures/assurance/compat/quire-cli-0.52.x-quire-rs-0.62.2.json");
 
 fn parse(bytes: &[u8]) -> Value {
     serde_json::from_slice(bytes).expect("released payload is valid JSON")
@@ -199,7 +200,7 @@ fn assert_record_population(value: &Value) {
 fn it_145_released_payloads_preserve_their_producer_identity_but_current_reader_fails_closed() {
     let legacy_032 = parse(LEGACY_032_046);
     let legacy_033 = parse(LEGACY_033_047);
-    let current = parse(CURRENT_052_062);
+    let current = parse(RELEASED_052_062);
 
     // The historical releases had the same schema and fixture inputs, and
     // their separately captured payloads therefore have identical bytes.
@@ -255,10 +256,10 @@ fn it_145_released_payloads_preserve_their_producer_identity_but_current_reader_
     );
 
     let current_export: AssuranceExport =
-        serde_json::from_slice(CURRENT_052_062).expect("current producer type");
+        serde_json::from_slice(RELEASED_052_062).expect("released producer type");
     let accepted = AcceptedAssurancePremises::from_export(&current_export);
     assert_eq!(
-        read_assurance_export(CURRENT_052_062, &accepted).expect("current shape accepted"),
+        read_assurance_export(RELEASED_052_062, &accepted).expect("released shape accepted"),
         current_export
     );
 
