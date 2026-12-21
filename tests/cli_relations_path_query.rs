@@ -312,6 +312,12 @@ fn canonical_report_matches_direct_engine_across_streams_and_checkout_changes() 
     let file = rig.invoke(&bytes, false, false, &["--json"]);
     assert_eq!(report(&file, 0), serde_json::to_value(&direct).unwrap());
     assert_eq!(file.stdout, expected);
+    let mut denial_only = request.clone();
+    denial_only["steps"] = json!([]);
+    denial_only["evidence"]["records"][0]["binding"]["hops"] = json!([]);
+    let denied = report(&rig.run(&denial_only, &["--json", "--strict"]), 0);
+    assert_eq!(denied["status"], "complete");
+    assert_eq!(denied["paths"][0]["evidence"][0]["outcome"], "deny");
     let stdin = rig.invoke(&bytes, true, false, &["--json"]);
     assert_eq!(report(&stdin, 0), serde_json::to_value(&direct).unwrap());
     assert_eq!(stdin.stdout, expected);
@@ -338,7 +344,19 @@ fn canonical_report_matches_direct_engine_across_streams_and_checkout_changes() 
 fn human_coordinates_and_strict_exit_follow_the_full_report() {
     let rig = Rig::new();
     let mut request = rig.with_evidence();
+    let uncapped = rig.run(&request, &[]);
+    assert!(uncapped.status.success(), "{}", stderr(&uncapped));
+    let uncapped = String::from_utf8(uncapped.stdout).unwrap();
+    assert!(
+        uncapped.lines().any(|line| {
+            line.starts_with("Gap dangling_target repo=test/source step=reads-record")
+                && line.contains("spec/source.md bytes ")
+                && line.ends_with("reference=ix://test/destination/MISSING")
+        }),
+        "{uncapped}"
+    );
     request["limits"]["max_paths"] = json!(1);
+    request["members"][1]["coverage"] = json!("partial");
     let direct = rig.direct(&request).unwrap();
     let ordinary = rig.run(&request, &["--json"]);
     let strict = rig.run(&request, &["--json", "--strict"]);
@@ -366,7 +384,7 @@ fn human_coordinates_and_strict_exit_follow_the_full_report() {
         "reads-record forward -> ix://test/destination/DATASET",
         span.as_str(),
         "Evidence authority filament decision-42@review-2 outcome=deny",
-        "Gap dangling_target",
+        "Gap partial_source repo=test/destination",
         "Truncation max_paths",
     ];
     let mut remaining = human.as_str();
@@ -380,6 +398,7 @@ fn human_coordinates_and_strict_exit_follow_the_full_report() {
 
     // A readable seed without outgoing relationships yields zero matches.
     request["seeds"] = json!(["ix://test/destination/DATASET"]);
+    request["members"][1]["coverage"] = json!("complete");
     let complete = rig.run(&request, &[]);
     let complete_strict = rig.run(&request, &["--strict"]);
     assert!(complete.status.success());
