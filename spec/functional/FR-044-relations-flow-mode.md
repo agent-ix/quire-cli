@@ -20,6 +20,9 @@ relationships:
 
 ## Description
 
+The separate [FR-050 path query mode](./FR-050-relations-path-query-mode.md)
+has its own request, report and exit rules.
+
 `quire relations` ([FR-030](./FR-030-relations-subcommand.md)) SHALL accept `--flow`, which renders
 the flow report of quire-rs [FR-096](ix://agent-ix/quire-rs/spec/functional/FR-096): the loaded modules' `flow_rules`,
 the facts they were evaluated over, keyed by the archetype names those rules declare, and one denial

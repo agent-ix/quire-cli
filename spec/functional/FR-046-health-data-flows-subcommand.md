@@ -20,6 +20,9 @@ relationships:
 
 ## Description
 
+The separate [FR-050 path query mode](./FR-050-relations-path-query-mode.md)
+returns generic path witnesses and leaves this projection's contract intact.
+
 The CLI SHALL expose a `health-data-flows` record through
 `quire relations --health-data-flows`, so a consumer can obtain health-classified
 connection facts from the declared architecture corpus. The CLI SHALL build the
