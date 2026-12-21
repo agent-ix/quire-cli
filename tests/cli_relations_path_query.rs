@@ -499,6 +499,51 @@ fn member_mapping_is_required_only_for_available_members() {
     );
 }
 
+#[test]
+#[trace("FR-050-AC-1", "FR-030-AC-30")]
+fn path_queries_keep_explicit_dependency_modules_ahead_of_installed_copies() {
+    let rig = Rig::new();
+    write(
+        &rig.module,
+        "manifest.yaml",
+        &format!("{MANIFEST}\ndepends_on:\n- name: paths-provider\n  version_range: ^1.0.0\n"),
+    );
+    let explicit = rig.temp.path().join("explicit");
+    let installed = rig.temp.path().join("installed");
+    let provider = r#"
+name: paths-provider
+manifest_version: 1.0.0
+version: 1.0.0
+artifact_types: []
+semantic:
+  package: test/provider
+  contract_version: 1.0.0
+  exports: []
+  targets: [json-schema, markdown]
+  mappings: []
+"#;
+    write(&explicit, "manifest.yaml", provider);
+    write(&installed, "provider/manifest.yaml", provider);
+    let mut request = rig.request();
+    for member in request["members"].as_array_mut().unwrap() {
+        member["coverage"] = json!("unavailable");
+    }
+    write(rig.temp.path(), "request.json", &request.to_string());
+    let output = common::quire()
+        .env("IX_HOME", rig.temp.path().join("ix-home"))
+        .env("IX_FILAMENT_MODULES_PATH", &installed)
+        .env_remove("IX_SCHEMA_PATH")
+        .args(["relations", "--json", "--path-query"])
+        .arg(rig.temp.path().join("request.json"))
+        .arg("--module")
+        .arg(&rig.module)
+        .arg("--module")
+        .arg(explicit)
+        .output()
+        .unwrap();
+    assert_eq!(report(&output, 0)["schema"], "quire.path-report/v1");
+}
+
 #[cfg(unix)]
 #[test]
 #[trace("FR-050-AC-4")]

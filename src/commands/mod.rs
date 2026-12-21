@@ -259,8 +259,10 @@ struct DeclaredModuleDependency {
 /// closure. The engine must see explicit roots and providers in one load so
 /// module vocabularies participate in its ordinary merge and diagnostics.
 #[implements("FR-030-AC-30")]
+#[implements("FR-050-AC-1")]
 fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let mut available = BTreeSet::new();
+    let mut available_modules = BTreeSet::new();
     let mut pending = BTreeSet::new();
     let mut module_dependencies = BTreeSet::new();
     for root in roots.iter() {
@@ -268,6 +270,7 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
             if let Some(package) = module.package {
                 available.insert((package, module.version.clone()));
             }
+            available_modules.insert((module.name, module.version));
             pending.extend(module.imports);
             module_dependencies.extend(
                 module
@@ -321,6 +324,7 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
             roots.push(provider.root.clone());
         }
         available.insert(dependency);
+        available_modules.insert((provider.name.clone(), provider.version.clone()));
         pending.extend(
             provider
                 .imports
@@ -337,11 +341,20 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
         let requirement = semver::VersionReq::parse(&version_range).with_context(|| {
             format!("invalid depends_on version range '{version_range}' for {name}")
         })?;
-        let provider = candidates.iter().find(|module| {
-            module.name == name
-                && semver::Version::parse(&module.version)
+        let matches = |module_name: &str, version: &str| {
+            module_name == name
+                && semver::Version::parse(version)
                     .is_ok_and(|version| requirement.matches(&version))
-        });
+        };
+        if available_modules
+            .iter()
+            .any(|(module_name, version)| matches(module_name, version))
+        {
+            continue;
+        }
+        let provider = candidates
+            .iter()
+            .find(|module| matches(&module.name, &module.version));
         let Some(provider) = provider else {
             let requiring = roots
                 .iter()
@@ -358,6 +371,7 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
         if !roots.iter().any(|root| root == &provider.root) {
             roots.push(provider.root.clone());
         }
+        available_modules.insert((provider.name.clone(), provider.version.clone()));
         module_dependencies.extend(
             provider
                 .dependencies
