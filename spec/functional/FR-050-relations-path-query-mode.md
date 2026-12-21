@@ -92,13 +92,13 @@ bytes. It SHALL exclude worktree changes and untracked files. The CLI SHALL
 read each snapshot without a checkout, repository writes, network access
 or live evidence producers.
 
-When a commit's root or `spec/` tree object is unavailable, the loader
-SHALL supply unavailable coverage for that member, producing an FR-103
-`missing_member` gap. When the loader can read the document root but
-cannot read a tracked subtree or document needed by corpus loading, the
-loader SHALL supply partial coverage and retain all usable documents from
-the pinned commit. The engine then reports `partial_source` and keeps
-the paths it can establish, even if the request declared complete coverage.
+If the commit root or `spec/` tree object is unavailable, then the CLI SHALL
+supply unavailable coverage for that member. The engine reports an FR-103
+`missing_member` gap. If a tracked child subtree or document needed for corpus
+loading is unavailable under a readable document root, then the CLI SHALL
+supply partial coverage and retain all usable documents from the pinned
+commit. The engine reports `partial_source` and keeps the paths it can
+establish even if the request declared complete coverage.
 Explicit path safety and input permission refusals still exit 2.
 
 The CLI delegates seed resolution, policy and
