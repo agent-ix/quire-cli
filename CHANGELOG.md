@@ -19,9 +19,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### Changed
 
-- Adopt quire-rs 0.70.0 (tag `v0.70.0`), which embeds the enterprise domain
-  profile 2.0.0 with the generic classification levels `public`, `internal`,
-  `confidential` and `restricted` beside profile 1.0.0 (PLAT-2347).
+- Adopt quire-rs 0.72.0 (tag `v0.72.0`) for typed path queries, resolved
+  declaration locations, and scoped evidence joins (PLAT-2445).
+- The engine includes enterprise domain profile 2.0.0 with the generic
+  classification levels `public`, `internal`, `confidential` and
+  `restricted` beside profile 1.0.0 (PLAT-2347).
 
 ## [0.57.0] — 2026-12-16
 
