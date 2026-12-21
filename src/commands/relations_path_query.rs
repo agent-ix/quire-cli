@@ -1,5 +1,6 @@
 //! FR-050 path-query input, execution, and report rendering.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::io::{self, Read};
@@ -13,7 +14,10 @@ use quire_rs::path_query::{
     PathQueryRequest, QueryMember, ReportStatus, SnapshotMember,
 };
 use quire_rs::semantic::contract::DataSchemaForm;
+use quire_rs::semantic::embedded::MODULE_SCHEMA_BASE;
+use quire_rs::semantic::module_schema_documents;
 use quire_rs::{CorpusMember, Diagnostic, PathTraversalReason, Spec};
+use serde_json::Value;
 
 use super::corpus_input::RepoArg;
 use super::relations::Args;
@@ -96,45 +100,24 @@ fn read_request(path: Option<PathBuf>) -> anyhow::Result<PathQueryRequest> {
 
 #[implements("FR-050-AC-4")]
 fn validate_module_contents(root: &Path) -> anyhow::Result<()> {
-    // Check explicit modules before the registry or provider discovery opens
-    // any manifest, schema or other module file.
-    let input_error = |error| module_input_error(root, error);
-    let mut directories = vec![root.to_path_buf()];
-    while let Some(dir) = directories.pop() {
-        let mut entries = std::fs::read_dir(dir)
-            .map_err(input_error)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(input_error)?;
-        entries.sort_unstable_by_key(std::fs::DirEntry::file_name);
-        for entry in entries {
-            let kind = entry.file_type().map_err(input_error)?;
-            let path = entry.path();
-            if kind.is_dir() {
-                directories.push(path);
-            } else if kind.is_symlink() {
-                let target = path.canonicalize().map_err(input_error)?;
-                if !target.starts_with(root) {
-                    let relative = path.strip_prefix(root).unwrap_or(&path);
-                    return Err(module_path_refusal(
-                        relative,
-                        PathTraversalReason::SymlinkEscape,
-                    ));
-                }
-            }
-        }
-    }
-    let manifest = root.join("manifest.yaml");
-    if !std::fs::metadata(&manifest).map_err(input_error)?.is_file() {
-        return Err(safety::PathError::NotAFile(manifest.display().to_string()).into());
-    }
-    let bytes = std::fs::read(&manifest).map_err(|error| module_input_error(&manifest, error))?;
+    let Some(bytes) = read_module_file(root, Path::new("manifest.yaml"))? else {
+        return Ok(());
+    };
     let Ok(manifest) = quire_rs::loader::manifest::parse_manifest(&bytes) else {
         // The registry reports malformed declarations with their module context.
         return Ok(());
     };
+    let imports: Vec<_> = manifest
+        .semantic
+        .as_ref()
+        .and_then(|semantic| semantic.get("imports"))
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|imports| imports.keys().map(String::as_str))
+        .collect();
     for archetype in manifest.all_archetypes() {
         if let Some(path) = &archetype.frontmatter_schema_ref {
-            check_module_schema_file(root, path)?;
+            check_module_schema_file(root, path, SchemaKind::Frontmatter)?;
         }
         if manifest.semantic.is_some() {
             if let Some(DataSchemaForm::Reference(reference)) = archetype
@@ -142,7 +125,11 @@ fn validate_module_contents(root: &Path) -> anyhow::Result<()> {
                 .as_ref()
                 .map(quire_rs::semantic::reference_form)
             {
-                check_module_schema_file(root, Path::new(&reference.schema))?;
+                check_module_schema_file(
+                    root,
+                    Path::new(&reference.schema),
+                    SchemaKind::Semantic(&imports),
+                )?;
             }
             if let Some(schema) = archetype
                 .record_validation
@@ -150,7 +137,7 @@ fn validate_module_contents(root: &Path) -> anyhow::Result<()> {
                 .and_then(|value| value.get("schema"))
                 .and_then(serde_json::Value::as_str)
             {
-                check_module_schema_file(root, Path::new(schema))?;
+                check_module_schema_file(root, Path::new(schema), SchemaKind::Semantic(&imports))?;
             }
         }
     }
@@ -172,10 +159,75 @@ fn module_path_refusal(path: &Path, reason: PathTraversalReason) -> anyhow::Erro
     .into()
 }
 
-/// Preserve filesystem permission errors before the registry turns a schema
-/// read failure into a module diagnostic string.
+enum SchemaKind<'a> {
+    Frontmatter,
+    Semantic(&'a [&'a str]),
+}
+
+/// Use the engine's offline schema walk with a reader that retains typed I/O
+/// errors. The registry supplies diagnostics for schema and reference errors.
 #[implements("FR-050-AC-4")]
-fn check_module_schema_file(root: &Path, relative: &Path) -> anyhow::Result<()> {
+fn check_module_schema_file(
+    root: &Path,
+    relative: &Path,
+    kind: SchemaKind<'_>,
+) -> anyhow::Result<()> {
+    let Some(bytes) = read_module_file(root, relative)? else {
+        return Ok(());
+    };
+    let (schema_bytes, packages) = match kind {
+        SchemaKind::Frontmatter => (
+            bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes),
+            &[][..],
+        ),
+        SchemaKind::Semantic(packages) => (bytes.as_slice(), packages),
+    };
+    let Ok(schema) = serde_json::from_slice::<Value>(schema_bytes) else {
+        return Ok(());
+    };
+    if matches!(kind, SchemaKind::Semantic(_))
+        && schema.get("$schema").and_then(Value::as_str)
+            != Some("https://json-schema.org/draft/2020-12/schema")
+    {
+        return Ok(());
+    }
+    let module_base = schema
+        .get("$id")
+        .and_then(Value::as_str)
+        .and_then(|id| id.rfind('/').map(|slash| &id[..=slash]))
+        .unwrap_or_default();
+    let imports: Vec<_> = packages
+        .iter()
+        .map(|package| format!("{MODULE_SCHEMA_BASE}{package}/"))
+        .filter(|base| !module_base.starts_with(base.as_str()))
+        .collect();
+    let directory = relative.parent().unwrap_or_else(|| Path::new(""));
+    let input_failure = OnceCell::new();
+    let siblings = |url: &str| {
+        // Imported schemas are resolved by their provider module. Passing an
+        // empty base to the walker supplies the whole URL to this callback,
+        // so it can distinguish those imports before opening local files.
+        if imports.iter().any(|base| url.starts_with(base.as_str())) {
+            return Some(Ok(Value::Bool(true)));
+        }
+        let name = url.strip_prefix(module_base)?;
+        match read_module_file(root, &directory.join(name)) {
+            Ok(Some(bytes)) => {
+                Some(serde_json::from_slice(&bytes).map_err(|error| error.to_string()))
+            }
+            Ok(None) => None,
+            Err(error) => {
+                let message = error.to_string();
+                let _ = input_failure.set(error);
+                Some(Err(message))
+            }
+        }
+    };
+    let _ = module_schema_documents(&schema, &siblings, "");
+    input_failure.into_inner().map_or(Ok(()), Err)
+}
+
+fn read_module_file(root: &Path, relative: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     if relative
         .components()
         .any(|part| part == Component::ParentDir)
@@ -194,7 +246,7 @@ fn check_module_schema_file(root: &Path, relative: &Path) -> anyhow::Result<()> 
     let path = root.join(relative);
     let canonical = match path.canonicalize() {
         Ok(canonical) => canonical,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(module_input_error(&path, error)),
     };
     if !canonical.starts_with(root) {
@@ -209,8 +261,9 @@ fn check_module_schema_file(root: &Path, relative: &Path) -> anyhow::Result<()> 
     {
         return Err(safety::PathError::NotAFile(path.display().to_string()).into());
     }
-    std::fs::File::open(canonical).map_err(|error| module_input_error(&path, error))?;
-    Ok(())
+    std::fs::read(canonical)
+        .map(Some)
+        .map_err(|error| module_input_error(&path, error))
 }
 
 #[implements("FR-050-AC-4")]

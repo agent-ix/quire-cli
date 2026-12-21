@@ -610,6 +610,75 @@ fn an_unreadable_declared_module_schema_exits_two() {
     assert_eq!(unused.stdout, readable.stdout);
 }
 
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-4", "FR-006-AC-1")]
+fn unreadable_module_local_schema_refs_exit_two_at_each_depth() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let rig = Rig::new();
+    let base = "https://schemas.agent-ix.org/test/paths/1.0.0";
+    let dialect = "https://json-schema.org/draft/2020-12/schema";
+    for (name, schema) in [
+        (
+            "node.json",
+            json!({
+                "$schema": dialect, "$id": format!("{base}/node.json"), "type": "object",
+                "properties": {"relations": {"$ref": format!("{base}/sibling.json#/$defs/relations")}}
+            }),
+        ),
+        (
+            "sibling.json",
+            json!({
+                "$schema": dialect, "$id": format!("{base}/sibling.json"),
+                "$defs": {"relations": {"$ref": format!("{base}/nested/leaf.json")}}
+            }),
+        ),
+        (
+            "nested/leaf.json",
+            json!({
+                "$schema": dialect, "$id": format!("{base}/nested/leaf.json"), "type": "array"
+            }),
+        ),
+    ] {
+        write(&rig.module, name, &schema.to_string());
+    }
+    let request = rig.request();
+    let readable = rig.run(&request, &["--json"]);
+    report(&readable, 0);
+    for name in ["sibling.json", "nested/leaf.json"] {
+        let path = rig.module.join(name);
+        let permissions = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(
+            fs::File::open(&path).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        let refused = rig.run(&request, &["--json"]);
+        fs::set_permissions(path, permissions).unwrap();
+        assert!(failure(&refused, 2).contains(name), "{name}");
+    }
+
+    let unused = rig.module.join("nested/unused.json");
+    write(&rig.module, "nested/unused.json", "{}");
+    fs::set_permissions(unused, fs::Permissions::from_mode(0o000)).unwrap();
+    let still_readable = rig.run(&request, &["--json"]);
+    report(&still_readable, 0);
+    assert_eq!(still_readable.stdout, readable.stdout);
+
+    write(
+        &rig.module,
+        "nested/leaf.json",
+        &json!({
+            "$schema": dialect, "$id": format!("{base}/nested/leaf.json"),
+            "$ref": format!("{base}/sibling.json#/$defs/relations")
+        })
+        .to_string(),
+    );
+    let cyclic = rig.run(&request, &["--json"]);
+    assert!(failure(&cyclic, 3).contains("semantic.schema-ref-cycle"));
+}
+
 #[test]
 #[trace("FR-050-AC-5")]
 fn conflicts_name_path_query_and_the_other_mode() {
