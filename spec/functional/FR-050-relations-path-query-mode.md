@@ -11,8 +11,10 @@ relationships:
     type: "extends"
   - target: "ix://agent-ix/quire-cli/spec/functional/FR-046"
     type: "extends"
-  - target: "ix://agent-ix/quire-rs/spec/functional/FR-103"
+  - target: "ix://agent-ix/quire-cli/spec/functional/FR-006"
     type: "requires"
+  - target: "ix://agent-ix/quire-rs/spec/functional/FR-103"
+    type: "implements"
 ---
 
 # FR-050: quire relations path query mode
@@ -31,8 +33,10 @@ quire relations --path-query <FILE|-> --module <PATH> [--module <PATH>]...
                 [--repo <ORG/REPO>=<DIR>]... [--json [--pretty]] [--strict]
 ```
 
-- `--path-query` occurs exactly once and reads one UTF-8
-  `quire.path-query/v1` object from a file, or from stdin for `-`.
+- `--path-query` occurs exactly once. When its value is `-`, the CLI SHALL
+  read stdin to EOF as one unit under [FR-006](./FR-006-io-contract.md).
+  The file or stdin bytes must contain exactly one UTF-8
+  `quire.path-query/v1` JSON object and optional surrounding JSON whitespace.
   All seeds, steps, policy, scope, time, source pins, evidence and limits
   are properties of that object.
 - Each `--repo` maps a requested member identity to an explicit local Git
@@ -46,7 +50,8 @@ quire relations --path-query <FILE|-> --module <PATH> [--module <PATH>]...
   using `<commit tree>/spec` as the document root and the commit tree root for
   repo-relative resolution. An unavailable local commit is a
   `missing_member` gap. A supplied id resolving to a non-commit is invalid.
-  An available commit without `spec/` is an invalid document root.
+  A readable commit root that establishes that `spec/` is absent or is
+  an entry other than a tree is an invalid document root.
 - At least one `--module` is required. Module selection follows the explicit
   roots and dependency resolution in [FR-030](./FR-030-relations-subcommand.md).
   The engine SHALL resolve the exact policy version and validate it against
@@ -64,8 +69,9 @@ quire relations --path-query <FILE|-> --module <PATH> [--module <PATH>]...
   one newline. Compact encoding is the default. `--pretty` uses two-space
   indentation. Embedded evidence and source locations retain their engine
   values and ordering.
-- The default human report SHALL state the policy id and version, scoped
-  snapshot revisions and coverage, as-of time, limits and result status.
+- The default human report SHALL state the policy id and version, the
+  literal case-sensitive `scope`, snapshot revisions and coverage, as-of
+  time, limits and result status.
   Use one block per witness, starting at its qualified seed, then one line
   per hop with step name, direction, reached address, and source repo,
   revision, path and byte span. Show each joined native record's kind,
@@ -84,7 +90,18 @@ against each supplied commit snapshot. It SHALL read the commit's local
 objects and apply the same corpus inclusion and resolution rules to those
 bytes. It SHALL exclude worktree changes and untracked files. The CLI SHALL
 read each snapshot without a checkout, repository writes, network access
-or live evidence producers. The CLI delegates seed resolution, policy and
+or live evidence producers.
+
+When a commit's root or `spec/` tree object is unavailable, the loader
+SHALL supply unavailable coverage for that member, producing an FR-103
+`missing_member` gap. When the loader can read the document root but
+cannot read a tracked subtree or document needed by corpus loading, the
+loader SHALL supply partial coverage and retain all usable documents from
+the pinned commit. The engine then reports `partial_source` and keeps
+the paths it can establish, even if the request declared complete coverage.
+Explicit path safety and input permission refusals still exit 2.
+
+The CLI delegates seed resolution, policy and
 step validation, traversal, sorting, joins and completeness to quire-rs.
 
 The CLI SHALL classify outcomes by [FR-007](./FR-007-exit-codes.md):
@@ -97,9 +114,13 @@ The CLI SHALL classify outcomes by [FR-007](./FR-007-exit-codes.md):
 | 3 | Empty | Invalid argv, request, source identity, module, or other engine request error. Ambiguous seed candidates appear in the diagnostic. |
 | 4 | No successful report | Unexpected engine, serialization or output I/O failure. A failed output write may leave a partial byte stream. |
 
-Fatal diagnostics go to stderr. An engine fatal diagnostic begins with its
-stable error code followed by the subject and, for `ambiguous_seed`, all
-sorted candidates. Successful report emission keeps diagnostics off stdout.
+Fatal diagnostics go to stderr using FR-006. In human format, an engine
+fatal diagnostic begins with the stable error code and then presents the
+subject and, for `ambiguous_seed`, all sorted candidates. With
+`--diagnostics-format=json`, the CLI SHALL emit that failure as a
+`quire-rs::Diagnostic` JSON object with `kind` set to `PathQueryError`
+and the engine's unchanged `code`, `subject` and `candidates` fields.
+Successful report emission keeps diagnostics off stdout.
 Findings and bounds already carried by a report do not require separate
 stderr messages. A producer's deny or denied-attempt outcome leaves the
 exit code governed by the report's completeness.
@@ -113,12 +134,12 @@ retain their current inputs, rendered bytes and exit semantics.
 
 | ID | Criteria | Verification |
 |---|---|---|
-| FR-050-AC-1 | The invocation above reads the same query from a file and stdin. Compact JSON is byte-identical for an unchanged commit under repeated runs, repo argument reorder and worktree changes; pretty output parses to the same engine report. | Test |
-| FR-050-AC-2 | Human output shows qualified paths, named steps, original source spans, producer outcomes, scoped revisions, gaps and truncation in engine order. A complete empty report and a partial empty report have distinct visible status. | Test |
+| FR-050-AC-1 | With the same resolved fixture containing a joined record and a gap, compact CLI JSON matches the direct FR-103 report's canonical compact bytes plus one newline, and pretty CLI JSON decodes to that direct report. The compact bytes stay identical for file and stdin input, repeated runs, repo argument reorder and worktree changes. | Test |
+| FR-050-AC-2 | Human output shows the literal case-sensitive scope, qualified paths, named steps, original source spans, producer outcomes, scoped revisions, gaps and truncation in engine order. Two zero-path reports with different case-sensitive scope values retain those values. A complete empty report and a partial empty report have distinct visible status. | Test |
 | FR-050-AC-3 | The same capped or incomplete query emits an identical full report with and without `--strict`, exiting 1 and 0 respectively. Complete zero matches exits 0 in both forms. | Test |
-| FR-050-AC-4 | Invalid JSON, duplicate member flags, unsupported query version, bad policy or step, ambiguously addressed seed and malformed revision exit 3 with stderr diagnostics and empty stdout; the ambiguous error names each qualified candidate. A refused policy direction or path-safety refusal exits 2. | Test |
+| FR-050-AC-4 | Invalid JSON, duplicate member flags, unsupported query version, bad policy or step, ambiguous seed and malformed revision exit 3 with stderr diagnostics and empty stdout. For an ambiguous seed, the human diagnostic begins with the error code and lists the seed and sorted qualified candidates. The JSON diagnostic decodes as `PathQueryError` with the exact engine code, subject and candidate array. A refused policy direction or path-safety refusal exits 2. | Test |
 | FR-050-AC-5 | Each conflicting option exits 3 and names both flags. Invocations of the existing default, relation, design, flow and health-data modes produce their established payloads and exit statuses. | Test |
-| FR-050-AC-6 | Two readable local commits with different relations return the paths of the selected commit. A missing pinned commit produces a named partial-source gap, and no command modifies a checkout, invokes a live producer or fetches content. | Test |
+| FR-050-AC-6 | Two readable local commits with different relations return the paths of the selected commit. A missing commit or unreadable root or `spec/` tree gives `missing_member`. A readable snapshot that lacks a `spec/` tree gives exit 3. An unavailable tracked child subtree or blob under a readable document root gives `partial_source` even when the request claims completeness, and preserves a witness from readable documents. No case modifies a checkout, invokes a live producer or fetches content. | Test |
 
 ## Dependencies
 
