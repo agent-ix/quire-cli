@@ -34,11 +34,11 @@ pub(super) fn run(ctx: &Ctx, input: &str, args: &Args) -> anyhow::Result<()> {
     };
     let module_roots = super::validate_module_roots(&args.module)?;
     let repos = validate_repos(&args.repo)?;
-    let request = read_request(input)?;
-    check_mappings(request.members(), &repos)?;
     for root in &module_roots {
         validate_module_contents(root)?;
     }
+    let request = read_request(input)?;
+    check_mappings(request.members(), &repos)?;
     let registry = super::load_relation_module_roots(ctx, module_roots)?;
     if let Some(problem) = registry.failures().first() {
         invalid_request!(

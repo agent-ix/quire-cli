@@ -43,17 +43,20 @@ pub(super) fn load(
         );
     }
     let id = ObjectId::from_hex(revision.as_bytes()).map_err(failure::invalid)?;
-    let Some(store) = gix_odb::at(common.join("objects"), hash)
-        .map(Some)
-        .or_else(|error| match error.kind() {
-            io::ErrorKind::PermissionDenied => Err(failure::refused(error)),
-            _ => Ok(None),
-        })?
+    let objects = common.join("objects");
+    let Some(store) =
+        gix_odb::at(objects.as_path(), hash)
+            .map(Some)
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::PermissionDenied => Err(failure::refused(error)),
+                _ => Ok(None),
+            })?
     else {
         return Ok(None);
     };
     let reader = ObjectReader {
         store,
+        objects,
         member,
         revision,
     };
@@ -141,6 +144,7 @@ fn object_format(common: &Path) -> anyhow::Result<gix_hash::Kind> {
 
 struct ObjectReader<'a> {
     store: gix_odb::Handle,
+    objects: PathBuf,
     member: &'a str,
     revision: &'a str,
 }
@@ -152,20 +156,37 @@ impl ObjectReader<'_> {
         buffer: &'buffer mut Vec<u8>,
     ) -> anyhow::Result<Option<gix_object::Data<'buffer>>> {
         match self.store.try_find(id, buffer) {
-            Ok(object) => Ok(object.filter(|data| data.verify_checksum(id).is_ok())),
+            Ok(Some(data)) => Ok(data.verify_checksum(id).is_ok().then_some(data)),
+            Ok(None) => {
+                // The store's existence probe may see an inaccessible loose
+                // object directory as missing. Preserve an explicit refusal.
+                let hex = id.to_string();
+                let (prefix, file) = hex.split_at(2);
+                let loose = self.objects.join(prefix).join(file);
+                if let Err(error) = fs::metadata(loose) {
+                    if error.kind() == io::ErrorKind::PermissionDenied {
+                        return Err(self.object_refusal(id, error));
+                    }
+                }
+                Ok(None)
+            }
             Err(error)
                 if error
                     .downcast_any_ref::<io::Error>()
                     .is_some_and(|source| source.kind() == io::ErrorKind::PermissionDenied) =>
             {
-                Err(failure::refused(anyhow::anyhow!(
-                    "member '{}' at {}: reading Git object {id}: {error:#}",
-                    self.member,
-                    self.revision
-                )))
+                Err(self.object_refusal(id, error))
             }
             Err(_) => Ok(None),
         }
+    }
+
+    fn object_refusal(&self, id: &ObjectId, error: impl std::fmt::Display) -> anyhow::Error {
+        failure::refused(anyhow::anyhow!(
+            "member '{}' at {}: reading Git object {id}: {error:#}",
+            self.member,
+            self.revision
+        ))
     }
 
     fn tree(&self, id: &ObjectId) -> anyhow::Result<Option<Tree>> {
