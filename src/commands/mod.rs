@@ -259,7 +259,6 @@ struct DeclaredModuleDependency {
 /// closure. The engine must see explicit roots and providers in one load so
 /// module vocabularies participate in its ordinary merge and diagnostics.
 #[implements("FR-030-AC-30")]
-#[implements("FR-050-AC-1")]
 fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let mut available = BTreeSet::new();
     let mut available_modules = BTreeSet::new();
@@ -309,67 +308,61 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
         );
     }
 
-    let mut resolved = BTreeSet::new();
-    while let Some(dependency) = pending.pop_first() {
-        if !resolved.insert(dependency.clone()) || available.contains(&dependency) {
-            continue;
-        }
-        let Some(provider) = candidates.iter().find(|module| {
-            module.package.as_deref() == Some(dependency.0.as_str())
-                && module.version == dependency.1
-        }) else {
-            continue;
-        };
-        if !roots.iter().any(|root| root == &provider.root) {
-            roots.push(provider.root.clone());
-        }
-        available.insert(dependency);
-        available_modules.insert((provider.name.clone(), provider.version.clone()));
-        pending.extend(
-            provider
-                .imports
-                .iter()
-                .map(|(package, version)| (package.clone(), version.clone())),
-        );
-    }
-
+    let mut resolved_imports = BTreeSet::new();
     let mut resolved_modules = BTreeSet::new();
-    while let Some((name, version_range)) = module_dependencies.pop_first() {
-        if !resolved_modules.insert((name.clone(), version_range.clone())) {
-            continue;
-        }
-        let requirement = semver::VersionReq::parse(&version_range).with_context(|| {
-            format!("invalid depends_on version range '{version_range}' for {name}")
-        })?;
-        let matches = |module_name: &str, version: &str| {
-            module_name == name
-                && semver::Version::parse(version)
-                    .is_ok_and(|version| requirement.matches(&version))
-        };
-        if available_modules
-            .iter()
-            .any(|(module_name, version)| matches(module_name, version))
-        {
-            continue;
-        }
-        let provider = candidates
-            .iter()
-            .find(|module| matches(&module.name, &module.version));
-        let Some(provider) = provider else {
-            let requiring = roots
+    loop {
+        let provider = if let Some(dependency) = pending.pop_first() {
+            if available.contains(&dependency) || !resolved_imports.insert(dependency.clone()) {
+                continue;
+            }
+            let Some(provider) = candidates.iter().find(|module| {
+                module.package.as_deref() == Some(dependency.0.as_str())
+                    && module.version == dependency.1
+            }) else {
+                continue;
+            };
+            provider
+        } else if let Some((name, version_range)) = module_dependencies.pop_first() {
+            if !resolved_modules.insert((name.clone(), version_range.clone())) {
+                continue;
+            }
+            let requirement = semver::VersionReq::parse(&version_range).with_context(|| {
+                format!("invalid depends_on version range '{version_range}' for {name}")
+            })?;
+            let matches = |module_name: &str, version: &str| {
+                module_name == name
+                    && semver::Version::parse(version)
+                        .is_ok_and(|version| requirement.matches(&version))
+            };
+            if available_modules
                 .iter()
-                .filter_map(|root| semantic_metadata(root))
-                .find(|module| {
-                    module.dependencies.iter().any(|dependency| {
-                        dependency.name == name && dependency.version_range == version_range
+                .any(|(module_name, version)| matches(module_name, version))
+            {
+                continue;
+            }
+            let provider = candidates
+                .iter()
+                .find(|module| matches(&module.name, &module.version));
+            let Some(provider) = provider else {
+                let requiring = roots
+                    .iter()
+                    .filter_map(|root| semantic_metadata(root))
+                    .find(|module| {
+                        module.dependencies.iter().any(|dependency| {
+                            dependency.name == name && dependency.version_range == version_range
+                        })
                     })
-                })
-                .map(|module| module.name)
-                .unwrap_or_else(|| "an explicit module".to_owned());
-            anyhow::bail!("{requiring} depends on {name} ({version_range}); add --module <path> or install the module")
+                    .map(|module| module.name)
+                    .unwrap_or_else(|| "an explicit module".to_owned());
+                anyhow::bail!("{requiring} depends on {name} ({version_range}); add --module <path> or install the module")
+            };
+            provider
+        } else {
+            break;
         };
-        if !roots.iter().any(|root| root == &provider.root) {
-            roots.push(provider.root.clone());
+        roots.push(provider.root.clone());
+        if let Some(package) = &provider.package {
+            available.insert((package.clone(), provider.version.clone()));
         }
         available_modules.insert((provider.name.clone(), provider.version.clone()));
         module_dependencies.extend(

@@ -261,11 +261,17 @@ impl ObjectReader<'_> {
                 }
                 continue;
             }
-            if name.starts_with('.') || is_tree && name.starts_with("{{") && name.ends_with("}}") {
+            if is_tree && name.starts_with("{{") && name.ends_with("}}") {
                 continue;
             }
             let path = directory.path.join(child);
-            if is_ignored(&directories, &root_rules, &path, is_tree) {
+            if is_excluded(
+                &directories,
+                &root_rules,
+                &path,
+                is_tree,
+                name.starts_with('.'),
+            ) {
                 continue;
             }
             if is_tree {
@@ -336,7 +342,14 @@ struct IgnoreRules {
     gitignore: Gitignore,
 }
 
-fn is_ignored(dirs: &[Directory], root: &IgnoreRules, path: &Path, is_tree: bool) -> bool {
+#[implements("FR-050-AC-6")]
+fn is_excluded(
+    dirs: &[Directory],
+    root: &IgnoreRules,
+    path: &Path,
+    is_tree: bool,
+    hidden: bool,
+) -> bool {
     // Only pinned rules apply. As in the worktree loader, the nearest
     // .ignore match takes precedence over any .gitignore match.
     let rules = || dirs.iter().rev().map(|dir| &dir.rules).chain([root]);
@@ -344,5 +357,5 @@ fn is_ignored(dirs: &[Directory], root: &IgnoreRules, path: &Path, is_tree: bool
         .map(|rules| rules.ignore.matched(path, is_tree))
         .chain(rules().map(|rules| rules.gitignore.matched(path, is_tree)))
         .find(|matched| !matched.is_none())
-        .is_some_and(|matched| matched.is_ignore())
+        .map_or(hidden, |matched| matched.is_ignore())
 }

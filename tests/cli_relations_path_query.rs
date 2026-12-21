@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use ix_trace_rs::trace;
-use quire_rs::corpus::walk::load_documents;
+use quire_rs::corpus::walk::{load_documents, load_repo, RepoLoad};
 use quire_rs::path_query::{
-    query_paths, Coverage, PathQueryCorpus, PathQueryError, PathQueryModules, PathQueryReport,
-    PathQueryRequest, SnapshotMember,
+    query_paths, PathQueryCorpus, PathQueryError, PathQueryModules, PathQueryReport,
+    PathQueryRequest,
 };
 use quire_rs::{CorpusMember, Diagnostic, Registry, Spec};
 use serde_json::{json, Value};
@@ -210,8 +210,6 @@ impl Rig {
     }
 
     fn direct(&self, body: &Value) -> Result<PathQueryReport, PathQueryError> {
-        let registry = Registry::load_module_set(&[&self.module]).unwrap();
-        assert!(registry.failures().is_empty(), "{:?}", registry.failures());
         let make_load = |files: &[(&str, &str)]| {
             load_documents(
                 files
@@ -220,36 +218,36 @@ impl Rig {
                     .collect(),
             )
         };
+        self.direct_over(
+            body,
+            make_load(&[("spec/source.md", SOURCE)]),
+            make_load(&[("spec/dest.md", TARGET), ("spec/collision.md", SEED)]),
+        )
+    }
+
+    fn direct_over(
+        &self,
+        body: &Value,
+        source: RepoLoad,
+        destination: RepoLoad,
+    ) -> Result<PathQueryReport, PathQueryError> {
+        let request = PathQueryRequest::from_json(body.to_string().as_bytes())?;
+        let registry = Registry::load_module_set(&[&self.module]).unwrap();
+        assert!(registry.failures().is_empty(), "{:?}", registry.failures());
         let spec = Spec::from_members(vec![
             CorpusMember {
                 identity: Some("test/source".to_owned()),
-                load: make_load(&[("spec/source.md", SOURCE)]),
+                load: source,
             },
             CorpusMember {
                 identity: Some("test/destination".to_owned()),
-                load: make_load(&[("spec/dest.md", TARGET), ("spec/collision.md", SEED)]),
+                load: destination,
             },
         ])
         .unwrap();
-        let snapshots = [
-            SnapshotMember {
-                repo: "test/source".into(),
-                revision: self.source_revision.clone(),
-                coverage: Coverage::Complete,
-            },
-            SnapshotMember {
-                repo: "test/destination".into(),
-                revision: self.destination_revision.clone(),
-                coverage: Coverage::Complete,
-            },
-        ];
-        let corpus = PathQueryCorpus::from_spec(&spec, &registry, &snapshots).unwrap();
+        let corpus = PathQueryCorpus::from_spec(&spec, &registry, request.members()).unwrap();
         let modules = PathQueryModules::from_registry(&registry);
-        query_paths(
-            Some(&corpus),
-            &modules,
-            &PathQueryRequest::from_json(body.to_string().as_bytes())?,
-        )
+        query_paths(Some(&corpus), &modules, &request)
     }
 
     fn with_evidence(&self) -> Value {
@@ -519,7 +517,7 @@ fn member_mapping_is_required_only_for_available_members() {
 }
 
 #[test]
-#[trace("FR-050-AC-1", "FR-030-AC-30")]
+#[trace("FR-030-AC-30")]
 fn path_queries_keep_explicit_dependency_modules_ahead_of_installed_copies() {
     let rig = Rig::new();
     write(
@@ -577,6 +575,39 @@ fn explicit_module_refuses_a_symlink_outside_the_module_root() {
         error.contains("PathTraversal") && error.contains("node.json"),
         "{error}"
     );
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-4", "FR-006-AC-1")]
+fn an_unreadable_declared_module_schema_exits_two() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let rig = Rig::new();
+    let schema = rig.module.join("node.json");
+    let permissions = fs::metadata(&schema).unwrap().permissions();
+    let request = rig.request();
+    let readable = rig.run(&request, &["--json"]);
+    report(&readable, 0);
+
+    fs::set_permissions(&schema, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(
+        fs::File::open(&schema).unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    let refused = rig.run(&request, &["--json"]);
+    fs::set_permissions(&schema, permissions).unwrap();
+    assert!(failure(&refused, 2).contains("node.json"));
+
+    write(&rig.module, "unused.json", "{}");
+    fs::set_permissions(
+        rig.module.join("unused.json"),
+        fs::Permissions::from_mode(0o000),
+    )
+    .unwrap();
+    let unused = rig.run(&request, &["--json"]);
+    report(&unused, 0);
+    assert_eq!(unused.stdout, readable.stdout);
 }
 
 #[test]
@@ -638,6 +669,78 @@ fn selected_commit_controls_paths_and_worktree_is_untouched() {
     assert_eq!(
         porcelain,
         git(&rig.source, &["status", "--porcelain"], None)
+    );
+}
+
+#[test]
+#[trace("FR-050-AC-6")]
+fn tracked_whitelists_include_the_same_hidden_documents_as_the_ordinary_walk() {
+    let rig = Rig::new();
+    fs::rename(
+        rig.source.join("spec/source.md"),
+        rig.source.join("spec/.hidden-source.md"),
+    )
+    .unwrap();
+    write(
+        &rig.source,
+        "spec/.hidden-directory/.included.md",
+        &SOURCE.replace("READER", "HIDDEN"),
+    );
+    write(&rig.source, "spec/.excluded.md", SOURCE);
+    write(
+        &rig.source,
+        "spec/.gitignore",
+        ".hidden-source.md\n!.hidden-directory/\n!.hidden-directory/.included.md\n",
+    );
+    write(&rig.source, "spec/.ignore", "!.hidden-source.md\n");
+    let revision = commit(&rig.source, Some(&rig.source_revision));
+    let mut request = rig.request();
+    request["members"][0]["revision"] = json!(revision);
+    request["seeds"] = json!(["ix://test/source/READER", "ix://test/source/HIDDEN"]);
+
+    let from_ordinary_walk = |root: &Path| {
+        let load = load_repo(&root.join("spec"));
+        // Reuse the ordinary walk's membership and supply repository-relative
+        // coordinates so the report can be compared byte for byte.
+        load_documents(
+            load.documents
+                .iter()
+                .map(|doc| {
+                    (
+                        doc.path.strip_prefix(root).unwrap().to_path_buf(),
+                        doc.raw().to_owned(),
+                    )
+                })
+                .collect(),
+        )
+    };
+    let expected = rig
+        .direct_over(
+            &request,
+            from_ordinary_walk(&rig.source),
+            from_ordinary_walk(&rig.destination),
+        )
+        .unwrap();
+    let mut paths: Vec<_> = expected
+        .paths
+        .iter()
+        .map(|witness| witness.hops[0].occurrence.path.as_str())
+        .collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            "spec/.hidden-directory/.included.md",
+            "spec/.hidden-directory/.included.md",
+            "spec/.hidden-source.md",
+            "spec/.hidden-source.md",
+        ]
+    );
+    let pinned = rig.run(&request, &["--json"]);
+    report(&pinned, 0);
+    assert_eq!(
+        pinned.stdout,
+        format!("{}\n", serde_json::to_string(&expected).unwrap()).into_bytes()
     );
 }
 

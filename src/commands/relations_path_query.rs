@@ -3,15 +3,17 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
+use anyhow::Context;
 use ix_trace_rs::implements;
 use quire_cli::safety;
 use quire_rs::path_query::{
     query_paths, Coverage, Occurrence, PathHop, PathQueryCorpus, PathQueryModules, PathQueryReport,
     PathQueryRequest, QueryMember, ReportStatus, SnapshotMember,
 };
-use quire_rs::{CorpusMember, Spec};
+use quire_rs::semantic::contract::DataSchemaForm;
+use quire_rs::{CorpusMember, Diagnostic, PathTraversalReason, Spec};
 
 use super::corpus_input::RepoArg;
 use super::relations::Args;
@@ -32,14 +34,23 @@ pub(super) fn run(ctx: &Ctx, input: &str, args: &Args) -> anyhow::Result<()> {
     } else {
         Some(safety::validate_input_path("--path-query", input)?)
     };
-    let module_roots = super::validate_module_roots(&args.module)?;
+    let mut module_roots = super::validate_module_roots(&args.module)?;
     let repos = validate_repos(&args.repo)?;
     for root in &module_roots {
         validate_module_contents(root)?;
     }
     let request = read_request(input)?;
     check_mappings(request.members(), &repos)?;
-    let registry = super::load_relation_module_roots(ctx, module_roots)?;
+    let explicit_count = module_roots.len();
+    super::add_declared_module_providers(&mut module_roots).map_err(failure::invalid)?;
+    for root in module_roots.iter().skip(explicit_count) {
+        let root = root
+            .canonicalize()
+            .with_context(|| format!("resolving module '{}'", root.display()))
+            .map_err(failure::input)?;
+        validate_module_contents(&root)?;
+    }
+    let registry = super::load_module_set_roots(ctx, &module_roots)?;
     if let Some(problem) = registry.failures().first() {
         invalid_request!(
             "module load failed: {} ({})",
@@ -87,11 +98,7 @@ fn read_request(path: Option<PathBuf>) -> anyhow::Result<PathQueryRequest> {
 fn validate_module_contents(root: &Path) -> anyhow::Result<()> {
     // Check explicit modules before the registry or provider discovery opens
     // any manifest, schema or other module file.
-    let input_error = |error: io::Error| {
-        failure::input(
-            anyhow::Error::new(error).context(format!("reading --module '{}'", root.display())),
-        )
-    };
+    let input_error = |error| module_input_error(root, error);
     let mut directories = vec![root.to_path_buf()];
     while let Some(dir) = directories.pop() {
         let mut entries = std::fs::read_dir(dir)
@@ -107,12 +114,11 @@ fn validate_module_contents(root: &Path) -> anyhow::Result<()> {
             } else if kind.is_symlink() {
                 let target = path.canonicalize().map_err(input_error)?;
                 if !target.starts_with(root) {
-                    let diagnostic = quire_rs::Diagnostic::PathTraversal {
-                        argument: "--module".to_owned(),
-                        path: path.strip_prefix(root).unwrap_or(&path).to_path_buf(),
-                        reason: quire_rs::PathTraversalReason::SymlinkEscape,
-                    };
-                    return Err(safety::PathError::Traversal(diagnostic).into());
+                    let relative = path.strip_prefix(root).unwrap_or(&path);
+                    return Err(module_path_refusal(
+                        relative,
+                        PathTraversalReason::SymlinkEscape,
+                    ));
                 }
             }
         }
@@ -121,7 +127,89 @@ fn validate_module_contents(root: &Path) -> anyhow::Result<()> {
     if !std::fs::metadata(&manifest).map_err(input_error)?.is_file() {
         return Err(safety::PathError::NotAFile(manifest.display().to_string()).into());
     }
-    std::fs::File::open(manifest).map_err(input_error)?;
+    let bytes = std::fs::read(&manifest).map_err(|error| module_input_error(&manifest, error))?;
+    let Ok(manifest) = quire_rs::loader::manifest::parse_manifest(&bytes) else {
+        // The registry reports malformed declarations with their module context.
+        return Ok(());
+    };
+    for archetype in manifest.all_archetypes() {
+        if let Some(path) = &archetype.frontmatter_schema_ref {
+            check_module_schema_file(root, path)?;
+        }
+        if manifest.semantic.is_some() {
+            if let Some(DataSchemaForm::Reference(reference)) = archetype
+                .data_schema
+                .as_ref()
+                .map(quire_rs::semantic::reference_form)
+            {
+                check_module_schema_file(root, Path::new(&reference.schema))?;
+            }
+            if let Some(schema) = archetype
+                .record_validation
+                .as_ref()
+                .and_then(|value| value.get("schema"))
+                .and_then(serde_json::Value::as_str)
+            {
+                check_module_schema_file(root, Path::new(schema))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn module_input_error(path: &Path, error: io::Error) -> anyhow::Error {
+    failure::input(
+        anyhow::Error::new(error).context(format!("reading --module '{}'", path.display())),
+    )
+}
+
+fn module_path_refusal(path: &Path, reason: PathTraversalReason) -> anyhow::Error {
+    safety::PathError::Traversal(Diagnostic::PathTraversal {
+        argument: "--module".to_owned(),
+        path: path.to_path_buf(),
+        reason,
+    })
+    .into()
+}
+
+/// Preserve filesystem permission errors before the registry turns a schema
+/// read failure into a module diagnostic string.
+#[implements("FR-050-AC-4")]
+fn check_module_schema_file(root: &Path, relative: &Path) -> anyhow::Result<()> {
+    if relative
+        .components()
+        .any(|part| part == Component::ParentDir)
+    {
+        return Err(module_path_refusal(
+            relative,
+            PathTraversalReason::DotDotSegment,
+        ));
+    }
+    if relative.has_root() || matches!(relative.components().next(), Some(Component::Prefix(_))) {
+        return Err(module_path_refusal(
+            relative,
+            PathTraversalReason::EscapesModuleRoot,
+        ));
+    }
+    let path = root.join(relative);
+    let canonical = match path.canonicalize() {
+        Ok(canonical) => canonical,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(module_input_error(&path, error)),
+    };
+    if !canonical.starts_with(root) {
+        return Err(module_path_refusal(
+            relative,
+            PathTraversalReason::SymlinkEscape,
+        ));
+    }
+    if !std::fs::metadata(&canonical)
+        .map_err(|error| module_input_error(&path, error))?
+        .is_file()
+    {
+        return Err(safety::PathError::NotAFile(path.display().to_string()).into());
+    }
+    std::fs::File::open(canonical).map_err(|error| module_input_error(&path, error))?;
     Ok(())
 }
 

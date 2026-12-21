@@ -26,7 +26,7 @@ fn write_module(root: &std::path::Path, name: &str, manifest: &str) {
 
 #[trace("FR-030-AC-27", "FR-030-AC-30")]
 #[test]
-fn explicit_security_module_loads_imported_edge_vocabulary_providers() {
+fn explicit_security_module_loads_mixed_transitive_dependency_providers() {
     let temp = TempDir::new().expect("temporary directory");
     let modules = temp.path().join("modules");
     let installed = temp.path().join("installed");
@@ -47,7 +47,7 @@ semantic:
   package: agent-ix/spec-objects-security
   exports: []
   imports:
-    example/import-provider: 1.0.0
+    agent-ix/spec-artifacts-process: 0.3.0
   targets: [json-schema, markdown]
   mappings: []
   compatibility_posture: additive
@@ -160,7 +160,7 @@ traceability:
             "1.0.0",
             "agent-ix/process-common",
             "transitive_edge",
-            "",
+            "example/import-provider: 1.0.0",
         ),
     );
     let mut unrelated = provider_manifest(
