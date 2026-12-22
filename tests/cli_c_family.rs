@@ -50,6 +50,17 @@ const REQUIREMENT: &str = "---\nid: FR-001\ntype: FR\n---\n# Lamp\n\n\
     | FR-001-AC-2 | The lamp turns off. | Test |\n\
     | FR-001-AC-3 | The lamp dims. | Test |\n";
 
+/// Write each file under `dir`; the fixtures hold `module/` and `scope/`.
+fn write_tree(dir: &TempDir, files: &[(&str, &str)]) -> (String, String) {
+    for (path, content) in files {
+        let target = dir.path().join(path);
+        fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
+        fs::write(target, content).expect("write");
+    }
+    let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    (path("scope"), path("module"))
+}
+
 /// A tagged Rust test beside a Unity test in `.c`, an `implements` comment in
 /// `.h` and a GoogleTest case in `.cpp`.
 fn tree(dir: &TempDir) -> (String, String) {
@@ -74,13 +85,7 @@ fn tree(dir: &TempDir) -> (String, String) {
             "#include <gtest/gtest.h>\n\n// trace: FR-001-AC-3\nTEST(Lamp, Dims) {}\n",
         ),
     ];
-    for (path, content) in files {
-        let target = dir.path().join(path);
-        fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-        fs::write(target, content).expect("write");
-    }
-    let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
-    (path("scope"), path("module"))
+    write_tree(dir, &files)
 }
 
 fn json(args: &[&str]) -> Value {
@@ -138,4 +143,90 @@ fn coverage_and_trace_count_c_and_cpp_tags() {
     assert_eq!(implements.len(), 1, "{found}");
     assert_eq!(implements[0]["symbol"], "lamp_off", "{found}");
     assert_eq!(implements[0]["language"], "c", "{found}");
+}
+
+/// Definitions whose names a C-family reader can get wrong, a guarded header,
+/// a macro block that names a registered test, and a test that does not count.
+fn hard_tree(dir: &TempDir) -> (String, String) {
+    write_tree(
+        dir,
+        &[
+            ("module/manifest.yaml", MANIFEST),
+            ("scope/spec/FR-001.md", REQUIREMENT),
+            (
+                "scope/src/lamp.h",
+                "#ifndef LAMP_H\n#define LAMP_H\n\
+                 #ifdef __cplusplus\nextern \"C\" {\n#endif\n\
+                 // implements: FR-001-AC-1\n\
+                 static inline char *lamp_text(int id) { return 0; }\n\
+                 #ifdef __cplusplus\n}\n#endif\n#endif\n",
+            ),
+            (
+                "scope/src/lamp.cpp",
+                "struct Lamp {\n  Lamp() {}\n  ~Lamp() {}\n};\n\
+                 Lamp &get_lamp(int index) { static Lamp lamp; return lamp; }\n",
+            ),
+            // `check_led` is declared and registered, and no file defines it.
+            (
+                "scope/tests/absent.c",
+                "#include \"unity.h\"\nvoid check_led(void);\n\
+                 void helper(void) {\n  // trace: FR-001-AC-2\n  \
+                 LOG_BLOCK(check_led) { go(); }\n}\n\
+                 int main(void) { UNITY_BEGIN(); RUN_TEST(check_led); return UNITY_END(); }\n",
+            ),
+            (
+                "scope/tests/uncounted.cpp",
+                "#include <gmock/gmock.h>\n\n// trace: FR-001-AC-3\nTEST(Lamp, Dims) {}\n",
+            ),
+        ],
+    )
+}
+
+#[trace("FR-017-AC-26")]
+#[test]
+fn c_and_cpp_names_guard_and_uncounted_tests_are_reported_as_they_are() {
+    let dir = TempDir::new().expect("tempdir");
+    let (scope, module) = hard_tree(&dir);
+
+    let table = json(&["symbols", "--scope", &scope, "--json"]);
+    let names: Vec<&str> = table["symbols"]
+        .as_array()
+        .expect("symbols")
+        .iter()
+        .filter_map(|symbol| symbol["symbol"].as_str())
+        .collect();
+    for name in ["lamp_text", "Lamp.Lamp", "Lamp.~Lamp", "get_lamp"] {
+        assert!(names.contains(&name), "{name}: {table}");
+    }
+    for parameter in ["id", "index"] {
+        assert!(!names.contains(&parameter), "{parameter}: {table}");
+    }
+
+    let claims = |id: &str| {
+        json(&[
+            "trace", "--scope", &scope, "--module", &module, "--id", id, "--json",
+        ])["claims"]
+            .clone()
+    };
+    let guarded = claims("FR-001-AC-1");
+    assert_eq!(guarded["implements"][0]["symbol"], "lamp_text", "{guarded}");
+    for uncovered in ["FR-001-AC-2", "FR-001-AC-3"] {
+        let found = claims(uncovered);
+        let verifies = found["verifies"].as_array().expect("verifies");
+        assert!(verifies.is_empty(), "{uncovered}: {found}");
+    }
+
+    let out = quire()
+        .args(["coverage", "--scope", &scope, "--module", &module, "--json"])
+        .output()
+        .expect("run");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("uncounted-test: tests/uncounted.cpp:4 TEST "),
+        "{err}"
+    );
+    assert!(
+        err.contains("'check_led' does not resolve to exactly one same-file definition"),
+        "{err}"
+    );
 }

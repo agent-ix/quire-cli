@@ -14,12 +14,20 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 ### Added
 
 - C (`.c`, `.h`) and C++ (`.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`) files
-  are now read as source. `quire symbols` lists their symbols, and `coverage`,
-  `trace` and `assurance` read their trace tags. A module declares the tag
-  forms for `c` or `cpp`, each with `syntax: comment`. A C test is a Unity test
-  registered with `RUN_TEST`; a C++ test is a GoogleTest or CppUTest case
-  (PLAT-1562). Until now these files were ignored, so the same tree can report
-  more symbols and tags. `.h` is read as C, also when it holds C++.
+  are now read as source (PLAT-1562). `quire symbols` lists their symbols, and
+  `coverage`, `trace` and `assurance` read their trace tags. A module declares
+  the tag forms for `c` or `cpp`, each with `syntax: comment`.
+- A C function counts as a test when the file itself includes `unity.h` and
+  `RUN_TEST` names the function directly in the body of `main` in the same file,
+  between `UNITY_BEGIN()` and `UNITY_END()`. A runner in another file, or a
+  `RUN_TEST` in a helper or a nested block, does not count.
+- A C++ test counts when the file itself includes `gtest/gtest.h` (`TEST`,
+  `TEST_F`, `TEST_P`, `TYPED_TEST`, `TYPED_TEST_P`) or
+  `CppUTest/TestHarness.h` (`TEST`, `IGNORE_TEST`). An include through another
+  header, `gmock/gmock.h` included, does not count, and neither does a test
+  inside an `#if` or `#ifdef`. Such a test body gives an `uncounted-test`
+  warning with its file, line and cause. There is no such warning for a Unity
+  test.
 - A data-schema member can be marked `x-quire-property-field-reference`
   (PLAT-1445). With `true`, a present value must be a string naming a row of the
   same record's `## Properties`; with `"list"`, that row must also hold a list.
@@ -28,14 +36,35 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### Changed
 
-- Adopt quire-rs 0.73.0 (tag `v0.73.0`), with its `c-symbols` and `cpp-symbols`
+- Adopt quire-rs 0.73.1 (tag `v0.73.1`), with its `c-symbols` and `cpp-symbols`
   features.
+- A tree that holds C or C++ files can give different results than under 0.58.0,
+  which ignored them: more symbols and tags, and new warnings. Where the
+  specification declares trace rows and the only tests are C or C++ tests that
+  bind no trace id, `coverage` now reports `hollow-denominator`, and
+  `coverage --strict` fails.
+- `quire validate` reports a finding on a nested frontmatter member at that
+  member's own line, not at the line of its top-level key.
 - A module that already used the name `x-quire-property-field-reference` can
   now fail to load. A mark that cannot be checked is refused: a value other than
   `true` or `"list"`, a mark in a schema position the check does not read, or a
   schema document that holds the name and uses a reference or identifier
   construct the loader cannot follow. A document that validated before can now
   report a marked value that names no suitable row.
+
+### Known limits
+
+- Some C and C++ files are not read. A file in which the preprocessor splits a
+  brace so that the structure of the declarations breaks gives no symbols; the
+  usual `extern "C"` guard is read. So does a file with a declaration behind a
+  macro the grammar cannot read, such as an export macro before the return type.
+  Each is reported on stderr by file name and line. The report alone does not
+  fail `coverage --strict`, which still exits 0 when nothing else is wrong.
+- A definition whose own name cannot be read is left out with an
+  `unnamed-declaration` warning. `.h` is read as C, also when it holds C++, so a
+  C++ class in a `.h` file is reported and its members are not listed.
+- Code inside `#if 0` counts as code, as for every language.
+- Rare macro forms at file level can still be read as a definition.
 
 ## [0.58.0] — 2026-12-20
 
