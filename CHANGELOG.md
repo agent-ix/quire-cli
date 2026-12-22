@@ -9,6 +9,34 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.59.0] — 2026-12-22
+
+### Added
+
+- C (`.c`, `.h`) and C++ (`.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`) files
+  are now read as source. `quire symbols` lists their symbols, and `coverage`,
+  `trace` and `assurance` read their trace tags. A module declares the tag
+  forms for `c` or `cpp`, each with `syntax: comment`. A C test is a Unity test
+  registered with `RUN_TEST`; a C++ test is a GoogleTest or CppUTest case
+  (PLAT-1562). Until now these files were ignored, so the same tree can report
+  more symbols and tags. `.h` is read as C, also when it holds C++.
+- A data-schema member can be marked `x-quire-property-field-reference`
+  (PLAT-1445). With `true`, a present value must be a string naming a row of the
+  same record's `## Properties`; with `"list"`, that row must also hold a list.
+  `quire validate` reports a failure as `semantic.record-invalid`. A module
+  without a `semantic` block has no record, so its values are not checked.
+
+### Changed
+
+- Adopt quire-rs 0.73.0 (tag `v0.73.0`), with its `c-symbols` and `cpp-symbols`
+  features.
+- A module that already used the name `x-quire-property-field-reference` can
+  now fail to load. A mark that cannot be checked is refused: a value other than
+  `true` or `"list"`, a mark in a schema position the check does not read, or a
+  schema document that holds the name and uses a reference or identifier
+  construct the loader cannot follow. A document that validated before can now
+  report a marked value that names no suitable row.
+
 ## [0.58.0] — 2026-12-20
 
 ### Added

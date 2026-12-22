@@ -1,0 +1,141 @@
+//! C and C++ source tags through the built binary (FR-017, upstream quire-rs
+//! FR-051).
+
+mod common;
+
+use std::fs;
+
+use ix_trace_rs::trace;
+use serde_json::Value;
+use tempfile::TempDir;
+
+use common::quire;
+
+const MANIFEST: &str = r#"manifest_version: 1.0.0
+name: c-family
+version: 0.0.1
+artifact_types:
+- name: FR
+traceability:
+  trace_targets:
+  - name: acceptance-criterion
+    archetype: FR
+    section: Acceptance Criteria
+    id_column: ID
+  trace_tags:
+    markers:
+    - name: rust-trace-attribute
+      language: rust
+      pattern: '#\[trace\(((?:\s*"[^"]*"\s*,?)+)\)\]'
+      template: '#[trace({ids})]'
+    - name: c-comment
+      language: c
+      syntax: comment
+      pattern: '//\s*trace:\s*(FR-[0-9]+-AC-[0-9]+)$'
+    - name: cpp-comment
+      language: cpp
+      syntax: comment
+      pattern: '//\s*trace:\s*(FR-[0-9]+-AC-[0-9]+)$'
+    implements:
+    - name: c-implements
+      language: c
+      syntax: comment
+      pattern: '//\s*implements:\s*(FR-[0-9]+-AC-[0-9]+)$'
+"#;
+
+const REQUIREMENT: &str = "---\nid: FR-001\ntype: FR\n---\n# Lamp\n\n\
+    ## Acceptance Criteria\n\n\
+    | ID | Criteria | Verification |\n|----|----------|--------------|\n\
+    | FR-001-AC-1 | The lamp turns on. | Test |\n\
+    | FR-001-AC-2 | The lamp turns off. | Test |\n\
+    | FR-001-AC-3 | The lamp dims. | Test |\n";
+
+/// A tagged Rust test beside a Unity test in `.c`, an `implements` comment in
+/// `.h` and a GoogleTest case in `.cpp`.
+fn tree(dir: &TempDir) -> (String, String) {
+    let files = [
+        ("module/manifest.yaml", MANIFEST),
+        ("scope/spec/FR-001.md", REQUIREMENT),
+        (
+            "scope/src/lib.rs",
+            "#[trace(\"FR-001-AC-1\")]\n#[test]\nfn lamp_on() {}\n",
+        ),
+        (
+            "scope/src/lamp.h",
+            "// implements: FR-001-AC-2\nstatic inline void lamp_off(void) {}\n",
+        ),
+        (
+            "scope/tests/lamp.c",
+            "#include \"unity.h\"\n\n// trace: FR-001-AC-2\nvoid check_off(void) {}\n\n\
+             int main(void) { UNITY_BEGIN(); RUN_TEST(check_off); return UNITY_END(); }\n",
+        ),
+        (
+            "scope/tests/dim.cpp",
+            "#include <gtest/gtest.h>\n\n// trace: FR-001-AC-3\nTEST(Lamp, Dims) {}\n",
+        ),
+    ];
+    for (path, content) in files {
+        let target = dir.path().join(path);
+        fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
+        fs::write(target, content).expect("write");
+    }
+    let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    (path("scope"), path("module"))
+}
+
+fn json(args: &[&str]) -> Value {
+    let out = quire().args(args).output().expect("run");
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).expect("json")
+}
+
+#[trace("FR-017-AC-25")]
+#[test]
+fn coverage_and_trace_count_c_and_cpp_tags() {
+    let dir = TempDir::new().expect("tempdir");
+    let (scope, module) = tree(&dir);
+
+    let report = json(&["coverage", "--scope", &scope, "--module", &module, "--json"]);
+    let census = report["binding_census"].as_array().expect("binding_census");
+    for language in ["c", "cpp", "rust"] {
+        let record = census
+            .iter()
+            .find(|record| record["language"] == language)
+            .unwrap_or_else(|| panic!("no {language} census record: {report}"));
+        assert_eq!(record["bound"], 1, "{language}: {report}");
+    }
+
+    for (id, language, symbol) in [
+        ("FR-001-AC-2", "c", "check_off"),
+        ("FR-001-AC-3", "cpp", "Lamp.Dims"),
+    ] {
+        let found = json(&[
+            "trace", "--scope", &scope, "--module", &module, "--id", id, "--json",
+        ]);
+        let verifies = found["claims"]["verifies"].as_array().expect("verifies");
+        assert_eq!(verifies.len(), 1, "{found}");
+        assert_eq!(verifies[0]["language"], language, "{found}");
+        assert_eq!(verifies[0]["symbol"], symbol, "{found}");
+    }
+
+    let found = json(&[
+        "trace",
+        "--scope",
+        &scope,
+        "--module",
+        &module,
+        "--id",
+        "FR-001-AC-2",
+        "--json",
+    ]);
+    let implements = found["claims"]["implements"]
+        .as_array()
+        .expect("implements");
+    assert_eq!(implements.len(), 1, "{found}");
+    assert_eq!(implements[0]["symbol"], "lamp_off", "{found}");
+    assert_eq!(implements[0]["language"], "c", "{found}");
+}

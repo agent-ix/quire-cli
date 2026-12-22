@@ -63,7 +63,8 @@ pub struct Args {
     #[arg(long, value_enum, value_name = "FORMAT")]
     pub format: Option<OutputFormat>,
 
-    /// Report only symbols in this language (`rust`, `python`, `typescript`).
+    /// Report only symbols in this language (`rust`, `python`, `typescript`,
+    /// `shell`, `c`, `cpp`).
     #[arg(long, value_name = "LANG")]
     pub language: Option<String>,
 }
