@@ -54,17 +54,28 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### Known limits
 
-- Some C and C++ files are not read. A file in which the preprocessor splits a
-  brace so that the structure of the declarations breaks gives no symbols; the
-  usual `extern "C"` guard is read. So does a file with a declaration behind a
-  macro the grammar cannot read, such as an export macro before the return type.
-  Each is reported on stderr by file name and line. The report alone does not
-  fail `coverage --strict`, which still exits 0 when nothing else is wrong.
+For C and C++:
+
+- A requirement can still look tested or implemented when it is not, in these
+  forms:
+  - Code inside `#if 0` counts as code, as disabled code does in every language
+    that Quire reads.
+  - At file level, a macro call that looks like a definition, such as
+    `DEFINE(*check_led)(int x) { }`, or an unfinished macro followed by
+    `foreach(x, xs) { }`, can be read as a function.
+  - An `implements` comment above a pure virtual destructor
+    (`virtual ~Lamp() = 0;`) counts.
+- Many files cannot be read in full, mostly because of macros that the grammar
+  does not know, such as an export macro before the return type. In ten open
+  source trees that was 1304 of 3391 files. A file can also be unreadable where
+  a conditional splits a brace; the usual `extern "C"` guard is read. Each such
+  file is reported on stderr by name and gives no symbols, so check the warnings
+  before you rely on a coverage figure. The report alone does not fail
+  `coverage --strict`, which still exits 0 when nothing else is wrong.
 - A definition whose own name cannot be read is left out with an
-  `unnamed-declaration` warning. `.h` is read as C, also when it holds C++, so a
-  C++ class in a `.h` file is reported and its members are not listed.
-- Code inside `#if 0` counts as code, as for every language.
-- Rare macro forms at file level can still be read as a definition.
+  `unnamed-declaration` warning.
+- A file named `.h` is always read as C, also when it holds C++, so a C++ class
+  there is reported and its members are not listed.
 
 ## [0.58.0] — 2026-12-20
 
