@@ -48,7 +48,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let registry = super::load_module_registry(ctx, &module)?;
 
     if args.document != "-" {
-        safety::validate_input_path("document", &args.document)
+        safety::validate_document_path("document", &args.document)
             .with_context(|| format!("validating document '{}'", args.document))?;
     }
     let text = io::read_text(&args.document)

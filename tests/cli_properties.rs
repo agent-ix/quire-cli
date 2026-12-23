@@ -179,20 +179,6 @@ fn it096_unextractable_criteria_never_change_the_exit_code() {
     );
 }
 
-// FR-018-AC-5: path-safety applies before any load.
-#[trace("FR-018-AC-5")]
-#[test]
-fn it097_path_traversal_is_rejected() {
-    let dir = TempDir::new().expect("tempdir");
-    let m = module(&dir);
-
-    let out = quire()
-        .args(["properties", "../escape.md", "--module", &m])
-        .output()
-        .expect("run");
-    assert!(!out.status.success(), "a `..` path must be refused");
-}
-
 // FR-018-AC-7: an obligation source's `exclude:` binds THIS surface.
 // (AC-6 is the thin-boundary Inspection criterion, traced by the thin-boundary audit — not this
 // test. The citation read AC-6 while it was inert prose; binding it would have

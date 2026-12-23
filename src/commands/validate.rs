@@ -522,7 +522,7 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
     let mut warnings = 0usize;
     for (document_root, reference_root) in roots {
         let document_root =
-            safety::validate_dir_path("bundle", &document_root.display().to_string())
+            safety::validate_document_dir("bundle", &document_root.display().to_string())
                 .with_context(|| format!("validating bundle root '{}'", document_root.display()))?;
         let mut spec = quire_rs::Spec::from_repo(layout.load(&document_root));
         // quire-rs FR-076: declaring the bundle's own repo identity (the
@@ -960,7 +960,7 @@ pub(crate) fn expand_documents(
                 if !path.is_file() {
                     continue;
                 }
-                let path = safety::validate_input_path("document", &path.display().to_string())
+                let path = safety::validate_document_path("document", &path.display().to_string())
                     .with_context(|| format!("validating document '{}'", path.display()))?;
                 if seen.insert(path.clone()) {
                     inputs.push(DocumentInput::Path(path));
@@ -974,7 +974,7 @@ pub(crate) fn expand_documents(
         }
 
         let path = scoped_path(scope, raw);
-        let path = safety::validate_input_path("document", &path.display().to_string())
+        let path = safety::validate_document_path("document", &path.display().to_string())
             .with_context(|| format!("validating document '{}'", path.display()))?;
         if seen.insert(path.clone()) {
             inputs.push(DocumentInput::Path(path));

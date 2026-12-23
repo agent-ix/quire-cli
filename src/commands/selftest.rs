@@ -20,7 +20,7 @@ use ix_trace_rs::implements;
 use serde::Serialize;
 
 use crate::commands::{failure, Ctx};
-use quire_cli::io;
+use quire_cli::{io, safety};
 
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long output is still read after the runner and its group are gone.
@@ -131,6 +131,9 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     }
     if !args.run {
         bail!("choose either --list or --run");
+    }
+    if let Some(out) = &args.out {
+        safety::reject_out_traversal(&out.to_string_lossy())?;
     }
     let selected = select_cases(SELF_TEST_CASES, &args.case).map_err(failure::invalid)?;
     ensure_supported_platform(std::env::consts::OS)?;

@@ -36,7 +36,7 @@ Required arguments:
 - `<DOC|->` — positional, path to a `.md` file or `-` to read from stdin.
 
 Behavior:
-1. Path-safety check on `<DOC>` (per **[FR-005](./FR-005-path-safety.md)**) when not `-`.
+1. `<DOC>` may hold `..` ([FR-005](./FR-005-path-safety.md)).
 2. Read full document into memory.
 3. Dispatch to `quire_rs::parse_document(text)`.
 4. Serialize the resulting `QuireDocument` as compact JSON (one line) on stdout.

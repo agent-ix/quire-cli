@@ -109,7 +109,7 @@ quire validate <DOC.md|GLOB|->... [--scope <DIR>] [--module <PATH>]... [--archet
 ```
 
 When the positional argument is a document path, glob, or `-`:
-1. Path-safety ([FR-005](./FR-005-path-safety.md)) on each document path, `--scope`, and optional `--module`. A positional `-` is path-safety-exempt (stdin); the document text is read to EOF.
+1. Path-safety ([FR-005](./FR-005-path-safety.md)) on each document path, `--scope`, and optional `--module`; a document path may hold `..`. A positional `-` is path-safety-exempt (stdin); the document text is read to EOF.
 2. Resolve the archetype: read frontmatter `type` (a string) unless `--archetype <NAME>` overrides it.
 3. Dispatch to quire-rs `validate_document_in_registry(&registry, archetype, doc_text)` (FR-032-AC-11..13): composed structural validation over the `type` archetype AND the frontmatter `object:` archetype. The result carries `errors` (exit-failing) and `warnings` (advisory — today only the unknown-`object:` case).
 4. Surface BOTH errors and warnings on stderr (line-numbered, structured). Warnings are clearly marked: a `warning:` prefix in the human format; a distinct `severity`/`kind` field under `--diagnostics-format json`. Errors keep their existing shape.
@@ -185,7 +185,7 @@ silently ignored the flag.
 | FR-004-AC-4 | A document with **no frontmatter** and no `--archetype` exits 3; stderr names the missing frontmatter / `type` and points at `--archetype` as the remedy. No stdout | Test |
 | FR-004-AC-5 | A document whose frontmatter is present but has **no string `type`** (key absent, or a non-string value) and no `--archetype` exits 3; the diagnostic names `--archetype` (or `type`) as the way to resolve the archetype. No stdout | Test |
 | FR-004-AC-6 | When the resolved or `--archetype`-overridden name is unknown to the loaded module, `validate` exits 3 with quire-rs `UnknownArchetype` on stderr; empty stdout | Test |
-| FR-004-AC-7 | A path-safety violation on the document or `--module` exits 3 with a `PathSafetyViolation` ([FR-005](./FR-005-path-safety.md)) whose diagnostic names the offending argument label (the positional `document`, or `--module`) | Test |
+| FR-004-AC-7 | A `..` segment in `--module` exits 2 ([FR-005](./FR-005-path-safety.md)) with a diagnostic that names `--module`; a document argument may hold `..` | Test |
 | FR-004-AC-8 | `quire validate - --module $ISO` reads the document from stdin and is **not** subject to path-safety on the document argument (stdin is path-safety-exempt, [FR-005-AC-5](./FR-005-path-safety.md)); the markdown is still validated structurally | Test |
 | FR-004-AC-9 | All validation logic is delegated to quire-rs; an audit confirms the CLI crate contains no structural-validation logic of its own ([StR-004](../stakeholder/StR-004-thin-boundary-over-quire-rs.md) thin boundary) | Inspection |
 | FR-004-AC-10 | A document that is otherwise conformant but declares a frontmatter `object:` the registry cannot resolve produces a quire-rs **warning**. Without `--strict`, `validate` exits **0** and prints the warning to stderr, clearly marked (`warning:` prefix in human format) and distinct from any error; stdout stays empty | Test |
