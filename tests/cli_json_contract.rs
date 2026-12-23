@@ -1,9 +1,11 @@
-//! Readers of `relations`, `matrix` and `trace` JSON: today's payload holds
-//! every field that released versions printed, with the same JSON type.
+//! Readers of `relations`, `matrix`, `trace`, `coverage` and `properties` JSON:
+//! today's payload holds every field that released versions printed, with the
+//! same JSON type.
 //!
 //! `fixtures/json-contract/payloads/<version>/` was printed by the released
-//! program of that version over the module, `repo/spec` and `lib.rs.txt` (as
-//! `repo/src/lib.rs`) beside it, with the arguments below. Do not regenerate a
+//! program of that version over a corpus: a module, `repo/spec` and `lib.rs.txt` (as
+//! `repo/src/lib.rs`), with the arguments below. `cases/` is the corpus of
+//! `coverage` and `properties`: it fills their record lists. Do not regenerate a
 //! saved payload from a newer program.
 
 mod common;
@@ -22,9 +24,8 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/json-contract")
 }
 
-fn corpus() -> TempDir {
+fn corpus(source: &Path) -> TempDir {
     let dir = TempDir::new().expect("tempdir");
-    let source = fixtures();
     for folder in ["module", "repo/spec"] {
         fs::create_dir_all(dir.path().join(folder)).expect("mkdir");
         for entry in fs::read_dir(source.join(folder)).expect("fixture folder") {
@@ -75,7 +76,11 @@ fn shape_of(value: &Value) -> BTreeSet<(String, &'static str)> {
 }
 
 fn assert_keeps_every_released_field(payload: &str, args: &[&str]) {
-    let dir = corpus();
+    assert_keeps_every_field_over(&fixtures(), payload, args);
+}
+
+fn assert_keeps_every_field_over(source: &Path, payload: &str, args: &[&str]) {
+    let dir = corpus(source);
     let output = common::quire()
         .current_dir(dir.path())
         .args(args)
@@ -158,6 +163,36 @@ fn trace_by_file_json_keeps_every_released_field() {
             "module",
             "--file",
             "src/lib.rs",
+            "--json",
+        ],
+    );
+}
+
+#[trace("NFR-006-AC-3")]
+#[test]
+fn coverage_json_keeps_every_released_field() {
+    assert_keeps_every_field_over(
+        &fixtures().join("cases"),
+        "coverage.json",
+        &[
+            "coverage", "--scope", "repo", "--module", "module", "--json",
+        ],
+    );
+}
+
+#[trace("NFR-006-AC-3")]
+#[test]
+fn properties_json_keeps_every_released_field() {
+    assert_keeps_every_field_over(
+        &fixtures().join("cases"),
+        "properties.json",
+        &[
+            "properties",
+            "--scope",
+            "repo",
+            "spec/*.md",
+            "--module",
+            "module",
             "--json",
         ],
     );
