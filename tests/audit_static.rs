@@ -129,3 +129,65 @@ fn tc093_self_update_engine_is_package_agnostic() {
     quire_qualify::source::check_thin_boundary(&repo_root())
         .expect("AST-backed self-update and CLI boundary audit");
 }
+
+/// The lines of `source`, comments left out, that write to stderr by other
+/// means than a diagnostic record.
+fn stderr_writes(source: &str) -> Vec<&str> {
+    const WRITES: &[&str] = &[
+        "eprint!",
+        "eprintln!",
+        "dbg!",
+        "stderr()",
+        "Stdio::inherit",
+        ".print()",
+    ];
+    source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+        .filter(|line| WRITES.iter().any(|write| line.contains(write)))
+        .collect()
+}
+
+// NFR-005-M-1: every write to stderr in `src/` is a diagnostic record. The two
+// lines listed here are the whole of the exception: the argument-parsing print
+// that FR-006 permits, and the path query's `Diagnostic`, which is written to a
+// locked stream.
+#[trace("NFR-005-M-1")]
+#[test]
+fn tc_nfr005_every_stderr_write_in_src_is_a_diagnostic() {
+    let permitted = [
+        ("main.rs", "if error.print().is_err() {"),
+        ("main.rs", "let mut stderr = std::io::stderr().lock();"),
+    ];
+    let src = repo_root().join("src");
+    let mut directories = vec![src.clone()];
+    let mut found = Vec::new();
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                directories.push(path);
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let name = path.strip_prefix(&src).unwrap().display().to_string();
+            found.extend(
+                stderr_writes(&source)
+                    .into_iter()
+                    .map(|line| (name.clone(), line.to_owned())),
+            );
+        }
+    }
+    found.sort();
+    assert_eq!(
+        found,
+        permitted.map(|(file, line)| (file.to_owned(), line.to_owned()))
+    );
+
+    // The audit sees a write of the kind it is there to refuse.
+    assert_eq!(
+        stderr_writes("    eprintln!(\"x\");\n// eprintln!\n"),
+        ["eprintln!(\"x\");"]
+    );
+}

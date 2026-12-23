@@ -1804,3 +1804,39 @@ traceability:
     assert!(only_a.status.success());
     assert!(json(&only_a)["denials"].as_array().unwrap().is_empty());
 }
+
+// Each view fails `--strict` over a document it did not read, although what it
+// did read passes.
+#[test]
+#[trace("FR-030-AC-31")]
+fn health_and_flow_views_name_an_unread_document_and_fail_strict() {
+    for view in ["--health-data-flows", "--flow"] {
+        let (temp, scope) = world(
+            "sourceEnd:\n  type: ix://agent-ix/health-flow-fixture/PORT-SOURCE\ntargetEnd:\n  type: ix://agent-ix/health-flow-fixture/PORT-TARGET\n",
+            "health",
+            Some("trust_level: untrusted\n"),
+            true,
+        );
+        let module = temp.path().join("module");
+        if view == "--flow" {
+            add_flow_rule(&module);
+            fs::remove_file(scope.join("spec/CONN-1.md")).unwrap();
+        }
+        let clean = run(&scope, &module, &[view, "--json", "--strict"]);
+        assert!(
+            clean.status.success(),
+            "{view}: {}",
+            String::from_utf8_lossy(&clean.stderr)
+        );
+        write(&scope, "spec/broken.md", "---\nid: [\n---\n");
+        for (extra, code) in [(&[view, "--json"][..], 0), (&[view, "--strict"][..], 1)] {
+            let output = run(&scope, &module, extra);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(code), "{view}: {stderr}");
+            assert!(
+                stderr.contains("not read: spec/broken.md"),
+                "{view}: {stderr}"
+            );
+        }
+    }
+}

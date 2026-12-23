@@ -2579,3 +2579,49 @@ fn it_impact_gate_fails_when_a_deletion_leaves_a_file_it_cannot_read_in_full() {
     assert_eq!(gaps[0].0, path, "{report}");
     assert!(!human_check(dir.path()).contains("no findings"));
 }
+
+// FR-049-AC-27: a tracked specification document is read although an ignore
+// rule matches it, and one that is not read is listed and fails the tag gate.
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-27")]
+fn what_the_head_specification_leaves_unread_is_listed_and_fails_the_gate() {
+    let repo = repository(false);
+    let root = repo.dir.path();
+    let touch = |value: &str| {
+        write(
+            root,
+            "src/lib.rs",
+            &format!(
+                "#[implements(\"FR-900-AC-1\")]\npub fn target() {{ let _value = {value}; }}\n"
+            ),
+        );
+    };
+    write(root, ".gitignore", "/spec/FR-900.md\n");
+    touch("3");
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], true, "{report}");
+    assert_eq!(report["unread_documents"], Value::Null, "{report}");
+
+    write(root, "notes.md", "---\nid: FR-901\n---\n");
+    std::os::unix::fs::symlink("../notes.md", root.join("spec/link.md")).unwrap();
+    touch("4");
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert_eq!(
+        report["unread_documents"][0]["path"], "spec/link.md",
+        "{report}"
+    );
+
+    let human = quire()
+        .args(["impact", "--base", "HEAD~1", "--head", "HEAD", "--repo"])
+        .arg(root)
+        .output()
+        .expect("run quire impact");
+    let stdout = String::from_utf8_lossy(&human.stdout);
+    assert!(stdout.contains("Not read spec/link.md:"), "{stdout}");
+}

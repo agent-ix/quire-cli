@@ -262,7 +262,6 @@ fn an_edit_by_block_id_changes_only_that_block() {
 // requirement too; `edit` today accepts and edits another place.
 #[trace("FR-012-AC-1")]
 #[test]
-#[ignore = "PLAT-2550: after a `---` block that is not a mapping, edit changes the wrong section"]
 fn an_edit_after_a_block_that_is_not_a_mapping_changes_only_that_section() {
     proptest!(config(), |(
         document in document(not_mapping_front()),
