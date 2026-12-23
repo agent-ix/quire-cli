@@ -1,7 +1,7 @@
 //! The recorded run of the real-converter export tests.
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -111,14 +111,22 @@ fn repository() -> TempDir {
     dir
 }
 
-/// Runs the command with `tools` as the only programs on `PATH`. Each is
-/// `echo`, which exits 0 and prints its arguments.
+/// Writes each of `tools` into `bin` as a script that exits 0 and prints its
+/// arguments.
+fn stand_ins(bin: &Path, tools: &[&str]) {
+    fs::create_dir(bin).unwrap();
+    for tool in tools {
+        let path = bin.join(tool);
+        fs::write(&path, "#!/bin/sh\necho \"$@\"\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Runs the command with `tools` as the only programs on `PATH`, each a
+/// stand-in.
 fn run(root: &Path, tools: &[&str]) -> Output {
     let bin = root.join("bin");
-    fs::create_dir(&bin).unwrap();
-    for tool in tools {
-        symlink("/bin/echo", bin.join(tool)).unwrap();
-    }
+    stand_ins(&bin, tools);
     Command::new(env!("CARGO_BIN_EXE_quire-qualify"))
         .args(["real-tools", "--root"])
         .arg(root)
@@ -196,10 +204,7 @@ fn run_with_passing_tests(code: i32) -> Output {
     .unwrap();
     fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).unwrap();
     let bin = dir.path().join("bin");
-    fs::create_dir(&bin).unwrap();
-    for tool in TOOLS {
-        symlink("/bin/echo", bin.join(tool)).unwrap();
-    }
+    stand_ins(&bin, &TOOLS);
     Command::new(env!("CARGO_BIN_EXE_quire-qualify"))
         .args(["real-tools", "--root"])
         .arg(dir.path())
