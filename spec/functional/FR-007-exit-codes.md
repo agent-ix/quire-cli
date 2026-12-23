@@ -29,8 +29,8 @@ never diagnostic text. Input permission refusals SHALL use 2; missing input
 SHALL use 3. Output and unclassified I/O failures SHALL use 4. A validation or
 lint failure that emits diagnostics without a complete primary report SHALL
 use 3. Empty strict matrix reports SHALL use 1 because the requested complete
-zero-population report was emitted. With `--strict`, a specification document
-that cannot be read SHALL be named and SHALL NOT let the command succeed.
+zero-population report was emitted. While `--strict` is given, if a specification
+document cannot be read, then the CLI SHALL name that document and exit nonzero.
 Existing diagnostics and payload schemas
 SHALL remain unchanged. No compatibility mapping SHALL be provided.
 
