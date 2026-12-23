@@ -21,10 +21,9 @@ This covers `quire edit --out`, `quire fix --write` and
 
 ## Behavior
 
-1. The command SHALL write the complete new content to a temporary file in the
-   directory of the target, sync it, and then rename it over the target. It
-   SHALL NOT truncate or write the target in place, and a failure SHALL NOT
-   make it fall back to doing so.
+1. The command writes the complete new content to a temporary file in the
+   directory of the target, syncs it, and renames it over the target. It never
+   truncates or writes the target in place, a failed write included.
 2. A target that exists keeps its permission mode. A target that does not exist
    is created with mode 0666 less the umask.
 3. A target that is a symbolic link stays a link, and the file it names receives
