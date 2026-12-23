@@ -1,0 +1,47 @@
+name: json-contract-cases
+manifest_version: 1.0.0
+version: 0.1.0
+artifact_types:
+- name: FR
+  grammar_ref: iso-spec-core
+- name: TestMatrix
+traceability:
+  source_exclude: ['fixtures/**']
+  trace_targets:
+  - name: acceptance-criterion
+    archetype: FR
+    section: Acceptance Criteria
+    id_column: ID
+  - name: test-case
+    archetype: TestMatrix
+    section: Test Case Summary
+    id_column: Test ID
+  document_references:
+  - name: traces-to
+    archetype: TestMatrix
+    section: Test Case Summary
+    column: Traces To
+    row_id_column: Test ID
+    pattern: '(TC-\d+)'
+    targets: [test-case]
+  obligations:
+  - name: acceptance-criterion
+    target: acceptance-criterion
+    statement_column: Criteria
+    method_column: Verification
+  status:
+    column: Status
+    complete: [done]
+    pending: [planned]
+    failed: [failed]
+  vocabularies:
+    retired: [Withdrawn]
+    test_type: [Test, Inspection]
+    test_type_column: Type
+    no_source_symbol: [Inspection]
+  trace_tags:
+    markers:
+    - name: rust-trace-attribute
+      language: rust
+      pattern: '#\[trace\(([^)]*)\)\]'
+      template: '#[trace({ids})]'

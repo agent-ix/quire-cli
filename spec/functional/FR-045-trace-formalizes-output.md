@@ -66,6 +66,7 @@ names a requirement it formalizes. Each statement below carries one obligation.
 | FR-045-AC-19 | An explicitly requested missing file emits a diagnostic on stderr and preserves unrelated claims. Omitting the manifest or supplying an empty manifest yields no Lean claims, even if the source contains a legacy comment or a native attribute. | Test |
 | FR-045-AC-20 | A native Lean claim reports language `lean` and form `ix-trace-lean` in JSON and TSV and shows its provenance in human output. A recorded line appears in every format. An absent line is null in JSON, blank in TSV, and omitted in human output. | Test |
 | FR-045-AC-21 | A rendered inverse reference finds its Lean declaration when its path contains `#` or its quoted theorem name contains an escaped `#`. Multiple exact matches report ambiguity. Ambiguous bare-name results in TSV preserve the native paths and theorem names in their own columns. | Test |
+| FR-045-AC-22 | A source file under the scope that cannot be read is named in a diagnostic on stderr, in every output format | Test |
 
 ## Dependencies
 

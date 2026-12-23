@@ -34,6 +34,31 @@ fn it_012_malformed_frontmatter_still_parses() {
     // and never a panic (134).
     assert_ne!(out.status.code(), Some(134), "parse panicked");
     assert_eq!(out.status.code(), Some(0));
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("stdout is one JSON document");
+    assert!(parsed["sections"].is_array(), "no sections: {parsed}");
+}
+
+// FR-002-AC-3: stderr holds a non-fatal diagnostic naming the frontmatter line.
+// The frontmatter is lines 1 to 4 of this document.
+#[trace("FR-002-AC-3")]
+#[test]
+#[ignore = "PLAT-2550: parse gives no diagnostic on broken frontmatter"]
+fn parse_names_the_line_of_broken_frontmatter() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = dir.path().join("broken.md");
+    std::fs::write(&doc, "---\nid: FR-1\nbroken: [unterminated\n---\n# body\n").unwrap();
+    let out = quire().arg("parse").arg(&doc).output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let stderr = String::from_utf8_lossy(&out.stderr).to_lowercase();
+    assert!(
+        stderr.contains("frontmatter"),
+        "no frontmatter diagnostic: {stderr:?}"
+    );
+    assert!(
+        (1..=4).any(|line| stderr.contains(&format!("line {line}"))),
+        "no frontmatter line named: {stderr:?}"
+    );
 }
 
 // FR-007-AC-1: exit code 0 on success.
@@ -171,4 +196,22 @@ fn failed_primary_output_returns_internal_without_panicking() {
             "output failure must produce a diagnostic: {args:?}"
         );
     }
+}
+
+// FR-007-AC-3: invalid input exits 3. `validate` does so on the same file.
+#[trace("FR-007-AC-3")]
+#[test]
+#[ignore = "PLAT-2731: properties exits 4 on a document that is not UTF-8"]
+fn properties_on_a_document_that_is_not_utf8_exits_3() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = dir.path().join("bad.md");
+    std::fs::write(&doc, b"# A\n\xe9\n").unwrap();
+    quire()
+        .arg("properties")
+        .arg(&doc)
+        .arg("--module")
+        .arg(validate_module())
+        .assert()
+        .failure()
+        .code(3);
 }

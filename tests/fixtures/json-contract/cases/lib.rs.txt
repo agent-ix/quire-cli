@@ -1,0 +1,11 @@
+#[trace("TC-001")]
+#[test]
+fn backed_case() {}
+
+#[trace("FR-001-AC-1", "FR-001-AC-2")]
+#[test]
+fn backed_criteria() {}
+
+#[trace("TC-099")]
+#[test]
+fn tag_of_no_case() {}

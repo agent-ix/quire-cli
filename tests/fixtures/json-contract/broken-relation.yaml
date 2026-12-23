@@ -1,0 +1,6 @@
+  - name: broken-relation
+    from: Concern
+    edges: []
+    to: [Rule]
+    direction: incoming
+    check: broken
