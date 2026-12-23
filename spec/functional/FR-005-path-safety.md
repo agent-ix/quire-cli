@@ -52,8 +52,8 @@ The check SHALL run **before** any file is opened.
 | ID | Criteria | Verification |
 |----|----------|--------------|
 | FR-005-AC-1 | `quire validate doc.md --module ../escape` exits 2 with a diagnostic naming `--module` | Test |
-| FR-005-AC-2 | (RETIRED) A `..` segment in a positional document is no longer refused; see FR-005-AC-7 | Test |
-| FR-005-AC-3 | (RETIRED) `quire render` was removed. The `--out` rule is FR-005-AC-8 | Test |
+| FR-005-AC-2 | Withdrawn: a `..` segment in a positional document is no longer refused; see FR-005-AC-7 (id not reused). | Withdrawn |
+| FR-005-AC-3 | Withdrawn: `quire render` was removed; the `--out` rule is FR-005-AC-8 (id not reused). | Withdrawn |
 | FR-005-AC-4 | A symlink inside the module root pointing to `/etc/passwd` is refused at module load time with a `PathSafetyViolation`; the offending symlink's relative path is reported | Test |
 | FR-005-AC-5 | A positional `-` (stdin) is never subject to path-safety checks; it cannot escape the filesystem | Test |
 | FR-005-AC-6 | `quire trace --repo ORG/REPO=DIR --module ../escape` rejects the explicit module path before probing or reading `DIR/spec`, including when `DIR/spec` is absent. | Test |
