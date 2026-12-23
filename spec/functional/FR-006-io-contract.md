@@ -40,6 +40,60 @@ The CLI SHALL NOT interleave diagnostics with stdout content. Stdout is either:
 
 This guarantees that downstream pipelines (`quire parse … | jq …`, `quire extract … | grep …`) see only well-formed output on success, and `2>/dev/null` cleanly suppresses diagnostics without affecting result correctness.
 
+### The names in a JSON record
+
+Under `--diagnostics-format json` each record has a `kind`, the class of record, and
+a `code`, the stable name of the condition it reports. A consumer selects on these
+and reads neither out of `message`. The CLI names only the conditions it finds
+itself. Every other code is the engine's own value, passed on unchanged, so there is
+no second list to keep in step.
+
+These kinds report one condition each, so the kind is also the code:
+
+| Kind | Condition |
+|---|---|
+| `MissingDocumentRoot` | `<scope>/spec` does not exist |
+| `ModuleLoadFailure` | a module did not load |
+| `SymbolExtraction` | a source file or glob that symbol extraction could not fully read |
+| `SymbolTable` | the totals of `quire symbols` |
+| `CoverageProjection` | findings that severity `off` removed from the coverage report |
+| `UnbackedRow` | a matrix row that no symbol backs |
+| `StatusLie` | a row whose status claims a backing it does not have |
+| `NoSymbolRow` | a row whose verification method mints no source symbol |
+| `UndeclaredStatus` | a row status outside the declared vocabulary |
+| `UntrackedSymbol` | a symbol whose trace id matches no declared row |
+| `UnmatchedTraceTag` | a trace tag outside the declared trace grammar |
+| `DesignGap` | a required design relation that is not covered |
+| `DroppedRelation` | a declared relation that the loader dropped |
+| `UnlinkedReference` | an artifact id in prose that `quire fix --write` can link |
+| `Fixed` | references that `quire fix --write` linked |
+| `LeanTraceManifestMissing` | the file `--lean-traces` names does not exist |
+| `TraceCitationsExcluded` | citations that `--exclude-path` removed |
+| `TraceConfidence` | trace records that a line scanner found |
+
+These kinds cover many conditions, and the code says which:
+
+| Kind | Code |
+|---|---|
+| `ValidationError` | the `code` of the engine finding (quire-rs FR-032-AC-14, FR-057-AC-12); `frontmatter` where the CLI finds no usable `type` |
+| `ValidationWarning` | the same; `UnresolvedReference` or `AmbiguousReference` from `quire fix` |
+| `LintError` | the id of the module's lint rule |
+| `LintWarning` | the id of the module's lint rule |
+| `CoverageDiagnostic` | the engine's coverage reason, such as `uncatalogued-verification-method` |
+| `MatrixDiagnostic` | the engine's coverage reason |
+| `Suspicion` | the engine's suspicion kind |
+| `Diagnostic` | `DefaultModuleInstall` or `DefaultModuleInstallFailure`, about the install of the default modules |
+| `QuireError` | the outcome that sets the exit status ([FR-007](./FR-007-exit-codes.md)): `partial`, `refused`, `invalid` or `internal` |
+
+A `semantic.*` diagnostic of `quire extract --semantic` has its code as its kind too.
+An engine diagnostic, such as a dangling reference, has the kind and the code that
+quire-rs FR-013 gives it.
+
+`archetype`, `declaration` and `row_id` say what a finding is about: the archetype
+whose contract failed, the name the module gives the failed declaration, and the id of
+the table row or criterion. A record has each one only where the engine or the CLI
+holds the value.
+
 ## Acceptance Criteria
 
 | ID | Criteria | Verification |
@@ -50,6 +104,10 @@ This guarantees that downstream pipelines (`quire parse … | jq …`, `quire ex
 | FR-006-AC-4 | `quire parse -` reads a document from piped stdin and emits the same result as `quire parse <file>` for identical input bytes. | Test |
 | FR-006-AC-5 | A **census** is a result, not a diagnostic: every human-mode summary figure a subcommand computes — coverage totals and per-document counts, the grammar-clean ratio, the criteria-extractable ratio — is written to stdout and carries no ANSI escape, while findings and warnings stay on stderr. `quire <cmd> > out.txt` therefore captures the figures a caller redirected for (CR-012) | Test |
 | FR-006-AC-6 | `quire relations --path-query -` reads a query from piped stdin through EOF and gives the same result as `--path-query <file>` for identical bytes. An additional JSON object after the first is rejected. | Test |
+| FR-006-AC-7 | (PLAT-2193) Every JSON diagnostic record has a non-empty `code`, taken from the engine value or from the CLI's one definition of its own names, never from message text. Only the module that holds this definition builds a record, and it cannot build one without a code. The existing fields are unchanged. | Test |
+| FR-006-AC-8 | (PLAT-2193) The `severity` of a record is the severity its engine finding or lint rule has: an advisory such as `semantic.unused-import` or a `warning` lint finding is a `warning`, not an `error`. Severity does not change an exit status. | Test |
+| FR-006-AC-9 | (PLAT-2193) Every kind and code the CLI defines itself is in the tables of this requirement. | Test |
+| FR-006-AC-10 | (PLAT-1368) The JSON record of a validation finding carries `archetype`, `declaration` and `row_id` where the engine finding has them, with the same meaning for one document and for a bundle, whether or not the finding has a line. A member the finding does not have is absent. A coverage record of a matrix row carries the `declaration` and `row_id` of the row. | Test |
 
 ## Dependencies
 

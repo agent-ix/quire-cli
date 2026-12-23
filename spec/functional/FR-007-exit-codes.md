@@ -32,6 +32,17 @@ use 3. Empty strict matrix reports SHALL use 1 because the requested complete
 zero-population report was emitted. Existing diagnostics and payload schemas
 SHALL remain unchanged. No compatibility mapping SHALL be provided.
 
+A write to stdout or stderr that fails SHALL exit 4 whatever the command found, so
+that a caller never takes a cut report for a whole one. A pipe whose reader has gone
+is such a failure: `quire coverage | head` exits 4 when `head` ends before the report
+does, which a shell shows with `pipefail`. Two losses are outside this rule, because no
+write reports them, and the command exits as if the output had arrived:
+
+- a stdout or stderr that was closed before the start (`>&-`). The Rust runtime opens
+  `/dev/null` in its place before `main`, which looks like a caller's own `>/dev/null`;
+- an error that a file system reports only when the file is closed, which happens after
+  the program has ended.
+
 ## Acceptance Criteria
 
 | ID | Criteria | Verification |
@@ -47,6 +58,7 @@ SHALL remain unchanged. No compatibility mapping SHALL be provided.
 | FR-007-AC-9 | A converter failure of `quire export` (including a failed Mermaid diagram render) exits 4 and a missing converter (including `mmdr`) exits 3, as FR-033 defines. | Test |
 | FR-007-AC-10 | A named input that is not UTF-8, or is a directory where a file is read, exits 3 in every command that takes it. | Test |
 | FR-007-AC-11 | A finding in a complete report exits 1: `coverage --strict`, `matrix --strict`, `properties`, a `fix` dry run and `impact --fail-on-tag-findings`. | Test |
+| FR-007-AC-12 | (PLAT-2340) A failed write to stdout or to stderr, a full device and a pipe whose reader is gone alike, exits 4 without a panic, also when both fail and no diagnostic can be shown, and whatever status the command would have had. | Test |
 
 > CR-001 (2026-10-02, PLAT-111): Peter explicitly approved the shared
 > outcomes in this workspace. Domain policy remains downstream; this replaces
