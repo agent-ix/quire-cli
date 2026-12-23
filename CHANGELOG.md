@@ -64,6 +64,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   as changed, selected tests and failed `--fail-on-tag-findings`. An added empty file and
   a change of the file mode have no changed lines. `tag_check` has one `missing_link`
   entry for each symbol.
+- The engine then moves to quire-rs `80511330`, which brings change impact analysis
+  beyond Rust, reads every table of a section, names repeated frontmatter keys
+  (PLAT-2873, PLAT-2901), names an unnamed typedef struct, union or enum after its
+  typedef (PLAT-2832) and gives the reason a clause does not apply (PLAT-2669).
 - **JSON output:** a selected test has a `filter_kind`. `filter` is for the runner of
   the test's own language, and is absent when no filter selects the test. Disabled
   GoogleTest tests and CppUTest tests have kinds of their own. A caller
