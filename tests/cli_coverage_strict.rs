@@ -460,3 +460,35 @@ traceability:
     assert!(healthy.status.success(), "{report}");
     assert!(report["unbacked_rows"].as_array().unwrap().is_empty());
 }
+
+// A module may class `parked` as complete. That row is strict-exempt as an
+// unbacked row (the engine fixes the word), so only its contradicted status is
+// left to fail the run.
+#[trace("FR-017-AC-7")]
+#[test]
+fn strict_fails_on_a_contradicted_status_when_no_unbacked_row_counts() {
+    let dir = fixture(true);
+    let manifest = dir.path().join("m/manifest.yaml");
+    let declared = fs::read_to_string(&manifest).unwrap();
+    let parked = declared.replace("complete: [done]", "complete: [done, parked]");
+    assert_ne!(declared, parked);
+    fs::write(&manifest, parked).unwrap();
+    fs::write(
+        dir.path().join("spec/tests.md"),
+        "---\nid: TM-001\ntype: TestMatrix\n---\n## Cases\n\n| ID | Traces To | Status |\n\
+         |----|-----------|--------|\n| TC-001 | TC-001 | done |\n| TC-002 | TC-002 | parked |\n",
+    )
+    .unwrap();
+
+    let (plain, report) = run(&dir, false, false);
+    assert!(plain.status.success(), "{report}");
+    assert_eq!(report["totals"]["strict_exempt_unbacked"], 1, "{report}");
+    assert_eq!(report["unbacked_rows"].as_array().unwrap().len(), 1);
+    assert_eq!(report["status_lies"].as_array().unwrap().len(), 1);
+    assert_eq!(report["status_lies"][0]["row_id"], "TC-002", "{report}");
+
+    let (strict, report) = run(&dir, true, false);
+    assert_eq!(strict.status.code(), Some(1), "{report}");
+    assert!(String::from_utf8_lossy(&strict.stderr)
+        .contains("0 unbacked row(s) and 1 contradicted status(es)"));
+}
