@@ -9,6 +9,33 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Input that was not read
+
+A strict run can fail now that passed before: read the files it names.
+
+- **Unread documents passed `--strict`** (PLAT-2550, shown on 0.54.3, a 0.58.0
+  build and 0.59.0; other releases were not run). `coverage`, `matrix` and
+  `relations` passed over a document or source file they could not read or parse.
+  They name each one on stderr, and `--strict` exits 1 (FR-017-AC-27,
+  FR-026-AC-18, FR-030-AC-31). `impact` lists them in `unread_documents`, its
+  selection is incomplete and `--fail-on-tag-findings` exits 1 (FR-049-AC-27).
+  `validate --strict` fails on a document its glossary scan or bundle cannot read
+  (FR-004-AC-28), and `assurance` refuses (FR-020-AC-10).
+- **A path query said `complete` over input it had not read** (PLAT-2581,
+  reproduced on 0.59.0 and on the build at `d7eb315e`). A link or a submodule
+  under `spec/`, a tracked document under an ignore rule, a `.MD` document and an
+  unclosed frontmatter block were passed over. The ignored and `.MD` documents
+  are read; the others are named and the report is `partial` (FR-050-AC-7 to
+  AC-10).
+- **A repeated frontmatter key was accepted without a word** (PLAT-2901, every
+  release up to 0.59.0): the last value won. `parse`, `validate`, `coverage`,
+  `matrix` and `relations` name the key and both lines. `validate` exits 3 and
+  `--strict` exits 1 (FR-002-AC-6).
+
+The engine move from `quire-rs` `80511330` to `fc22b71b` carries these, and its
+own change to how a trace marker binds: a marker counts from the syntax of its
+test and no longer from its text, so coverage and matrix numbers can change.
+
 ### Added
 
 - The `quire selftest --run` record carries `expectedTests`, every test the
