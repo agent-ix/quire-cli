@@ -130,7 +130,13 @@ the selected tests or building the analyzed project.
   `cu`, `cl`, `groovy`, `gradle`, `st`, `scl`, `pas`, `vb`, `fs`, `fsi`,
   `fsx`, `clj`, `cljs`, `cljc`, `lisp`, `el`, `scm`, `rkt`, `hx`, `sml`,
   `elm`, `purs`, `coffee`, `cob`, `cbl`, `sol`, `vala`, `gd`, `ino`, `glsl`,
-  `hlsl`, `wgsl`, `metal`, `nix`, `dfy`, `agda`, `idr`, `thy`, `tla`.
+  `hlsl`, `wgsl`, `metal`, `nix`, `dfy`, `agda`, `idr`, `thy`, `tla`, `h++`,
+  `txx`, `inc`, `ixx`, `ccm`, `cxxm`, `c++m`, `cuh`, `pxd`, `pxi`, `nu`,
+  `astro`, `bats`, `robot`, `resource`, `feature`, `story`, `hurl`, `slt`,
+  `phpt`, `t`, `test`.
+- The list holds the endings of files that hold tests in a form of their own, such as
+  `bats`, `robot` and `feature`. A data file, such as YAML, JSON or CSV, is not source,
+  also when it names a requirement id.
 - Every other changed file is listed with the reason `its ending is not that
   of a known source language` and does not fail the gate; `Makefile` and
   `CMakeLists.txt` are examples.
@@ -224,7 +230,7 @@ the selected tests or building the analyzed project.
 | FR-049-AC-21 | With `--caller-depth`, the human report says of a changed symbol in a language other than Rust that its callers were not searched. | Test |
 | FR-049-AC-22 | A changed local source file in a language other than Rust makes each `--dependency-move` unresolved, and a changed upstream source file in such a language is listed in the `not_analysed` of its move. | Test |
 | FR-049-AC-23 | Two edits in one file, with an unlinked function or a blank line between them, give no changed symbol, unmapped change or tag finding for what is between them. An empty file that is added, and a file of which only the mode changed, leave the selection complete. A symbol without a link that changed in two places gives one `missing_link` entry. | Test |
-| FR-049-AC-24 | An unchanged test whose tag for a looked-up id was not read, a language without a declared `verifies` form in which the head revision holds tests, and an unchanged source file in a language that impact analysis does not cover, a script without an ending included, that names a looked-up id each make `selection_complete` false and are named in the human report, the first with its id, path, line and symbol. The file is also in `not_analysed`. None of them is in `tag_check` or fails `--fail-on-tag-findings`. | Test |
+| FR-049-AC-24 | An unchanged test whose tag for a looked-up id was not read, a language without a declared `verifies` form in which the head revision holds tests, and an unchanged source file in a language that impact analysis does not cover, a script without an ending and a `bats`, `robot` or `feature` file included, that names a looked-up id each make `selection_complete` false and are named in the human report, the first with its id, path, line and symbol. The file is also in `not_analysed`. An unchanged data file that names the id is not named. None of them is in `tag_check` or fails `--fail-on-tag-findings`. | Test |
 | FR-049-AC-25 | A changed line of a fixture outside every test selects the tests found to run it, with a `shared_test_code` reason. For a fixture of a Python class the report also has a `shared_test_code_changed` finding, `selection_complete` is false, the human report says once to run the whole suite, `tag_check` has no entry and `--fail-on-tag-findings` passes. A hook of a TypeScript `describe` block that shows all its tests leaves the selection complete. A changed constant in a C++ namespace is an unmapped change on its own line and `selection_complete` is false. | Test |
 | FR-049-AC-26 | A change that only deletes lines, after which the head file is read only in part, is listed as not checked and fails `--fail-on-tag-findings`. | Test |
 
