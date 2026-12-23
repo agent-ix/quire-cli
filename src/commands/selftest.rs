@@ -20,6 +20,7 @@ use ix_trace_rs::implements;
 use serde::Serialize;
 
 use crate::commands::{failure, Ctx};
+use quire_cli::io;
 
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long output is still read after the runner and its group are gone.
@@ -246,7 +247,7 @@ impl Destination {
     fn retain(&self, bytes: &[u8]) -> anyhow::Result<bool> {
         match self {
             Self::Explicit(path) => {
-                fs::write(path, bytes)
+                io::write_file(path, bytes)
                     .with_context(|| format!("writing self-test result to {}", path.display()))?;
                 Ok(false)
             }
@@ -257,11 +258,11 @@ impl Destination {
                 fs::create_dir_all(parent).with_context(|| {
                     format!("creating self-test evidence directory {}", parent.display())
                 })?;
-                fs::write(canonical, bytes).with_context(|| {
+                io::write_file(canonical, bytes).with_context(|| {
                     format!("retaining self-test result at {}", canonical.display())
                 })?;
                 if let Some(output) = output {
-                    fs::write(output, bytes).with_context(|| {
+                    io::write_file(output, bytes).with_context(|| {
                         format!("writing self-test result to {}", output.display())
                     })?;
                     Ok(false)

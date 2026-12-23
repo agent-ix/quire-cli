@@ -130,6 +130,11 @@ fn fix_whose_write_fails_leaves_the_document_and_no_temporary_file() {
     let output = limited(&["fix", ".", "--write"], dir.path());
 
     assert!(!output.status.success(), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("written before the failure: none; not written: "),
+        "{}",
+        stderr(&output)
+    );
     let after = fs::read(dir.path().join("FR-001-foo.md")).expect("read document");
     let before = referring_document(0).into_bytes();
     assert_eq!(after.len(), before.len(), "document was cut short");

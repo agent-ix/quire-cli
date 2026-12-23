@@ -11,11 +11,12 @@
 
 use ix_trace_rs::implements;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use clap::Parser;
 
+use quire_cli::io;
 use quire_cli::safety;
 use quire_rs::{unlinked_references, Spec, UnlinkedFix, UnlinkedReason, UnlinkedReference};
 
@@ -45,6 +46,8 @@ pub struct Args {
 #[implements("FR-015-AC-4")]
 #[implements("FR-015-AC-5")]
 #[implements("FR-015-AC-6")]
+#[implements("FR-051-AC-2")]
+#[implements("FR-051-AC-7")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     // An explicit positional DIR is honored as given; the default derives
     // the document root from --scope (CR-045) — never the scope itself.
@@ -113,28 +116,15 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     for f in &auto {
         by_file.entry(f.path.clone()).or_default().push(f);
     }
-    for (path, mut fixes) in by_file {
-        let mut text = std::fs::read_to_string(&path)
-            .with_context(|| format!("reading '{}'", path.display()))?;
-        // Apply spans high-to-low so earlier offsets stay valid. Defensively
-        // skip any fix whose span overlaps one already applied — overlapping
-        // spans (e.g. two ids in one code span) would otherwise corrupt the
-        // splice. The engine (FR-039) already avoids emitting these; this is
-        // belt-and-suspenders.
-        fixes.sort_by_key(|f| std::cmp::Reverse(f.byte_span.start));
-        let mut applied = 0usize;
-        let mut min_applied_start = usize::MAX;
-        for f in &fixes {
-            if let UnlinkedFix::AutoFix { suggested_link } = &f.fix {
-                if f.byte_span.end > min_applied_start {
-                    continue; // overlaps an already-applied span
-                }
-                text.replace_range(f.byte_span.clone(), suggested_link);
-                min_applied_start = f.byte_span.start;
-                applied += 1;
-            }
-        }
-        std::fs::write(&path, &text).with_context(|| format!("writing '{}'", path.display()))?;
+    let paths: Vec<PathBuf> = by_file.keys().cloned().collect();
+    for (index, (path, fixes)) in by_file.into_iter().enumerate() {
+        let applied = fix_file(&path, fixes).with_context(|| {
+            format!(
+                "written before the failure: {}; not written: {}",
+                list(&paths[..index]),
+                list(&paths[index..])
+            )
+        })?;
         ix_cli_kit::streams::Record::error(
             "Fixed",
             &format!("fixed {applied} reference(s) in {}", path.display()),
@@ -142,4 +132,75 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         .emit(ctx.diagnostics);
     }
     Ok(())
+}
+
+fn list(paths: &[PathBuf]) -> String {
+    if paths.is_empty() {
+        return "none".to_string();
+    }
+    let paths: Vec<String> = paths.iter().map(|p| format!("'{}'", p.display())).collect();
+    paths.join(", ")
+}
+
+/// Splice one file's suggestions into it and return how many were applied.
+fn fix_file(path: &Path, mut fixes: Vec<&UnlinkedReference>) -> anyhow::Result<usize> {
+    let mut text =
+        std::fs::read_to_string(path).with_context(|| format!("reading '{}'", path.display()))?;
+    // Apply spans high-to-low so earlier offsets stay valid. Defensively
+    // skip any fix whose span overlaps one already applied — overlapping
+    // spans (e.g. two ids in one code span) would otherwise corrupt the
+    // splice. The engine (FR-039) already avoids emitting these; this is
+    // belt-and-suspenders.
+    fixes.sort_by_key(|f| std::cmp::Reverse(f.byte_span.start));
+    let mut applied = 0usize;
+    let mut min_applied_start = usize::MAX;
+    for f in &fixes {
+        if let UnlinkedFix::AutoFix { suggested_link } = &f.fix {
+            if f.byte_span.end > min_applied_start {
+                continue; // overlaps an already-applied span
+            }
+            text.replace_range(f.byte_span.clone(), suggested_link);
+            min_applied_start = f.byte_span.start;
+            applied += 1;
+        }
+    }
+    io::write_file(path, text.as_bytes())
+        .with_context(|| format!("writing '{}'", path.display()))?;
+    Ok(applied)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ix_trace_rs::trace;
+
+    fn reference(byte_span: std::ops::Range<usize>, link: &str) -> UnlinkedReference {
+        UnlinkedReference {
+            path: PathBuf::new(),
+            source: "FR-001".to_string(),
+            token: String::new(),
+            byte_span,
+            fix: UnlinkedFix::AutoFix {
+                suggested_link: link.to_string(),
+            },
+        }
+    }
+
+    #[trace("FR-015-AC-2")]
+    #[test]
+    fn adjacent_spans_are_both_applied_and_an_overlapping_one_is_skipped() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let path = dir.path().join("doc.md");
+        std::fs::write(&path, "abcdef").expect("write");
+        let fixes = [
+            reference(1..3, "X"),
+            reference(2..4, "Y"),
+            reference(4..6, "Z"),
+        ];
+
+        let applied = fix_file(&path, fixes.iter().collect()).expect("fix");
+
+        assert_eq!(applied, 2);
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "abYZ");
+    }
 }

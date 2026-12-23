@@ -9,6 +9,15 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- `quire edit --out`, `quire fix --write` and `quire selftest --run --out`
+  replace a file in one step, so a write that fails part way leaves the file as
+  it was (PLAT-2560, FR-051). A directory that allows no new file now refuses the
+  write. `fix --write` names the files it wrote and did not write.
+  Writing in place could lose a document in 0.54.3, 0.58.0 and 0.59.0, the
+  versions it was run on.
+
 ## [0.59.0] — 2026-12-22
 
 ### Added
