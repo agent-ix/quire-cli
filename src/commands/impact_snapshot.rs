@@ -13,12 +13,22 @@ use std::process::{Child, Command, Stdio};
 use anyhow::{anyhow, Context, Result};
 use ix_trace_rs::implements;
 use quire_rs::impact::SourceSnapshot;
-use quire_rs::symbols::{extract_file, DiagnosticSeverity};
+use quire_rs::symbols::{extract_file, language_of, DiagnosticSeverity};
 use quire_rs::traceability::SourceLanguage;
 use serde::Serialize;
 
+use super::pinned_corpus::plain_component;
+
 const SYMLINK: &str = "120000";
 const SUBMODULE: &str = "160000";
+
+/// Extensions of source languages the engine does not read.
+const UNREAD_SOURCE: &[&str] = &[
+    "ipp", "inl", "tpp", "tcc", "c++", "cppm", "cs", "go", "java", "js", "jsx", "mjs", "cjs",
+    "mts", "cts", "pyi", "pyx", "rb", "swift", "kt", "kts", "scala", "bash", "zsh", "ps1", "php",
+    "pl", "lua", "hs", "ml", "mli", "ex", "exs", "erl", "zig", "m", "mm", "dart", "jl", "r", "sql",
+    "proto", "vue", "svelte",
+];
 
 #[derive(Debug, PartialEq, Eq)]
 struct Entry {
@@ -49,7 +59,11 @@ pub struct Revision {
     pub snapshot: SourceSnapshot,
     /// Source paths whose content is not UTF-8.
     unreadable: BTreeSet<String>,
+    /// The target of each symbolic link.
+    links: Links,
 }
+
+type Links = BTreeMap<Vec<u8>, Vec<u8>>;
 
 impl Revision {
     /// Writes out `revision` and reads its source files, and with
@@ -59,7 +73,7 @@ impl Revision {
     pub fn read(repo: &Path, revision: &str, include_documents: bool) -> Result<Self> {
         let tree = list(repo, revision)?;
         let root = tempfile::tempdir()?;
-        materialize(repo, revision, &tree, root.path())?;
+        let links = materialize(repo, revision, &tree, root.path())?;
         let mut files = BTreeMap::new();
         let mut unreadable = BTreeSet::new();
         for (name, entry) in &tree {
@@ -92,6 +106,7 @@ impl Revision {
                 files,
             },
             unreadable,
+            links,
         })
     }
 
@@ -131,7 +146,11 @@ pub fn difference(base: &Revision, head: &Revision) -> Difference {
         let entries = [base.tree.get(*name), head.tree.get(*name)];
         let is = |mode: &str| entries.iter().flatten().any(|entry| entry.mode == mode);
         // A submodule holds source whatever it is called.
-        let changed_source = source || is(SUBMODULE);
+        let changed_source = source
+            || is(SUBMODULE)
+            || [base, head]
+                .iter()
+                .any(|revision| link_may_hold_source(revision, name));
         let mut gap = |reason: String| {
             not_analysed.push(NotAnalysed {
                 path: path.clone(),
@@ -253,66 +272,62 @@ pub fn upstream_gaps(base: &mut Revision, head: &mut Revision) -> Vec<NotAnalyse
 #[implements("FR-049-AC-4")]
 #[implements("FR-049-AC-10")]
 pub fn source_file(path: &str) -> bool {
-    let extension = Path::new(path)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    matches!(
-        extension.as_str(),
-        "rs" | "c"
-            | "h"
-            | "cc"
-            | "cpp"
-            | "cxx"
-            | "hpp"
-            | "hh"
-            | "hxx"
-            | "cs"
-            | "go"
-            | "java"
-            | "js"
-            | "jsx"
-            | "mjs"
-            | "cjs"
-            | "ts"
-            | "tsx"
-            | "mts"
-            | "cts"
-            | "py"
-            | "pyi"
-            | "pyx"
-            | "rb"
-            | "swift"
-            | "kt"
-            | "kts"
-            | "scala"
-            | "lean"
-            | "qsl"
-            | "sh"
-            | "bash"
-            | "zsh"
-            | "ps1"
-            | "php"
-            | "pl"
-            | "lua"
-            | "hs"
-            | "ml"
-            | "mli"
-            | "ex"
-            | "exs"
-            | "erl"
-            | "zig"
-            | "m"
-            | "mm"
-            | "dart"
-            | "jl"
-            | "r"
-            | "sql"
-            | "proto"
-            | "vue"
-            | "svelte"
-    )
+    let path = path.to_ascii_lowercase();
+    let path = Path::new(&path);
+    language_of(path).is_some()
+        || path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| UNREAD_SOURCE.contains(&extension))
+}
+
+/// Whether `name` is a link in `revision` that leads, or may lead, to source.
+/// Only a link to a tracked file that is not source does not.
+#[implements("FR-049-AC-10")]
+fn link_may_hold_source(revision: &Revision, name: &[u8]) -> bool {
+    if !matches!(revision.tree.get(name), Some(entry) if entry.mode == SYMLINK) {
+        return false;
+    }
+    let target = revision
+        .links
+        .get(name)
+        .and_then(|target| std::str::from_utf8(target).ok());
+    let (Ok(name), Some(target)) = (std::str::from_utf8(name), target) else {
+        return true;
+    };
+    let Some(path) = resolve(&revision.tree, name, target) else {
+        return true;
+    };
+    source_file(&path)
+        || !matches!(
+            revision.tree.get(path.as_bytes()),
+            Some(entry) if entry.mode != SYMLINK && entry.mode != SUBMODULE
+        )
+}
+
+/// Where `target`, read from the link `name`, points within the tree; `None`
+/// when the names alone do not say.
+fn resolve(tree: &Tree, name: &str, target: &str) -> Option<String> {
+    if target.starts_with('/') || target.contains('\\') {
+        return None;
+    }
+    let mut parts: Vec<&str> = name.split('/').collect();
+    parts.pop();
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                // `..` after a link leaves from where the link points.
+                let here = parts.join("/");
+                if matches!(tree.get(here.as_bytes()), Some(entry) if entry.mode == SYMLINK) {
+                    return None;
+                }
+                parts.pop()?;
+            }
+            part => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 #[implements("FR-049-AC-8")]
@@ -354,7 +369,7 @@ fn list(repo: &Path, revision: &str) -> Result<Tree> {
 #[implements("FR-049-AC-3")]
 #[implements("FR-049-AC-8")]
 #[implements("FR-049-CON-4")]
-fn materialize(repo: &Path, revision: &str, tree: &Tree, root: &Path) -> Result<()> {
+fn materialize(repo: &Path, revision: &str, tree: &Tree, root: &Path) -> Result<Links> {
     // A file takes the child's stderr, so a child that writes a lot of it cannot
     // block while its output is being read.
     let mut stderr = tempfile::tempfile()?;
@@ -371,9 +386,10 @@ fn materialize(repo: &Path, revision: &str, tree: &Tree, root: &Path) -> Result<
     drop(child.stdin.take());
     drop(child.stdout.take());
     let status = child.wait()?;
-    if status.success() && written.is_ok() {
-        return Ok(());
-    }
+    let written = match written {
+        Ok(links) if status.success() => return Ok(links),
+        written => written.map(drop),
+    };
     let mut message = Vec::new();
     stderr.rewind()?;
     stderr.read_to_end(&mut message)?;
@@ -387,10 +403,12 @@ fn materialize(repo: &Path, revision: &str, tree: &Tree, root: &Path) -> Result<
     }
 }
 
-fn write_tree(child: &mut Child, tree: &Tree, root: &Path) -> Result<()> {
+#[implements("FR-049-AC-15")]
+fn write_tree(child: &mut Child, tree: &Tree, root: &Path) -> Result<Links> {
     let mut requests = child.stdin.take().context("git cat-file has no stdin")?;
     let mut answers = BufReader::new(child.stdout.take().context("git cat-file has no stdout")?);
     let mut links = Vec::new();
+    let mut written = Vec::new();
     for (name, entry) in tree {
         // A name that is not UTF-8 is reported and never read.
         let Ok(name) = std::str::from_utf8(name) else {
@@ -401,7 +419,8 @@ fn write_tree(child: &mut Child, tree: &Tree, root: &Path) -> Result<()> {
         }
         let path = inside(root, name)?;
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("creating the folder of {name}"))?;
         }
         writeln!(requests, "{}", entry.object)?;
         requests.flush()?;
@@ -417,10 +436,13 @@ fn write_tree(child: &mut Child, tree: &Tree, root: &Path) -> Result<()> {
         let copied = if entry.mode == SYMLINK {
             let mut target = Vec::new();
             let copied = content.read_to_end(&mut target)? as u64;
-            links.push((path, target));
+            links.push((name, path, target));
             copied
         } else {
-            std::io::copy(&mut content, &mut std::fs::File::create(path)?)?
+            let mut file = std::fs::File::create_new(path)
+                .map_err(|error| collision(error, name, &written))?;
+            written.push(name);
+            std::io::copy(&mut content, &mut file)?
         };
         let mut end = [0];
         answers.read_exact(&mut end)?;
@@ -429,35 +451,56 @@ fn write_tree(child: &mut Child, tree: &Tree, root: &Path) -> Result<()> {
         }
     }
     // Links go last, so that no file is written through one.
-    for (path, target) in links {
-        link(&target, &path)?;
+    let mut targets = Links::new();
+    for (name, path, target) in links {
+        link(&target, &path).map_err(|error| collision(error, name, &written))?;
+        written.push(name);
+        targets.insert(name.as_bytes().to_vec(), target);
     }
-    Ok(())
+    Ok(targets)
 }
 
-/// `name` under `root`, refused when it would leave it.
+/// Why `name` could not be written, given the entries `written` before it.
+#[implements("FR-049-AC-15")]
+fn collision(error: std::io::Error, name: &str, written: &[&str]) -> anyhow::Error {
+    if error.kind() != std::io::ErrorKind::AlreadyExists {
+        return anyhow::Error::new(error).context(format!("writing {name}"));
+    }
+    let lower = name.to_lowercase();
+    let other = written
+        .iter()
+        .find(|other| other.to_lowercase() == lower)
+        .copied()
+        .unwrap_or("another entry");
+    anyhow!("the tree holds {other} and {name}, which are one file on this file system")
+}
+
+/// `name` under `root`, refused when a part of it is not a plain name on every
+/// file system.
+#[implements("FR-049-AC-15")]
 fn inside(root: &Path, name: &str) -> Result<PathBuf> {
-    if name
-        .split('/')
-        .any(|part| matches!(part, "" | "." | ".." | ".git"))
-    {
+    let unsafe_part = |part: &str| {
+        !plain_component(part)
+            || part.contains(['\\', '\0'])
+            || matches!(part.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic())
+            || part == ".git"
+    };
+    if name.split('/').any(unsafe_part) {
         return Err(anyhow!("the tree holds an unsafe path: {name}"));
     }
     Ok(root.join(name))
 }
 
 #[cfg(unix)]
-fn link(target: &[u8], path: &Path) -> Result<()> {
+fn link(target: &[u8], path: &Path) -> std::io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
-    std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(target), path)?;
-    Ok(())
+    std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(target), path)
 }
 
 /// Without a way to make links everywhere, the target's name is written instead.
 #[cfg(not(unix))]
-fn link(target: &[u8], path: &Path) -> Result<()> {
-    std::fs::write(path, target)?;
-    Ok(())
+fn link(target: &[u8], path: &Path) -> std::io::Result<()> {
+    std::fs::File::create_new(path)?.write_all(target)
 }
 
 #[cfg(test)]
@@ -481,8 +524,27 @@ mod tests {
     fn a_tree_path_that_would_leave_the_snapshot_is_refused() {
         let root = Path::new("/snapshot");
         assert_eq!(inside(root, "a/b.rs").unwrap(), root.join("a/b.rs"));
-        for name in ["../x", "a/../../x", "/etc/x", "a//b", "./a", ".git/config"] {
+        for name in [
+            "../x",
+            "a/../../x",
+            "/etc/x",
+            "a//b",
+            "./a",
+            ".git/config",
+            "a\\b",
+            "c:x",
+            "a/C:",
+            "a\0b",
+        ] {
             assert!(inside(root, name).is_err(), "{name}");
         }
+    }
+
+    #[test]
+    #[trace("FR-049-AC-15")]
+    fn a_second_entry_for_one_file_is_an_error_that_names_both() {
+        let taken = std::io::Error::from(std::io::ErrorKind::AlreadyExists);
+        let error = collision(taken, "src/a.rs", &["src/A.rs"]).to_string();
+        assert!(error.contains("src/A.rs and src/a.rs"), "{error}");
     }
 }

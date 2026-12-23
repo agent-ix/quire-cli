@@ -1203,7 +1203,8 @@ fn it_impact_of_a_subdirectory_is_that_of_the_top() {
 #[trace("FR-049-AC-10")]
 fn it_impact_gate_names_every_source_file_it_does_not_analyse() {
     for name in [
-        "n.cxx", "n.hh", "n.hxx", "n.lean", "n.pyi", "n.java", "n.py", "n.sh", "n.qsl",
+        "n.cxx", "n.hh", "n.hxx", "n.lean", "n.pyi", "n.java", "n.py", "n.sh", "n.qsl", "n.native",
+        "n.ipp", "n.inl", "n.tpp", "n.tcc", "n.c++", "n.cppm", "N.CXX",
     ] {
         let dir = project("");
         commit(dir.path());
@@ -1291,6 +1292,62 @@ fn it_impact_names_symbolic_links_and_submodules() {
     let reasons = report["not_analysed"].to_string();
     assert!(reasons.contains("symbolic link"), "{reasons}");
     assert!(reasons.contains("submodule"), "{reasons}");
+}
+
+/// The gate over a commit that only points the link `link` somewhere else.
+#[cfg(unix)]
+fn gate_of_a_moved_link(link: &str, from: &str, to: &str) -> (Option<i32>, Value) {
+    let dir = project("");
+    for file in ["v1/a.rs", "v2/a.rs", "v1.md", "v2.md"] {
+        write(dir.path(), file, "\n");
+    }
+    std::os::unix::fs::symlink(from, dir.path().join(link)).expect("link");
+    commit(dir.path());
+    fs::remove_file(dir.path().join(link)).expect("unlink");
+    std::os::unix::fs::symlink(to, dir.path().join(link)).expect("relink");
+    commit(dir.path());
+    gate(dir.path())
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_moved_link_that_may_hold_source() {
+    for (from, to) in [
+        ("../v1", "../v2"),
+        ("../v1.md", "../v2"),
+        ("../v1.md", "../gone"),
+        ("../v1.md", "../../outside.md"),
+        ("../v1.md", "../v1/a.rs"),
+    ] {
+        let (code, report) = gate_of_a_moved_link("src/platform", from, to);
+        assert_eq!(code, Some(4), "{from} {to} {report}");
+        assert_eq!(report["selection_complete"], false, "{from} {to} {report}");
+        assert_eq!(not_analysed(&report), ["src/platform"], "{report}");
+    }
+    let (code, report) = gate_of_a_moved_link("src/platform", "../v1.md", "../v2.md");
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(not_analysed(&report), ["src/platform"], "{report}");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-15")]
+fn it_impact_refuses_a_tree_entry_that_holds_a_backslash() {
+    let dir = project("");
+    commit(dir.path());
+    write(dir.path(), "src/a\\b.rs", "\n");
+    commit(dir.path());
+
+    let output = quire()
+        .args(["impact", "--base", "HEAD~1", "--head", "HEAD", "--repo"])
+        .arg(dir.path())
+        .output()
+        .expect("run quire impact");
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("src/a\\b.rs"), "{stderr}");
 }
 
 #[test]
