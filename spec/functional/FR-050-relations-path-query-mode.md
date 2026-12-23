@@ -119,7 +119,9 @@ fatal diagnostic begins with the stable error code and then presents the
 subject and, for `ambiguous_seed`, all sorted candidates. With
 `--diagnostics-format=json`, the CLI SHALL emit that failure as a
 `quire-rs::Diagnostic` JSON object with `kind` set to `PathQueryError`
-and the engine's unchanged `code`, `subject` and `candidates` fields.
+and the engine's unchanged `code`, `subject` and `candidates` fields. The object
+SHALL also have the `severity` and `message` of every JSON record (FR-006), where
+`message` is the text of the human form.
 Successful report emission keeps diagnostics off stdout.
 Findings and bounds already carried by a report do not require separate
 stderr messages. A producer's deny or denied-attempt outcome leaves the
@@ -137,7 +139,7 @@ retain their current inputs, rendered bytes and exit semantics.
 | FR-050-AC-1 | With the same resolved fixture containing a joined record and a gap, compact CLI JSON matches the direct FR-103 report's canonical compact bytes plus one newline, and pretty CLI JSON decodes to that direct report. The compact bytes stay identical for file and stdin input, repeated runs, repo argument reorder and worktree changes. | Test |
 | FR-050-AC-2 | Human output shows the literal case-sensitive scope, qualified paths, named steps, original source spans, producer outcomes, scoped revisions, gaps and truncation in engine order. Two zero-path reports with different case-sensitive scope values retain those values. A complete empty report and a partial empty report have distinct visible status. | Test |
 | FR-050-AC-3 | The same capped or incomplete query emits an identical full report with and without `--strict`, exiting 1 and 0 respectively. Complete zero matches exits 0 in both forms. | Test |
-| FR-050-AC-4 | Invalid JSON, duplicate member flags, unsupported query version, bad policy or step, ambiguous seed and malformed revision exit 3 with stderr diagnostics and empty stdout. For an ambiguous seed, the human diagnostic begins with the error code and lists the seed and sorted qualified candidates. The JSON diagnostic decodes as `PathQueryError` with the exact engine code, subject and candidate array. A refused policy direction or path-safety refusal exits 2. | Test |
+| FR-050-AC-4 | Invalid JSON, duplicate member flags, unsupported query version, bad policy or step, ambiguous seed and malformed revision exit 3 with stderr diagnostics and empty stdout. For an ambiguous seed, the human diagnostic begins with the error code and lists the seed and sorted qualified candidates. The JSON diagnostic decodes as `PathQueryError` with the exact engine code, subject and candidate array, and has `severity` `error` and the human text as `message`. A refused policy direction or path-safety refusal exits 2. | Test |
 | FR-050-AC-5 | Each conflicting option exits 3 and names both flags. Invocations of the existing default, relation, design, flow and health-data modes produce their established payloads and exit statuses. | Test |
 | FR-050-AC-6 | Two readable local commits with different relations return the paths of the selected commit. A missing commit or unreadable root or `spec/` tree gives `missing_member`. A readable snapshot that lacks a `spec/` tree gives exit 3. An unavailable tracked child subtree or blob under a readable document root gives `partial_source` even when the request claims completeness, and preserves a witness from readable documents. No case modifies a checkout, invokes a live producer or fetches content. | Test |
 

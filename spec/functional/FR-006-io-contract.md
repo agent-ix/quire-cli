@@ -87,7 +87,13 @@ These kinds cover many conditions, and the code says which:
 
 A `semantic.*` diagnostic of `quire extract --semantic` has its code as its kind too.
 An engine diagnostic, such as a dangling reference, has the kind and the code that
-quire-rs FR-013 gives it.
+quire-rs FR-013 gives it. The record of a failed path query also has the engine's
+`subject` and `candidates` ([FR-050](./FR-050-relations-path-query-mode.md)).
+
+A record is a `warning` when what it reports is advisory, and an `error` when it
+refuses the request or names work that is not done. A suspicion and an engine
+coverage diagnostic are advisory in every command that writes them, also where
+`--strict` fails the command because of one.
 
 `archetype`, `declaration` and `row_id` say what a finding is about: the archetype
 whose contract failed, the name the module gives the failed declaration, and the id of
@@ -104,8 +110,8 @@ holds the value.
 | FR-006-AC-4 | `quire parse -` reads a document from piped stdin and emits the same result as `quire parse <file>` for identical input bytes. | Test |
 | FR-006-AC-5 | A **census** is a result, not a diagnostic: every human-mode summary figure a subcommand computes — coverage totals and per-document counts, the grammar-clean ratio, the criteria-extractable ratio — is written to stdout and carries no ANSI escape, while findings and warnings stay on stderr. `quire <cmd> > out.txt` therefore captures the figures a caller redirected for (CR-012) | Test |
 | FR-006-AC-6 | `quire relations --path-query -` reads a query from piped stdin through EOF and gives the same result as `--path-query <file>` for identical bytes. An additional JSON object after the first is rejected. | Test |
-| FR-006-AC-7 | (PLAT-2193) Every JSON diagnostic record has a non-empty `code`, taken from the engine value or from the CLI's one definition of its own names, never from message text. Only the module that holds this definition builds a record, and it cannot build one without a code. The existing fields are unchanged. | Test |
-| FR-006-AC-8 | (PLAT-2193) The `severity` of a record is the severity its engine finding or lint rule has: an advisory such as `semantic.unused-import` or a `warning` lint finding is a `warning`, not an `error`. Severity does not change an exit status. | Test |
+| FR-006-AC-7 | (PLAT-2193) Every JSON diagnostic record has a non-empty `code`, taken from the engine value or from the CLI's one definition of its own names, never from message text. Only the module that holds this definition builds a record, and it cannot build one without a code; no other module writes to stderr. The record of a failed path query is built there too. The existing fields are unchanged. | Test |
+| FR-006-AC-8 | (PLAT-2193) The `severity` of a record is the severity its engine finding or lint rule has: an advisory such as `semantic.unused-import` or a `warning` lint finding is a `warning`, not an `error`. `CoverageDiagnostic`, `MatrixDiagnostic` and `Suspicion` records are warnings. Severity does not change an exit status. | Test |
 | FR-006-AC-9 | (PLAT-2193) Every kind and code the CLI defines itself is in the tables of this requirement. | Test |
 | FR-006-AC-10 | (PLAT-1368) The JSON record of a validation finding carries `archetype`, `declaration` and `row_id` where the engine finding has them, with the same meaning for one document and for a bundle, whether or not the finding has a line. A member the finding does not have is absent. A coverage record of a matrix row carries the `declaration` and `row_id` of the row. | Test |
 
