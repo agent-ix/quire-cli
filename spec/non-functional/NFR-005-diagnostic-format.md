@@ -30,7 +30,10 @@ the `Diagnostic` type, gated by `--diagnostics-format=json`.
 A source audit confirms every stderr emission routes through
 `quire-rs::format_violation` or `serde_json::to_string(&Diagnostic { ... })`, and
 an integration test collects stderr from each known failure mode and confirms it
-parses as `Diagnostic` JSON under `--diagnostics-format=json`.
+parses as `Diagnostic` JSON under `--diagnostics-format=json`. The source audit
+counts a record of `ix_cli_kit::streams::Record`, which has the members of a
+`Diagnostic`, as such an emission, and excepts the argument-parsing print that
+[FR-006](../functional/FR-006-io-contract.md) permits.
 
 ## Acceptance Criteria
 

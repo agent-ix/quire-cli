@@ -101,6 +101,22 @@ commit. The engine reports `partial_source` and keeps the paths it can
 establish even if the request declared complete coverage.
 Explicit path safety and input permission refusals still exit 2.
 
+Every tracked entry below `spec/` is read, is outside the corpus by rule, or
+is named. The CLI SHALL read each tracked document, its `.md` extension
+compared without regard to letter case, whether or not an ignore rule of the
+commit matches it: an ignore rule does not apply to a tracked file. A hidden
+entry is outside the corpus unless a tracked ignore rule re-includes it, and a
+`{{...}}` template directory is outside it.
+
+For each of the following, the CLI SHALL give the engine a diagnostic with the
+repository-relative path, so the member is partial and a `partial_source` gap
+names the path: a symbolic link that hides a document or a directory, a
+submodule, a tracked name or document content that is not UTF-8, and a Git
+object that cannot be read. A symbolic link hides nothing when it leads, within
+the commit's `spec/` tree, to a document or directory that is read under its own
+name, or when neither its name nor its target has the `.md` extension and it
+does not lead to a directory.
+
 The CLI delegates seed resolution, policy and
 step validation, traversal, sorting, joins and completeness to quire-rs.
 
@@ -140,6 +156,10 @@ retain their current inputs, rendered bytes and exit semantics.
 | FR-050-AC-4 | Invalid JSON, duplicate member flags, unsupported query version, bad policy or step, ambiguous seed and malformed revision exit 3 with stderr diagnostics and empty stdout. For an ambiguous seed, the human diagnostic begins with the error code and lists the seed and sorted qualified candidates. The JSON diagnostic decodes as `PathQueryError` with the exact engine code, subject and candidate array. A refused policy direction or path-safety refusal exits 2. | Test |
 | FR-050-AC-5 | Each conflicting option exits 3 and names both flags. Invocations of the existing default, relation, design, flow and health-data modes produce their established payloads and exit statuses. | Test |
 | FR-050-AC-6 | Two readable local commits with different relations return the paths of the selected commit. A missing commit or unreadable root or `spec/` tree gives `missing_member`. A readable snapshot that lacks a `spec/` tree gives exit 3. An unavailable tracked child subtree or blob under a readable document root gives `partial_source` even when the request claims completeness, and preserves a witness from readable documents. No case modifies a checkout, invokes a live producer or fetches content. | Test |
+| FR-050-AC-7 | A tracked symbolic link below `spec/`, to a document or to a directory outside the commit's `spec/` tree that holds a witness reference, gives a `partial` report whose `partial_source` gap names the link, and `--strict` exits 1. A link to a document that is read under its own name is not named. | Test |
+| FR-050-AC-8 | A submodule below `spec/` gives a `partial` report whose `partial_source` gap names it, and `--strict` exits 1. | Test |
+| FR-050-AC-9 | A tracked document that an ignore rule of the commit matches, and one whose extension is written `.MD`, are read: the query returns the path they hold. | Test |
+| FR-050-AC-10 | A tracked document whose frontmatter block has no closing line gives a `partial` report whose `partial_source` gap names it, and `--strict` exits 1. | Test |
 
 ## Dependencies
 
