@@ -10,12 +10,14 @@ use ix_trace_rs::implements;
 use quire_rs::impact::{
     self, DependencyMoveInput, FileChange, ImpactInput, LineRange, SourceSnapshot,
 };
+use quire_rs::traceability::SourceLanguage;
 #[cfg(test)]
 use quire_rs::Registry;
 use quire_rs::{Diagnostic, Spec};
 use serde_json::Value;
 
 use crate::commands::failure;
+use crate::commands::impact_coverage;
 use crate::commands::impact_dependency;
 use crate::commands::impact_snapshot::{self, NotAnalysed, Revision};
 use crate::commands::impact_tags::{self, is_tag_finding};
@@ -67,6 +69,7 @@ enum Format {
 #[implements("FR-049-AC-9")]
 #[implements("FR-049-AC-10")]
 #[implements("FR-049-AC-13")]
+#[implements("FR-049-AC-18", "FR-049-AC-19", "FR-049-AC-20", "FR-049-AC-22")]
 pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     let repo = std::fs::canonicalize(&args.repo)
         .with_context(|| format!("opening repository {}", args.repo.display()))
@@ -113,7 +116,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         .collect();
     let head_tree = head_revision.root();
     let head_tree = head_tree.as_path();
-    let not_analysed = difference.not_analysed;
+    let mut not_analysed = difference.not_analysed;
     let registry = super::coverage::load_registry_for(ctx, &[], head_tree)
         .context("loading head revision traceability model")?;
     let model = super::require_traceability_model(&registry)?;
@@ -129,13 +132,23 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         unavailable_spec_ids: &unavailable,
         caller_search_depth: args.caller_depth,
     })?;
-    report.selection_complete &= !not_analysed.iter().any(|gap| gap.incomplete);
+    not_analysed.extend(impact_coverage::not_analysed(&report));
+    not_analysed.sort_by(|a, b| a.path.cmp(&b.path));
+    let has_gaps = not_analysed.iter().any(|gap| gap.incomplete);
+    report.selection_complete &= !has_gaps;
     let tag_findings = report.findings.iter().any(is_tag_finding);
-    let tag_check = args.check_tags.then(|| impact_tags::tag_check(&report));
+    let tag_check = args
+        .check_tags
+        .then(|| impact_tags::tag_check(&report, &not_analysed));
     if !args.check_tags {
         report.findings.retain(|finding| !is_tag_finding(finding));
     }
-    let local_gaps = not_analysed.iter().any(|gap| gap.incomplete);
+    // The move analysis does not read a test in another language than Rust.
+    let local_gaps = has_gaps
+        || report
+            .changed_files
+            .iter()
+            .any(|file| file.language.as_deref() != Some(SourceLanguage::Rust.as_str()));
     let dependency_moves =
         dependency_moves(&args.dependency_move, &base, &head, model, local_gaps)?;
     match args.format {
@@ -147,7 +160,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     object.insert("caller_search".into(), v);
                 }
                 if let Some(check) = &tag_check {
-                    object.insert("tag_check".into(), check.clone());
+                    object.insert("tag_check".into(), serde_json::to_value(check)?);
                 }
                 if !dependency_moves.is_empty() {
                     object.insert(
@@ -170,6 +183,10 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                 report.head_revision
             );
             primary_line!("Selection complete: {}\n", report.selection_complete);
+            primary_line!(
+                "Languages analysed: {}\n",
+                impact_coverage::describe(&impact_coverage::languages(&report, &not_analysed))
+            );
             for symbol in &report.changed_symbols {
                 primary_line!(
                     "Changed {:?} {}#{} lines {}-{}\n",
@@ -185,7 +202,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     "Selected test {}#{} ({}) reasons={:?}\n",
                     test.path,
                     test.name,
-                    test.filter,
+                    impact_coverage::runner_filter(&test.filter),
                     test.reasons
                 );
             }
@@ -223,7 +240,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                 );
             }
             for caller in &report.caller_searches {
-                primary_line!("Caller search: {:?}\n", caller);
+                primary_line!("{}\n", impact_coverage::caller_search(caller));
             }
             for movement in &dependency_moves {
                 for line in impact_dependency::render_human(movement) {
@@ -236,10 +253,8 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         if tag_findings {
             partial_report!("requirement link findings were reported");
         }
-        if not_analysed.iter().any(|gap| gap.changed_source) {
-            partial_report!(
-                "changed source was not analysed, so its requirement links were not checked"
-            );
+        if tag_check.is_some_and(|check| !check.not_checked.is_empty()) {
+            partial_report!("requirement links were not checked in some changed source");
         }
     }
     Ok(())

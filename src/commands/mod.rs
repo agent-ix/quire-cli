@@ -46,6 +46,7 @@ pub mod export;
 pub mod extract;
 pub mod fix;
 pub mod impact;
+mod impact_coverage;
 mod impact_dependency;
 mod impact_snapshot;
 mod impact_tags;

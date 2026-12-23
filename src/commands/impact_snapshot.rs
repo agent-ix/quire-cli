@@ -67,6 +67,20 @@ pub struct NotAnalysed {
     pub opaque: bool,
 }
 
+impl NotAnalysed {
+    /// A changed source file that can be read as text and was not analysed.
+    pub fn changed_source(path: String, reason: String) -> Self {
+        Self {
+            path,
+            reason,
+            changed_source: true,
+            incomplete: true,
+            changed: true,
+            opaque: false,
+        }
+    }
+}
+
 /// One commit, written out to a directory of its own.
 pub struct Revision {
     tree: Tree,
@@ -186,7 +200,8 @@ fn changed<'a>(base: &'a Revision, head: &'a Revision) -> BTreeSet<&'a Vec<u8>> 
         .collect()
 }
 
-/// The changed paths to hand to the engine, and every path it does not cover.
+/// The changed source files to hand to the engine, and every path that cannot be
+/// handed to it. The engine says which of the files it analysed.
 pub struct Difference {
     pub analysable: Vec<String>,
     pub not_analysed: Vec<NotAnalysed>,
@@ -238,17 +253,14 @@ pub fn difference(base: &Revision, head: &Revision) -> Difference {
         } else if let Some(reason) = unread(&path, base, head) {
             gap(reason);
         } else {
-            // The engine is told of an unsupported language too: it reports it.
-            if let Some(reason) = unanalysable(&path, base, head) {
-                gap(reason);
-            }
             analysable.push(path);
         }
     }
     // An unchanged file that cannot be read may hold a test of a changed symbol.
     for (name, entry) in &head.tree {
         let path = String::from_utf8_lossy(name);
-        if changed.contains(name) || !path.ends_with(".rs") || entry.mode == SYMLINK {
+        let read_by_engine = language_of(Path::new(&*path)).is_some();
+        if changed.contains(name) || !read_by_engine || entry.mode == SYMLINK {
             continue;
         }
         let reason = if std::str::from_utf8(name).is_err() {
@@ -288,10 +300,11 @@ fn unread(path: &str, base: &Revision, head: &Revision) -> Option<String> {
     Some(format!("the content is not UTF-8 in {side}"))
 }
 
-/// Why the engine does not analyse a source file it can read.
-fn unanalysable(path: &str, base: &Revision, head: &Revision) -> Option<String> {
+/// Why the analysis of a dependency move does not cover a source file it can read.
+#[implements("FR-049-AC-14", "FR-049-AC-22")]
+fn not_in_move(path: &str, base: &Revision, head: &Revision) -> Option<String> {
     if !path.ends_with(".rs") {
-        return Some("the source language is not supported".into());
+        return Some("dependency moves are analysed in Rust source only".into());
     }
     [("base", base), ("head", head)]
         .iter()
@@ -315,8 +328,11 @@ fn unanalysable(path: &str, base: &Revision, head: &Revision) -> Option<String> 
 /// does not take it for added or removed.
 #[implements("FR-049-AC-14")]
 pub fn upstream_gaps(base: &mut Revision, head: &mut Revision) -> Vec<NotAnalysed> {
-    let Difference { not_analysed, .. } = difference(base, head);
-    let gaps: Vec<NotAnalysed> = not_analysed
+    let Difference {
+        analysable,
+        not_analysed,
+    } = difference(base, head);
+    let mut gaps: Vec<NotAnalysed> = not_analysed
         .into_iter()
         .filter(|gap| gap.changed)
         .filter_map(|mut gap| {
@@ -327,6 +343,11 @@ pub fn upstream_gaps(base: &mut Revision, head: &mut Revision) -> Vec<NotAnalyse
             Some(gap)
         })
         .collect();
+    gaps.extend(analysable.into_iter().filter_map(|path| {
+        let reason = not_in_move(&path, base, head)?;
+        Some(NotAnalysed::changed_source(path, reason))
+    }));
+    gaps.sort_by(|a, b| a.path.cmp(&b.path));
     let unreadable: Vec<String> = base
         .unreadable
         .iter()

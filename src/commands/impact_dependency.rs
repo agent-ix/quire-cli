@@ -12,7 +12,7 @@ use serde_json::Value;
 
 /// The note printed after every dependency move: a short list is not a claim about the rest.
 pub const NOT_LISTED: &str =
-    "  Tests that are not listed are not shown to be unaffected; the engine only lists tests it reached.";
+    "  Tests that are not listed are not shown to be unaffected; the engine only lists tests it reached, in Rust source only.";
 
 /// Human-readable lines for one dependency move.
 #[implements("FR-049-AC-6")]

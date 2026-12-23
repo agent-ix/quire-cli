@@ -13,6 +13,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 - The `quire selftest --run` record carries `expectedTests`, every test the
   binary ships, also when `--case` picks some (PLAT-2719, FR-047).
+- `quire impact` analyses TypeScript (`.ts`, `.tsx`), Python (`.py`), C and C++ as
+  well as Rust (PLAT-2528, FR-049). A change in one language selects the tests in
+  the others that verify the same id, and `--check-tags` reports a tag that names no
+  requirement in each of them. Such a change was only listed as not analysed before.
+- The JSON report has `changed_files`, with the language and the analysis status of
+  each changed source file on each side, and `tag_check.not_checked`, the changed
+  source that was not checked for requirement links, each with its reason. The human
+  report names the languages it analysed.
 
 ### Changed
 
@@ -42,6 +50,19 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
     `unnamed-declaration` warning and is not listed, a pure virtual destructor
     is not listed, and operators and destructors inside a function body give a
     `definition-in-body` warning.
+- **JSON output:** a selected test has a `filter_kind`. `filter` is for the runner of
+  the test's own language, and is absent when no filter selects the test. A caller
+  search has a `status`: callers are followed in Rust source only.
+- The tag check says `not checked` for each changed source file it did not check, and
+  no longer says `no findings` beside one. `tag_check.coverage` names the languages of
+  the files that were checked.
+- **Exit code of `--fail-on-tag-findings` (minor):** it exits 1 for a changed file of
+  which only a part could be read, and for one in whose language the module declares
+  no form of a tag relation. It also fails for a changed Rust test with a tag that
+  names no requirement. It passes for a TypeScript, Python, C or C++ change whose tags
+  are right, which failed as not analysed before.
+- An unchanged file that is not UTF-8 makes the selection incomplete in every language
+  the engine reads, not only in Rust.
 
 ### Fixed
 
@@ -72,6 +93,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   and `export-subst` no longer change them, and `tar` is no longer needed.
 - `quire impact` exits 3, not 4, for an unknown revision, two revisions naming
   one commit, or a `--repo` that is no Git repository.
+- `quire symbols` prints every diagnostic of its report on stderr in the human and TSV
+  forms too, including those that only binding finds (PLAT-2760, FR-019).
 
 ## [0.59.0] — 2026-12-22
 
