@@ -59,6 +59,7 @@ ix-trace-rs = { version = "=0.1.0", git = "https://github.com/agent-ix/ix-trace-
 quire-qualify = { version = "=0.1.0", path = "tools/quire-qualify" }
 assert_cmd = "2"
 predicates = "3"
+proptest = { version = "1", default-features = false, features = ["std"] }
 # quire-rs FR-055 publishes the output-contract schemas; this crate assembles
 # the `properties` envelope, so the envelope's conformance test lives here.
 # `draft202012` is a non-default `jsonschema` feature and the schemas declare

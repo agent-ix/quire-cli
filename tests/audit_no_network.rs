@@ -10,8 +10,8 @@
 //! Trace ids sit on the tests, not in this header — a `//!` block attaches to
 //! the file and binds to no symbol (agent-ix/quire-cli#43).
 //!
-//! `strace` is Linux-only. The assurance audit fails closed if it is absent;
-//! older general-purpose probes retain their historical minimal-host skip.
+//! `strace` is Linux-only. Every audit here fails if it is absent or does not
+//! trace: a run that observed nothing verifies nothing.
 
 #![cfg(target_os = "linux")]
 
@@ -41,12 +41,25 @@ fn quire_bin() -> PathBuf {
         .into()
 }
 
-fn strace_available() -> bool {
-    Command::new("strace")
+/// Fails, rather than skips, on a host that cannot run the audit.
+fn require_strace() {
+    let available = Command::new("strace")
         .arg("--version")
         .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+        .is_ok_and(|o| o.status.success());
+    assert!(
+        available,
+        "this network audit needs `strace` on PATH; install it, the audit cannot pass without it"
+    );
+}
+
+/// `strace` ends the trace of a process it followed with its exit line. Without
+/// one, nothing was observed (for example, ptrace is not permitted here).
+fn assert_traced(trace: &str) {
+    assert!(
+        trace.contains("+++ exited with"),
+        "strace observed no process:\n{trace}"
+    );
 }
 
 fn run_under_strace(args: &[&str]) -> String {
@@ -62,7 +75,9 @@ fn run_under_strace(args: &[&str]) -> String {
         cmd.arg(a);
     }
     let out = cmd.output().expect("strace failed to launch");
-    String::from_utf8_lossy(&out.stderr).into_owned()
+    let trace = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_traced(&trace);
+    trace
 }
 
 fn clause_module(dir: &TempDir) -> PathBuf {
@@ -129,10 +144,7 @@ fn assert_no_inet_socket(trace: &str, subcommand: &str) {
 #[trace("FR-020-AC-7", "FR-020-CON-2", "NFR-004-AC-2")]
 #[test]
 fn assurance_does_not_open_inet_socket_or_execute_a_child() {
-    assert!(
-        strace_available(),
-        "the assurance network audit requires strace; absence cannot verify FR-020-AC-7"
-    );
+    require_strace();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let scope = root.join("tests/fixtures/assurance/scope");
     let module = root.join("tests/fixtures/assurance/module");
@@ -190,10 +202,7 @@ fn assurance_does_not_open_inet_socket_or_execute_a_child() {
 #[trace("NFR-004-AC-2")]
 #[test]
 fn schema_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let module = validate_module();
     let trace = run_under_strace(&["schema", "FR", "--module", module.to_str().unwrap()]);
     assert_no_inet_socket(&trace, "schema");
@@ -203,10 +212,7 @@ fn schema_does_not_open_inet_socket() {
 #[trace("NFR-004-AC-2")]
 #[test]
 fn parse_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let doc =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod/sample.md");
     let trace = run_under_strace(&["parse", doc.to_str().unwrap()]);
@@ -217,10 +223,7 @@ fn parse_does_not_open_inet_socket() {
 #[trace("NFR-004-AC-2")]
 #[test]
 fn validate_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let module = validate_module();
     let doc = validate_doc("valid-fr.md");
     let trace = run_under_strace(&[
@@ -236,10 +239,7 @@ fn validate_does_not_open_inet_socket() {
 #[trace("NFR-004-AC-2")]
 #[test]
 fn extract_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let module = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod");
     let doc =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod/sample.md");
@@ -256,10 +256,7 @@ fn extract_does_not_open_inet_socket() {
 #[trace("NFR-004-AC-2")]
 #[test]
 fn lookup_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let doc =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod/sample.md");
     let trace = run_under_strace(&["lookup", doc.to_str().unwrap(), "--heading", "Purpose"]);
@@ -270,10 +267,7 @@ fn lookup_does_not_open_inet_socket() {
 #[trace("FR-021-AC-7", "NFR-004-AC-2")]
 #[test]
 fn clauses_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let dir = TempDir::new().expect("tempdir");
     let module = clause_module(&dir);
     let trace = run_under_strace(&[
@@ -302,10 +296,7 @@ fn clauses_does_not_open_inet_socket() {
 #[trace("FR-016-AC-2", "NFR-004-AC-2")]
 #[test]
 fn update_check_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let trace = run_under_strace(&["update", "--check"]);
     assert_no_inet_socket(&trace, "update --check");
 }
@@ -316,10 +307,7 @@ fn update_check_does_not_open_inet_socket() {
 #[trace("FR-016-AC-2", "NFR-004-AC-2")]
 #[test]
 fn update_without_check_does_not_open_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let trace = run_under_strace(&["update"]);
     assert_no_inet_socket(&trace, "update");
 }
@@ -332,10 +320,7 @@ fn update_without_check_does_not_open_inet_socket() {
 #[trace("FR-004-AC-13", "NFR-004-AC-2")]
 #[test]
 fn scoped_env_discovery_validates_without_inet_socket() {
-    if !strace_available() {
-        eprintln!("skipping: strace not on PATH");
-        return;
-    }
+    require_strace();
     let base = std::env::temp_dir().join(format!("quire-cli-it081-{}", std::process::id()));
     let modroot = base.join("modroot");
     let home = base.join("home");
@@ -369,6 +354,7 @@ fn scoped_env_discovery_validates_without_inet_socket() {
     let out = cmd.output().expect("strace failed to launch");
     let trace = String::from_utf8_lossy(&out.stderr).into_owned();
     let _ = std::fs::remove_dir_all(&base);
+    assert_traced(&trace);
 
     assert!(
         out.status.success(),
