@@ -138,31 +138,37 @@ pub fn validate_out_path(raw: &str) -> Result<PathBuf, PathError> {
     Ok(p.to_path_buf())
 }
 
+/// Whether an I/O error says the named input itself cannot be read: it is the
+/// caller's request that is invalid, not the program that failed.
+pub fn is_invalid_input(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+
+    matches!(
+        error.kind(),
+        ErrorKind::NotFound
+            | ErrorKind::InvalidInput
+            | ErrorKind::InvalidData
+            | ErrorKind::InvalidFilename
+            | ErrorKind::IsADirectory
+            | ErrorKind::NotADirectory
+    ) || error.raw_os_error() == Some(SYMLINK_LOOP)
+}
+
 fn map_io(argument: &str, raw: &str, err: std::io::Error) -> PathError {
-    // Symlink loops surface as `FilesystemLoop` from `canonicalize` —
-    // treat as a traversal refusal so the symlink-escape path is
-    // distinguishable from missing-file user errors.
-    if err.raw_os_error() == Some(libc_eloop()) {
-        return PathError::Traversal(Diagnostic::PathTraversal {
-            argument: argument.to_string(),
-            path: PathBuf::from(raw),
-            reason: PathTraversalReason::SymlinkEscape,
-        });
-    }
     PathError::Io {
         argument: format!("{argument} '{raw}'"),
         source: err,
     }
 }
 
+// `ErrorKind::FilesystemLoop` is not stable, so the OS code is compared:
+// `ELOOP`, or `ERROR_CANT_RESOLVE_FILENAME` on Windows.
 #[cfg(target_os = "linux")]
-fn libc_eloop() -> i32 {
-    40
-}
-#[cfg(not(target_os = "linux"))]
-fn libc_eloop() -> i32 {
-    62
-}
+const SYMLINK_LOOP: i32 = 40;
+#[cfg(windows)]
+const SYMLINK_LOOP: i32 = 1921;
+#[cfg(not(any(target_os = "linux", windows)))]
+const SYMLINK_LOOP: i32 = 62;
 
 #[cfg(test)]
 mod tests {

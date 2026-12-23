@@ -137,6 +137,39 @@ fn an_input_that_cannot_be_read_as_text_exits_three_in_every_command() {
     }
 }
 
+#[cfg(unix)]
+#[trace("FR-007-AC-10")]
+#[test]
+fn a_symbolic_link_loop_or_too_long_name_exits_three_in_every_command() {
+    let work = Work::new();
+    let above = work.dir.path().join("work");
+    std::os::unix::fs::symlink("loop", above.join("loop")).expect("loop");
+    let long = format!("{}.md", "n".repeat(300));
+    for input in ["../loop", &format!("../{long}")] {
+        for args in [
+            "parse {i}",
+            "lookup {i} --heading Description",
+            "edit {i} --heading Description --content ../c.md",
+            "edit ../d.md --heading Description --content {i}",
+            "extract {i} --module {f}/extract-mod",
+            "validate {i} --module {m}",
+            "validate --okf {i} --module {m}",
+            "lint {i} --module {f}/lint-mod",
+            "properties {i} --module {m}",
+            "check-lock {i}",
+        ] {
+            // `check-lock` refuses `..`, so it gets the same file from above.
+            let args = if args.starts_with("check-lock") {
+                args.replace("{i}", &input.replace("..", "{w}"))
+            } else {
+                args.replace("{i}", input)
+            };
+            let (code, stderr) = work.run(&args, None);
+            assert_eq!(code, Some(3), "{args}: {stderr}");
+        }
+    }
+}
+
 const GAP_MODULE: &str = r"name: m
 artifact_types:
 - name: TestMatrix
