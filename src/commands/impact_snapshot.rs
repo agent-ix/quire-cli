@@ -13,7 +13,8 @@ use std::process::{Child, Command, Stdio};
 use anyhow::{anyhow, Context, Result};
 use ix_trace_rs::implements;
 use quire_rs::impact::SourceSnapshot;
-use quire_rs::symbols::{extract_file, DiagnosticSeverity, SourceLanguage};
+use quire_rs::symbols::{extract_file, DiagnosticSeverity};
+use quire_rs::traceability::SourceLanguage;
 use serde::Serialize;
 
 const SYMLINK: &str = "120000";
