@@ -85,13 +85,39 @@ the selected tests or building the analyzed project.
   is not supported, when its content or name is not UTF-8, when it is a symbolic
   link or a submodule, or when extraction fails on it. A changed submodule
   counts as a changed source path.
-- A source path is one whose extension the engine reads as a language, or one of
-  a source language the engine does not read. A changed symbolic link counts as
+- A source path is one whose extension the engine reads as a language, one
+  whose ending is listed here, or a file without an ending that starts with
+  `#!`. Endings are compared without case.
+- The endings of the source languages the engine does not read are `ipp`,
+  `inl`, `tpp`, `tcc`, `c++`, `cppm`, `cs`, `go`, `java`, `js`, `jsx`, `mjs`,
+  `cjs`, `mts`, `cts`, `pyi`, `pyw`, `pyx`, `rb`, `swift`, `kt`, `kts`,
+  `scala`, `bash`, `zsh`, `ksh`, `csh`, `fish`, `ps1`, `psm1`, `bat`, `cmd`,
+  `php`, `pl`, `pm`, `tcl`, `awk`, `lua`, `hs`, `ml`, `mli`, `ex`, `exs`,
+  `erl`, `hrl`, `zig`, `nim`, `cr`, `d`, `m`, `mm`, `dart`, `jl`, `r`, `sql`,
+  `proto`, `vue`, `svelte`, `adb`, `ads`, `f`, `for`, `ftn`, `fpp`, `f77`,
+  `f90`, `f95`, `f03`, `f08`, `sv`, `svh`, `v`, `vhd`, `vhdl`, `s`, `asm`,
+  `cu`, `cl`, `groovy`, `gradle`, `st`, `scl`, `pas`, `vb`, `fs`, `fsi`,
+  `fsx`, `clj`, `cljs`, `cljc`, `lisp`, `el`, `scm`, `rkt`, `hx`, `sml`,
+  `elm`, `purs`, `coffee`, `cob`, `cbl`, `sol`, `vala`, `gd`, `ino`, `glsl`,
+  `hlsl`, `wgsl`, `metal`, `nix`, `dfy`, `agda`, `idr`, `thy`, `tla`.
+- Every other changed file is listed with the reason `its ending is not that
+  of a known source language` and does not fail the gate; `Makefile` and
+  `CMakeLists.txt` are examples.
+- A changed symbolic link counts as
   a changed source path when its old or new target is a folder or a source path,
   or when the target cannot be decided from the revision's tree.
 - If a part of a tree entry's name is not one plain path component by the rules
   of the running system, or two entries would be one file in the snapshot, then the CLI SHALL stop with an error that
   names them.
+- For a `--dependency-move`, the CLI SHALL list in that move each changed
+  upstream source file that is not analysed, each changed upstream document that
+  is not UTF-8, each changed upstream symbolic link and each changed upstream
+  name that is not UTF-8, and SHALL report the move as unresolved. An unchanged
+  upstream file does neither.
+- If a `--dependency-move` names a folder of a repository, then the CLI SHALL
+  read that folder as the upstream package.
+- The CLI SHALL exit 2 when it may not read `--repo`, and 3 when a tree entry is
+  refused.
 - The CLI SHALL also list an unchanged Rust source file whose name or content is
   not UTF-8, with the reason.
 - While a changed source path or an unchanged Rust source file is not analysed,
@@ -135,12 +161,14 @@ the selected tests or building the analyzed project.
 | FR-049-AC-7 | Given identical repository snapshots, revisions, options, and available specification artifacts, repeated invocations produce byte-identical JSON and stable result ordering without timestamps, temporary paths, or host-specific paths. | Test |
 | FR-049-AC-8 | Inspection of the CLI implementation confirms it reads local snapshots without network access or writes to the analyzed repository, delegates analysis to quire-rs FR-099, and never runs the analyzed project, its build, or its tests. | Inspection |
 | FR-049-AC-9 | Every path that differs between the two revisions is analysed, or appears in `not_analysed` (JSON) and on a `Not analysed` line (human) with its path and reason: a source file that is not UTF-8 in either revision, a file of an unsupported source language, a symbolic link, a submodule, a file that is not source, and both names of a rename, names with spaces, quotes and non-ASCII characters included. | Test |
-| FR-049-AC-10 | With `--fail-on-tag-findings`, a changed source file that was not analysed makes the command exit nonzero and `selection_complete` is false, also when there is no tag finding; a changed file that is not source does not. | Test |
+| FR-049-AC-10 | With `--fail-on-tag-findings`, a changed source file that was not analysed makes the command exit nonzero and `selection_complete` is false, also when there is no tag finding; a changed file that is not source does not. The list of endings in this document is the one the command uses. | Test |
 | FR-049-AC-11 | `export-ignore` and `export-subst` attributes change neither the report nor the exit status. | Test |
 | FR-049-AC-12 | `--repo` naming a subdirectory of the repository gives the same report as `--repo` naming its top. | Test |
-| FR-049-AC-13 | An unknown revision, two revisions naming one commit, and a `--repo` that is no Git repository exit 3. | Test |
-| FR-049-AC-14 | An upstream source file of a `--dependency-move` that is not analysed is listed in that move's `not_analysed` with its reason. | Test |
+| FR-049-AC-13 | An unknown revision, two revisions naming one commit, a `--repo` that does not exist or is no Git repository, and a refused tree entry exit 3; a `--repo` that may not be read exits 2. | Test |
+| FR-049-AC-14 | A changed upstream file of a `--dependency-move` that is not analysed (source, a document that is not UTF-8, a symbolic link, a name that is not UTF-8) is listed in that move's `not_analysed` with its reason and the move is unresolved; an unchanged upstream file is not listed. | Test |
 | FR-049-AC-15 | A tree entry with a part that is not one plain path component on the running system (a backslash separates on Windows and is part of a name elsewhere), and two entries that would be one file in the snapshot, stop the command with an error that names them. | Test |
+| FR-049-AC-16 | An unchanged Rust source file whose name or content is not UTF-8 is listed with its reason and `selection_complete` is false; it does not fail the command. | Test |
+| FR-049-AC-17 | A `--dependency-move` that names a crate folder of a repository reports the package of that folder and the changes of that folder only. | Test |
 
 ## Dependencies
 
