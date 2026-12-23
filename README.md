@@ -29,8 +29,7 @@ If the setup checks leave a reproducible Agent IX quire-cli bug that blocks prog
 ## Commands
 
 ```bash
-quire assurance --scope <DIR> --module <PATH> --repository <IDENTITY> \
-  --revision <FULL_SHA> --expect-module <NAME@VERSION> \
+quire assurance --scope <DIR> --module <PATH> --expect-module <NAME@VERSION> \
   [--expect-schema <MODULE/ARCHETYPE>]...
 quire check-lock <Cargo.lock>...
 quire parse <DOC|->
@@ -254,24 +253,35 @@ and bundle checks.
 
 ### Export Source-Grounded Assurance Facts
 
-Emit quire-rs's closed `quire-assurance` v1 envelope over a bounded repository:
+Emit quire-rs's closed `quire-assurance` v1 envelope over a bounded repository.
+This example runs from the root of a checkout of this repository, over its small
+sample module and project:
 
 ```bash
 quire assurance \
-  --scope . \
-  --module ./.ix/modules/spec-artifacts-process \
-  --repository agent-ix/example \
-  --revision 0123456789abcdef0123456789abcdef01234567 \
-  --expect-module spec-artifacts-process@0.1.0 \
-  --expect-schema spec-artifacts-process/FR
+  --scope tests/fixtures/assurance/scope \
+  --module tests/fixtures/assurance/module \
+  --expect-module assurance-fixture@1.2.3 \
+  --expect-schema assurance-fixture/FR \
+  --expect-schema assurance-fixture/NFR \
+  --expect-schema assurance-fixture/StR
 ```
+
+For your own project, pass its root to `--scope`, your module directory to
+`--module`, that module's `name@version` to `--expect-module`, and one
+`--expect-schema` for each of its archetypes.
 
 Documents come only from `<scope>/spec`; source symbols come from `<scope>`
 with `spec/` and module-declared source exclusions omitted. The module path,
-repository identity, full revision, module version, and complete active-schema
-set are explicit. A missing, extra, or mismatched premise exits non-zero
-before stdout. A successful corpus may contain empty arrays; an unreadable
-document remains explicit as an `unknown` observation with a reason.
+module version, and complete active-schema set are explicit. A missing, extra,
+or mismatched premise exits non-zero before stdout.
+
+The output holds the format name and version, the modules with their schemas,
+the artifacts, obligations, symbols, relations, relation kinds and relation
+observations. It records no repository identity, revision or digest, so keep
+the commit you exported from with the file. A successful corpus may contain
+empty arrays; an unreadable document remains explicit as an `unknown`
+observation with a reason.
 
 The command performs static parsing and extraction only. It invokes no Git,
 test, proof, solver, package manager, consumer, or network operation, adds no
