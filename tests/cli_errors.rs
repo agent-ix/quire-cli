@@ -197,3 +197,21 @@ fn failed_primary_output_returns_internal_without_panicking() {
         );
     }
 }
+
+// FR-007-AC-3: invalid input exits 3. `validate` does so on the same file.
+#[trace("FR-007-AC-3")]
+#[test]
+#[ignore = "PLAT-2731: properties exits 4 on a document that is not UTF-8"]
+fn properties_on_a_document_that_is_not_utf8_exits_3() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = dir.path().join("bad.md");
+    std::fs::write(&doc, b"# A\n\xe9\n").unwrap();
+    quire()
+        .arg("properties")
+        .arg(&doc)
+        .arg("--module")
+        .arg(validate_module())
+        .assert()
+        .failure()
+        .code(3);
+}
