@@ -1,7 +1,7 @@
 //! The recorded run of the real-converter export tests.
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -180,4 +180,44 @@ fn a_missing_tool_runs_no_test_and_is_recorded() {
         stdout.contains("evidence record --suite SUITE-004"),
         "{stdout}"
     );
+}
+
+/// Every test prints `ok`; `cargo` then ends with `code`.
+fn run_with_passing_tests(code: i32) -> Output {
+    let dir = repository();
+    let cargo = dir.path().join("cargo.sh");
+    // `test --locked --test <target> -- --exact <name>`: the name is `$7`.
+    fs::write(
+        &cargo,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo stand-in; exit 0; }}\necho \"test $7 ... ok\"\nexit {code}\n"
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).unwrap();
+    let bin = dir.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    for tool in TOOLS {
+        symlink("/bin/echo", bin.join(tool)).unwrap();
+    }
+    Command::new(env!("CARGO_BIN_EXE_quire-qualify"))
+        .args(["real-tools", "--root"])
+        .arg(dir.path())
+        .env("PATH", &bin)
+        .env("CARGO", &cargo)
+        .env_remove("QUOIN")
+        .output()
+        .unwrap()
+}
+
+#[trace("FR-025-AC-8")]
+#[test]
+fn a_cargo_that_exits_nonzero_fails_a_run_of_passing_lines() {
+    let passed = run_with_passing_tests(0);
+    let stderr = String::from_utf8_lossy(&passed.stderr);
+    assert!(passed.status.success(), "{stderr}");
+    let failed = run_with_passing_tests(101);
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(!failed.status.success(), "{stderr}");
+    assert!(stderr.contains("CargoFailed"), "{stderr}");
 }

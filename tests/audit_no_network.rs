@@ -347,7 +347,7 @@ const HAPPY_PATHS: &[(&str, &str)] = &[
     ("schema", "FR --module {f}/validate-mod"),
     (
         "selftest",
-        "--run --case it_013_empty_doc_parses_to_empty_json",
+        "--run --case it_013_empty_doc_parses_to_empty_json --out {w}/selftest.json",
     ),
     ("symbols", "--scope {f}/assurance/scope"),
     (
@@ -380,12 +380,14 @@ fn git(repo: &Path, args: &[&str]) {
 }
 
 /// What the happy paths need beside the fixtures: a clause module, replacement
-/// content, a stand-in pandoc that copies its input, and a repository of two
+/// content, a stand-in pandoc that copies its input, stand-in self-test runners
+/// under `cache`, and a repository of two
 /// commits holding a document, a traceability model and a changed source file.
 fn world() -> TempDir {
     let dir = TempDir::new().expect("tempdir");
     clause_module(&dir);
     let root = dir.path();
+    common::passing_selftest_runners(&root.join("cache"));
     std::fs::write(root.join("new.md"), "\nNew text.\n\n").expect("write content");
     let pandoc = root.join("pandoc");
     std::fs::write(
@@ -407,7 +409,9 @@ fn world() -> TempDir {
     std::fs::write(
         repo.join("manifest.yaml"),
         "name: impact-fixture\nmanifest_version: 1.0.0\nversion: 0.0.1\nartifact_types: []\n\
-         traceability:\n  trace_targets: []\n",
+         traceability:\n  trace_targets: []\n  trace_tags:\n    markers:\n    \
+         - name: rust-trace-attribute\n      language: rust\n      \
+         pattern: '#\\[trace\\(([^)]*)\\)\\]'\n      template: '#[trace({ids})]'\n",
     )
     .expect("write module");
     std::fs::write(repo.join("spec/N-001.md"), "---\nid: N-001\n---\n# N\n").expect("write");
@@ -447,6 +451,7 @@ fn no_command_makes_a_socket_call() {
             .args(command.split(' '))
             .args(args.split_whitespace())
             .current_dir(world.path())
+            .env("QUIRE_SELFTEST_CACHE_DIR", world.path().join("cache"))
             .output()
             .expect("strace starts");
         assert_eq!(

@@ -81,14 +81,16 @@ fn assert_passes(output: &Output) {
     assert_eq!(output.status.code(), Some(0), "{}", text(output));
 }
 
-/// Nonzero by the FR-007 table (not a crash) and naming one of `names`.
-fn assert_fails_naming(output: &Output, names: &[&str]) {
+// The exit codes of FR-007-AC-12: a report command writes its report and
+// finds it failing; `validate` has no report.
+const REPORT: i32 = 1;
+const REFUSED: i32 = 2;
+const INVALID: i32 = 3;
+
+/// Exits `code` and names one of `names`.
+fn assert_fails_naming(output: &Output, code: i32, names: &[&str]) {
     let all = text(output);
-    assert!(
-        matches!(output.status.code(), Some(1..=3)),
-        "expected a failing exit, got {:?}: {all}",
-        output.status.code()
-    );
+    assert_eq!(output.status.code(), Some(code), "{all}");
     assert!(
         names.iter().any(|name| all.contains(name)),
         "none of {names:?} is named: {all}"
@@ -210,7 +212,7 @@ const RELATIONS: &[&str] = &[
 fn coverage_strict_passes_clean_and_names_an_open_row() {
     assert_passes(&run(case_corpus().path(), COVERAGE));
     let open = case_corpus_with_open_row();
-    assert_fails_naming(&run(open.path(), COVERAGE), &["extra.md"]);
+    assert_fails_naming(&run(open.path(), COVERAGE), REPORT, &["extra.md"]);
 }
 
 #[trace("FR-007-AC-7")]
@@ -218,7 +220,7 @@ fn coverage_strict_passes_clean_and_names_an_open_row() {
 fn matrix_strict_passes_clean_and_names_an_untagged_criterion() {
     assert_passes(&run(rule_corpus().path(), MATRIX));
     let open = rule_corpus_with_open_rows();
-    assert_fails_naming(&run(open.path(), MATRIX), &["R-002-AC-1"]);
+    assert_fails_naming(&run(open.path(), MATRIX), REPORT, &["R-002-AC-1"]);
 }
 
 #[trace("FR-030-AC-10")]
@@ -226,7 +228,7 @@ fn matrix_strict_passes_clean_and_names_an_untagged_criterion() {
 fn relations_strict_passes_clean_and_names_an_unverified_row() {
     assert_passes(&run(rule_corpus().path(), RELATIONS));
     let open = rule_corpus_with_open_rows();
-    assert_fails_naming(&run(open.path(), RELATIONS), &["C-002"]);
+    assert_fails_naming(&run(open.path(), RELATIONS), REPORT, &["C-002"]);
 }
 
 #[trace("FR-007-AC-12")]
@@ -235,7 +237,7 @@ fn validate_strict_names_a_document_that_is_not_utf8() {
     let dir = case_corpus_with_open_row();
     assert_passes(&run(dir.path(), VALIDATE));
     damage(dir.path(), "spec/extra.md", Damage::NotUtf8);
-    assert_fails_naming(&run(dir.path(), VALIDATE), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), VALIDATE), INVALID, &["extra.md"]);
 }
 
 #[trace("FR-007-AC-12")]
@@ -243,7 +245,7 @@ fn validate_strict_names_a_document_that_is_not_utf8() {
 fn validate_strict_names_a_document_without_read_permission() {
     let dir = case_corpus_with_open_row();
     damage(dir.path(), "spec/extra.md", Damage::Mode000);
-    assert_fails_naming(&run(dir.path(), VALIDATE), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), VALIDATE), REFUSED, &["extra.md"]);
 }
 
 #[trace("FR-007-AC-12")]
@@ -251,7 +253,7 @@ fn validate_strict_names_a_document_without_read_permission() {
 fn validate_strict_names_a_document_with_broken_frontmatter() {
     let dir = case_corpus_with_open_row();
     damage(dir.path(), "spec/extra.md", Damage::BrokenFrontmatter);
-    assert_fails_naming(&run(dir.path(), VALIDATE), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), VALIDATE), INVALID, &["extra.md"]);
 }
 
 #[trace("FR-007-AC-12")]
@@ -260,7 +262,7 @@ fn validate_okf_strict_names_a_document_with_broken_frontmatter() {
     let dir = case_corpus_with_open_row();
     assert_passes(&run(dir.path(), OKF));
     damage(dir.path(), "spec/extra.md", Damage::BrokenFrontmatter);
-    assert_fails_naming(&run(dir.path(), OKF), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), OKF), INVALID, &["extra.md"]);
 }
 
 // Coverage.
@@ -268,7 +270,7 @@ fn validate_okf_strict_names_a_document_with_broken_frontmatter() {
 fn coverage_names_the_damaged_document(how: Damage) {
     let dir = case_corpus_with_open_row();
     damage(dir.path(), "spec/extra.md", how);
-    assert_fails_naming(&run(dir.path(), COVERAGE), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), COVERAGE), REPORT, &["extra.md"]);
 }
 
 #[trace("FR-007-AC-12")]
@@ -304,7 +306,7 @@ fn coverage_strict_reads_or_names_a_symlinked_document() {
 fn matrix_names_the_damaged_document(how: Damage, names: &[&str]) {
     let dir = rule_corpus_with_open_rows();
     damage(dir.path(), "spec/R-002.md", how);
-    assert_fails_naming(&run(dir.path(), MATRIX), names);
+    assert_fails_naming(&run(dir.path(), MATRIX), REPORT, names);
 }
 
 #[trace("FR-007-AC-12")]
@@ -342,7 +344,7 @@ fn relations_names_the_damaged_documents(how: Damage, names: &[&str]) {
     let dir = rule_corpus_with_open_rows();
     damage(dir.path(), "spec/R-002.md", how);
     damage(dir.path(), "spec/C-002.md", how);
-    assert_fails_naming(&run(dir.path(), RELATIONS), names);
+    assert_fails_naming(&run(dir.path(), RELATIONS), REPORT, names);
 }
 
 #[trace("FR-007-AC-12")]
@@ -381,7 +383,7 @@ fn relations_strict_reads_or_names_a_symlinked_document() {
 fn validate_okf_strict_names_a_document_that_is_not_utf8() {
     let dir = case_corpus_with_open_row();
     damage(dir.path(), "spec/extra.md", Damage::NotUtf8);
-    assert_fails_naming(&run(dir.path(), OKF), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), OKF), INVALID, &["extra.md"]);
 }
 
 #[trace("FR-007-AC-12")]
@@ -390,7 +392,7 @@ fn validate_okf_strict_names_a_document_that_is_not_utf8() {
 fn validate_okf_strict_names_a_document_without_read_permission() {
     let dir = case_corpus_with_open_row();
     damage(dir.path(), "spec/extra.md", Damage::Mode000);
-    assert_fails_naming(&run(dir.path(), OKF), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), OKF), REFUSED, &["extra.md"]);
 }
 
 /// A document without `type` fails an OKF bundle (FR-014-AC-8); behind a
@@ -404,7 +406,7 @@ fn untyped_corpus() -> TempDir {
 #[trace("FR-014-AC-8")]
 #[test]
 fn validate_okf_strict_names_an_untyped_document() {
-    assert_fails_naming(&run(untyped_corpus().path(), OKF), &["extra.md"]);
+    assert_fails_naming(&run(untyped_corpus().path(), OKF), INVALID, &["extra.md"]);
 }
 
 #[trace("FR-007-AC-12")]
@@ -413,5 +415,5 @@ fn validate_okf_strict_names_an_untyped_document() {
 fn validate_okf_strict_reads_or_names_a_symlinked_document() {
     let dir = untyped_corpus();
     damage(dir.path(), "spec/extra.md", Damage::Symlink);
-    assert_fails_naming(&run(dir.path(), OKF), &["extra.md"]);
+    assert_fails_naming(&run(dir.path(), OKF), INVALID, &["extra.md"]);
 }

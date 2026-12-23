@@ -151,6 +151,8 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("`{command}` ended with {status}; no passing live-tool run is claimed")]
+    CargoFailed { command: String, status: ExitStatus },
     #[error("quoin evidence record ended with {status}")]
     RecordRefused { status: ExitStatus },
     #[error(

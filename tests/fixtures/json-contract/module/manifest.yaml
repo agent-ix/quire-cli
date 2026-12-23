@@ -32,3 +32,9 @@ traceability:
     to: [Rule]
     direction: incoming
     check: unaddressed-concern
+  - name: rule-names-a-concern
+    from: Rule
+    edges: [addresses]
+    to: [Concern]
+    direction: outgoing
+    check: unnamed-concern

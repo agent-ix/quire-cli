@@ -13,3 +13,11 @@ fn one_of_two_criteria() {}
 #[ignore]
 #[test]
 fn tagged_but_ignored() {}
+
+// The prose mention of R-001-AC-1 is a citation, not a claim.
+pub fn mentions() {}
+
+// A second `holds`, so that the bare name is ambiguous.
+mod other {
+    pub fn holds() {}
+}

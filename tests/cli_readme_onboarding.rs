@@ -33,6 +33,8 @@ enum Expect {
     /// The assurance example, run by its own ignored test (PLAT-2727).
     Assurance,
     SelfTestList,
+    /// Over stand-in runners; self-tests are refused on hosts that are not Linux.
+    SelfTestRun,
     ParsePretty,
     Outline,
     Frontmatter,
@@ -51,10 +53,7 @@ enum Expect {
 
 const COMMANDS: &[(&str, Expect)] = &[
     ("quire selftest --list", Expect::SelfTestList),
-    (
-        "quire selftest --run --out selftest.json",
-        Expect::NotRun("the runner files, a separate release asset"),
-    ),
+    ("quire selftest --run --out selftest.json", Expect::SelfTestRun),
     ("quire --pretty parse spec/functional/FR-001.md", Expect::ParsePretty),
     (
         r#"quire parse spec/functional/FR-001.md | jq -r '.. | objects | select(has("heading") and has("level")) | "\(.level) \(.heading) id=\(.id) block_id=\(.block_id // "-") lines=\(.start_line)-\(.end_line)"'"#,
@@ -205,6 +204,7 @@ impl World {
                 &DOC.replace("FR-001", "FR-002"),
             );
         }
+        common::passing_selftest_runners(&root.join("home/.cache"));
         write(&work.join("FR-001.md"), DOC);
         write(&work.join("doc.md"), DOC);
         write(&work.join("new-ac.md"), NEW_AC);
@@ -246,7 +246,9 @@ fn replaced(from: &str, to: &str, with: &str) -> String {
 fn check(command: &str, expect: Expect, world: &World, output: &Output) {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(0), "{command}: {stderr}");
+    let self_tests_refused = matches!(expect, Expect::SelfTestRun) && !cfg!(target_os = "linux");
+    let code = if self_tests_refused { 2 } else { 0 };
+    assert_eq!(output.status.code(), Some(code), "{command}: {stderr}");
     let json = || -> Value {
         serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{command}: {e}: {stdout}{stderr}"))
     };
@@ -260,6 +262,19 @@ fn check(command: &str, expect: Expect, world: &World, output: &Output) {
                 .filter_map(|line| line.split_whitespace().nth(1))
                 .collect();
             assert_eq!(stdout.lines().collect::<Vec<_>>(), configured, "{command}");
+        }
+        Expect::SelfTestRun if self_tests_refused => {
+            assert!(stderr.contains("unsupported-platform"), "{stderr}");
+        }
+        Expect::SelfTestRun => {
+            let record = fs::read(world.work().join("selftest.json")).expect("run record");
+            let record: Value = serde_json::from_slice(&record).expect("record is JSON");
+            let results = record["results"].as_array().expect("results");
+            assert!(!results.is_empty(), "{command}");
+            assert!(
+                results.iter().all(|case| case["status"] == "pass"),
+                "{record}"
+            );
         }
         Expect::ParsePretty => {
             assert!(stdout.lines().count() > 1, "{command}: not indented");

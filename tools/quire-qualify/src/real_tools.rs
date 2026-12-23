@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 
 use ix_trace_rs::implements;
 use serde::{Deserialize, Serialize};
@@ -231,13 +231,19 @@ pub fn run(root: &Path) -> Result<String> {
             },
         });
     };
+    // A nonzero `cargo` fails the run even when every selected test printed
+    // `ok`: a test `select` does not see can fail, or the binary can crash.
+    let mut cargo_failure = None;
     if missing.is_empty() {
         for group in groups(&tests) {
             let arguments = cargo_arguments(&group);
             let command = format!("cargo {}", arguments.join(" "));
             println!("Focused command: {command}");
-            let output = cargo_output(root, &arguments)?;
+            let (output, status) = cargo_output(root, &arguments)?;
             println!("{output}");
+            if !status.success() {
+                cargo_failure.get_or_insert((command.clone(), status));
+            }
             for test in group {
                 add(test, &command, outcome(&output, &test.name));
             }
@@ -255,10 +261,12 @@ pub fn run(root: &Path) -> Result<String> {
     let failed = entries.iter().filter(|e| e.outcome != "pass").count();
     let total = entries.len();
     record(root, &version, &Record { entries })?;
-    if failed == 0 {
-        Ok(format!("{SUITE}: {total} real-tool tests passed"))
-    } else {
+    if failed > 0 {
         Err(Error::LiveTestsFailed { failed, total })
+    } else if let Some((command, status)) = cargo_failure {
+        Err(Error::CargoFailed { command, status })
+    } else {
+        Ok(format!("{SUITE}: {total} real-tool tests passed"))
     }
 }
 
@@ -295,8 +303,8 @@ fn cargo_arguments<'a>(group: &[&'a LiveTest]) -> Vec<&'a str> {
     arguments
 }
 
-/// Everything `cargo` printed. A failed run is read from its result lines.
-fn cargo_output(root: &Path, arguments: &[&str]) -> Result<String> {
+/// Everything `cargo` printed, and how it ended.
+fn cargo_output(root: &Path, arguments: &[&str]) -> Result<(String, ExitStatus)> {
     let output = Command::new(program("cargo"))
         .current_dir(root)
         .args(arguments)
@@ -305,11 +313,12 @@ fn cargo_output(root: &Path, arguments: &[&str]) -> Result<String> {
             program: "cargo".to_owned(),
             source,
         })?;
-    Ok(format!(
+    let printed = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
-    ))
+    );
+    Ok((printed, output.status))
 }
 
 /// `CARGO` and `QUOIN` select another executable, as in the Makefile.

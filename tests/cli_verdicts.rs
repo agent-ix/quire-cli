@@ -125,16 +125,18 @@ fn symbols_names_a_source_file_it_cannot_read() {
     assert_exit(&output, 0, "lost.rs");
 }
 
-#[trace("FR-045-AC-20")]
+#[trace("FR-045-AC-22")]
 #[test]
 fn trace_names_a_source_file_it_cannot_read() {
     let dir = with_an_unreadable_source();
-    let output = common::quire()
-        .current_dir(dir.path())
-        .args(["trace", "--scope", ".", "--id", "FR-001-AC-1", "--json"])
-        .arg("--module")
-        .arg(common::fixture_root().join("json-contract/module"))
-        .output()
-        .expect("run quire");
-    assert_exit(&output, 0, "lost.rs");
+    for format in ["human", "json", "tsv"] {
+        let output = common::quire()
+            .current_dir(dir.path())
+            .args(["trace", "--scope", ".", "--id", "FR-001-AC-1"])
+            .args(["--format", format, "--module"])
+            .arg(common::fixture_root().join("json-contract/module"))
+            .output()
+            .expect("run quire");
+        assert_exit(&output, 0, "lost.rs");
+    }
 }

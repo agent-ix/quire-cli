@@ -135,3 +135,34 @@ pub fn commands() -> Vec<String> {
     found.sort();
     found
 }
+
+/// Installs under `cache` a shell stand-in for each self-test runner of this
+/// version: it lists its configured tests and passes the one selected.
+#[cfg(all(unix, not(selftest_runner)))]
+pub fn passing_selftest_runners(cache: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = cache
+        .join("quire/selftest")
+        .join(format!("v{}", env!("CARGO_PKG_VERSION")))
+        .join(env!("QUIRE_TARGET"));
+    std::fs::create_dir_all(&directory).expect("runner directory");
+    let mut listings = std::collections::BTreeMap::<&str, String>::new();
+    for line in include_str!("../../selftest-tests.txt").lines() {
+        if let Some((target, id)) = line.split_once(' ').filter(|_| !line.starts_with('#')) {
+            *listings.entry(target).or_default() += &format!("echo '{id}: test'\n");
+        }
+    }
+    for (target, listing) in listings {
+        let path = directory.join(target);
+        std::fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --list ]; then\n{listing}exit 0\nfi\n\
+                 echo 'test result: ok. 1 passed; 0 failed; 0 ignored'\n"
+            ),
+        )
+        .expect("write runner");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+}
