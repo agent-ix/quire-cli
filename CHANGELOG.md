@@ -21,6 +21,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   each changed source file on each side, and `tag_check.not_checked`, the changed
   source that was not checked for requirement links, each with its reason. The human
   report names the languages it analysed.
+- `quire impact` names each test tag it could not read for an id of the change, each
+  language whose test tags the module does not declare, and each unchanged shell or
+  JavaScript file that names such an id. The selection is then incomplete. A change of a
+  fixture, suite or hook selects the tests that run it (`shared_test_code`).
 
 ### Changed
 
@@ -50,8 +54,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
     `unnamed-declaration` warning and is not listed, a pure virtual destructor
     is not listed, and operators and destructors inside a function body give a
     `definition-in-body` warning.
+- `quire impact` treats each edit of a file on its own. Before, everything between the
+  first and the last edit counted as changed, so that untouched functions were reported
+  as changed, selected tests and failed `--fail-on-tag-findings`. An added empty file and
+  a change of the file mode have no changed lines. `tag_check` has one `missing_link`
+  entry for each symbol.
 - **JSON output:** a selected test has a `filter_kind`. `filter` is for the runner of
-  the test's own language, and is absent when no filter selects the test. A caller
+  the test's own language, and is absent when no filter selects the test. Disabled
+  GoogleTest tests and CppUTest tests have kinds of their own. A caller
   search has a `status`: callers are followed in Rust source only.
 - The tag check says `not checked` for each changed source file it did not check, and
   no longer says `no findings` beside one. `tag_check.coverage` names the languages of
@@ -62,7 +72,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   names no requirement. It passes for a TypeScript, Python, C or C++ change whose tags
   are right, which failed as not analysed before.
 - An unchanged file that is not UTF-8 makes the selection incomplete in every language
-  the engine reads, not only in Rust.
+  that impact analysis covers, not only in Rust.
 
 ### Fixed
 

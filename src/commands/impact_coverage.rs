@@ -5,12 +5,14 @@
 //! status. This module puts those statuses in words.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use ix_trace_rs::implements;
 use quire_rs::impact::{
     CallerSearch, CallerSearchStatus, FileAnalysis, FileAnalysisStatus, ImpactFinding,
     ImpactReport, RevisionSide, TagRelation, TestFilter,
 };
+use quire_rs::symbols::language_of;
 
 use super::impact_snapshot::NotAnalysed;
 
@@ -21,9 +23,33 @@ pub fn not_analysed(report: &ImpactReport) -> Vec<NotAnalysed> {
     gaps(report, |file| status_reason(report, file))
 }
 
+/// The unchanged files, in languages that impact analysis does not cover, that name an
+/// id the selection looks up. `known` are the paths that are already listed.
+#[implements("FR-049-AC-24")]
+pub fn unread_neighbours(report: &ImpactReport, known: &[NotAnalysed]) -> Vec<NotAnalysed> {
+    let unsupported = report.findings.iter().filter_map(|finding| match finding {
+        ImpactFinding::UnsupportedSource { path } => Some(path),
+        _ => None,
+    });
+    unsupported
+        .filter(|path| {
+            !report.changed_files.iter().any(|file| file.path == **path)
+                && !known.iter().any(|gap| gap.path == **path)
+        })
+        .map(|path| {
+            let language = language_of(Path::new(path)).map(|language| language.as_str());
+            let reason = format!(
+                "unchanged, and it names an id that the selection looks up: {}",
+                uncovered(language)
+            );
+            NotAnalysed::unread_neighbour(path.clone(), reason)
+        })
+        .collect()
+}
+
 /// The changed source paths that were not checked for requirement links: those of
 /// `not_analysed`, and the files with tags that the engine did not read.
-#[implements("FR-049-AC-20")]
+#[implements("FR-049-AC-20", "FR-049-AC-26")]
 pub fn not_checked(report: &ImpactReport, not_analysed: &[NotAnalysed]) -> Vec<NotAnalysed> {
     let mut paths: Vec<NotAnalysed> = not_analysed
         .iter()
@@ -81,8 +107,43 @@ pub fn runner_filter(filter: &TestFilter) -> String {
         TestFilter::RustTestName(name) => format!("Rust test name: {name}"),
         TestFilter::PytestNodeId(id) => format!("pytest node id: {id}"),
         TestFilter::TitlePattern(pattern) => format!("vitest or jest -t: {pattern}"),
-        TestFilter::GoogleTestName(name) => format!("--gtest_filter={name}"),
+        TestFilter::GoogleTestName(name) => gtest_filter(name),
+        TestFilter::DisabledGoogleTestName(name) => {
+            format!("--gtest_also_run_disabled_tests {}", gtest_filter(name))
+        }
+        TestFilter::CpputestArguments(arguments) => {
+            format!("arguments of its CppUTest program: {arguments}")
+        }
         TestFilter::Inexpressible => "no filter selects this test: run the whole file".to_owned(),
+    }
+}
+
+/// The option that selects `name`, quoted when a shell could expand it.
+fn gtest_filter(name: &str) -> String {
+    if name.contains('*') {
+        format!("--gtest_filter='{name}'")
+    } else {
+        format!("--gtest_filter={name}")
+    }
+}
+
+/// One finding of the human report that is not part of the tag check.
+#[implements("FR-049-AC-24")]
+pub fn finding(finding: &ImpactFinding) -> String {
+    match finding {
+        ImpactFinding::UnreadTestTag {
+            path,
+            trace_id,
+            line,
+            symbol,
+        } => format!(
+            "Unread test tag: {trace_id} at {path}:{line} in {symbol}: the test could be missing from the selection"
+        ),
+        ImpactFinding::UnreadLanguageTags { language, relation } => format!(
+            "Unread test tags: the traceability model declares no {} tag form for {language}: tests in it could be missing from the selection",
+            relation_name(*relation)
+        ),
+        _ => format!("Finding: {finding:?}"),
     }
 }
 
@@ -123,10 +184,7 @@ fn status_reason(report: &ImpactReport, file: &FileAnalysis) -> Option<String> {
     let language = file.language.as_deref();
     match file.status {
         FileAnalysisStatus::Analyzed => None,
-        FileAnalysisStatus::UncoveredLanguage => Some(match language {
-            Some(language) => format!("impact analysis does not cover {language} source"),
-            None => "impact analysis does not read this kind of source file".to_owned(),
-        }),
+        FileAnalysisStatus::UncoveredLanguage => Some(uncovered(language)),
         FileAnalysisStatus::LanguageNotInBuild => Some(format!(
             "this build cannot read {} source",
             language.unwrap_or("its")
@@ -142,6 +200,13 @@ fn status_reason(report: &ImpactReport, file: &FileAnalysis) -> Option<String> {
             "only a part was read in the {side} revision{}",
             details(report, file)
         )),
+    }
+}
+
+fn uncovered(language: Option<&str>) -> String {
+    match language {
+        Some(language) => format!("impact analysis does not cover {language} source"),
+        None => "impact analysis does not read this kind of source file".to_owned(),
     }
 }
 
@@ -170,10 +235,7 @@ fn unread_tags_reason(file: &FileAnalysis) -> Option<String> {
     let relations: Vec<&str> = file
         .unread_tags
         .iter()
-        .map(|relation| match relation {
-            TagRelation::Verifies => "verifies",
-            TagRelation::Implements => "implements",
-        })
+        .map(|relation| relation_name(*relation))
         .collect();
     (!relations.is_empty()).then(|| {
         format!(
@@ -182,6 +244,13 @@ fn unread_tags_reason(file: &FileAnalysis) -> Option<String> {
             file.language.as_deref().unwrap_or("its language")
         )
     })
+}
+
+fn relation_name(relation: TagRelation) -> &'static str {
+    match relation {
+        TagRelation::Verifies => "verifies",
+        TagRelation::Implements => "implements",
+    }
 }
 
 /// The name of a revision side as shown.

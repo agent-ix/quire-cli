@@ -12,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 
 use anyhow::{anyhow, Context, Result};
 use ix_trace_rs::implements;
-use quire_rs::impact::SourceSnapshot;
+use quire_rs::impact::{covered_language, SourceSnapshot};
 use quire_rs::symbols::{extract_file, language_of, DiagnosticSeverity};
 use quire_rs::traceability::SourceLanguage;
 use serde::Serialize;
@@ -79,6 +79,19 @@ impl NotAnalysed {
             opaque: false,
         }
     }
+
+    /// An unchanged file that names an id the selection looks up, and that the engine
+    /// does not read. The engine's own finding makes the selection incomplete.
+    pub fn unread_neighbour(path: String, reason: String) -> Self {
+        Self {
+            path,
+            reason,
+            changed_source: false,
+            incomplete: false,
+            changed: false,
+            opaque: false,
+        }
+    }
 }
 
 /// One commit, written out to a directory of its own.
@@ -86,7 +99,8 @@ pub struct Revision {
     tree: Tree,
     root: tempfile::TempDir,
     pub snapshot: SourceSnapshot,
-    /// Source paths whose content is not UTF-8.
+    /// Source paths whose content is not UTF-8. The snapshot holds the text of one
+    /// only when the engine does no more than look for ids in it.
     unreadable: BTreeSet<String>,
     /// The target of each symbolic link.
     links: Links,
@@ -104,6 +118,7 @@ impl Revision {
     /// `include_documents` its JSON and Markdown files too.
     #[implements("FR-049-AC-11")]
     #[implements("FR-049-AC-12")]
+    #[implements("FR-049-AC-16")]
     #[implements("FR-049-AC-17")]
     pub fn read(
         repo: &Path,
@@ -147,7 +162,11 @@ impl Revision {
                 Ok(text) => {
                     files.insert(name.to_owned(), text);
                 }
-                Err(_) => {
+                Err(error) => {
+                    if covered_language(name).is_none() {
+                        let text = String::from_utf8_lossy(error.as_bytes()).into_owned();
+                        files.insert(name.to_owned(), text);
+                    }
                     unreadable.insert(name.to_owned());
                 }
             }
@@ -210,6 +229,7 @@ pub struct Difference {
 #[implements("FR-049-AC-3")]
 #[implements("FR-049-AC-9")]
 #[implements("FR-049-AC-10")]
+#[implements("FR-049-AC-16")]
 pub fn difference(base: &Revision, head: &Revision) -> Difference {
     let changed = changed(base, head);
     let mut analysable = Vec::new();
@@ -259,8 +279,8 @@ pub fn difference(base: &Revision, head: &Revision) -> Difference {
     // An unchanged file that cannot be read may hold a test of a changed symbol.
     for (name, entry) in &head.tree {
         let path = String::from_utf8_lossy(name);
-        let read_by_engine = language_of(Path::new(&*path)).is_some();
-        if changed.contains(name) || !read_by_engine || entry.mode == SYMLINK {
+        let covered = covered_language(&path).is_some();
+        if changed.contains(name) || !covered || entry.mode == SYMLINK {
             continue;
         }
         let reason = if std::str::from_utf8(name).is_err() {

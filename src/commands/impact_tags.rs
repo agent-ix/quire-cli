@@ -6,8 +6,10 @@
 //! in words, beside the changed files that were not checked. It does not bind tags
 //! or resolve specification ids.
 
+use std::collections::BTreeMap;
+
 use ix_trace_rs::implements;
-use quire_rs::impact::{ImpactFinding, ImpactReport};
+use quire_rs::impact::{ImpactFinding, ImpactReport, LineRange};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -78,16 +80,8 @@ fn kind_of(finding: &ImpactFinding) -> Option<Kind> {
 /// The tag check of `report`, given the changed paths that were not analysed.
 #[implements("FR-049-AC-5", "FR-049-AC-19", "FR-049-AC-20")]
 pub fn tag_check(report: &ImpactReport, not_analysed: &[NotAnalysed]) -> TagCheck {
-    let mut entries: Vec<(Kind, Value)> = Vec::new();
-    for finding in &report.findings {
-        if let Some(found) = entry(finding) {
-            // The engine names the revision side of every symbol, so only a finding
-            // it repeats exactly is shown once.
-            if !entries.contains(&found) {
-                entries.push(found);
-            }
-        }
-    }
+    let mut entries: Vec<(Kind, Value)> = missing_links(&report.findings);
+    entries.extend(report.findings.iter().filter_map(entry));
     entries.sort_by(|(a_kind, a), (b_kind, b)| {
         let key = |kind: &Kind, value: &Value| {
             (
@@ -118,25 +112,49 @@ pub fn tag_check(report: &ImpactReport, not_analysed: &[NotAnalysed]) -> TagChec
     }
 }
 
-/// The entry for one engine finding. The changed symbol and its revision side are the
-/// engine's; nothing is looked up in the source text.
-fn entry(finding: &ImpactFinding) -> Option<(Kind, Value)> {
-    let kind = kind_of(finding)?;
-    let value = match finding {
-        ImpactFinding::UnlinkedSymbol {
+/// One entry for each symbol without a link. The engine reports such a symbol once
+/// for each run of changed lines, on each side.
+#[implements("FR-049-AC-23")]
+fn missing_links(findings: &[ImpactFinding]) -> Vec<(Kind, Value)> {
+    let mut unlinked: BTreeMap<(&str, &str), LineRange> = BTreeMap::new();
+    for finding in findings {
+        if let ImpactFinding::UnlinkedSymbol {
             path,
             symbol,
             changed_lines,
-        } => json!({
-            "kind": kind.name(),
-            "path": path,
-            "symbol": symbol,
-            "lines": {"start": changed_lines.start, "end": changed_lines.end},
-            "reason_chain": [
-                format!("{path}#{symbol} changed on lines {}-{}", changed_lines.start, changed_lines.end),
-                "the symbol has no requirement link bound by the declared implements markers".to_owned(),
-            ],
-        }),
+        } = finding
+        {
+            let lines = unlinked
+                .entry((path.as_str(), symbol.as_str()))
+                .or_insert(*changed_lines);
+            lines.start = lines.start.min(changed_lines.start);
+            lines.end = lines.end.max(changed_lines.end);
+        }
+    }
+    let kind = Kind::MissingLink;
+    unlinked
+        .into_iter()
+        .map(|((path, symbol), LineRange { start, end })| {
+            let value = json!({
+                "kind": kind.name(),
+                "path": path,
+                "symbol": symbol,
+                "lines": {"start": start, "end": end},
+                "reason_chain": [
+                    format!("{path}#{symbol} changed within lines {start}-{end}"),
+                    "the symbol has no requirement link bound by the declared implements markers",
+                ],
+            });
+            (kind, value)
+        })
+        .collect()
+}
+
+/// The entry for one engine finding other than a missing link. The changed symbol and
+/// its revision side are the engine's; nothing is looked up in the source text.
+fn entry(finding: &ImpactFinding) -> Option<(Kind, Value)> {
+    let kind = kind_of(finding)?;
+    let value = match finding {
         ImpactFinding::UnresolvedId {
             path,
             trace_id,
