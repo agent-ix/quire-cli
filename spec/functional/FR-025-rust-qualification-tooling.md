@@ -97,7 +97,7 @@ directly, not through a shell.
 | FR-025-AC-5 | The unsafe gate accepts a documented block, rejects an undocumented block, honours only exact baseline loci, rejects stale exemptions, and changes the baseline only through the explicit update operation | Test |
 | FR-025-AC-6 | Repository Make targets invoke Rust-owned gates without inline report parsing or source classification | Test |
 | FR-025-AC-7 | The real-converter run selects every ignored test and every named live-tool test with its criterion ids, and refuses a selected test without one and a missing named test | Test |
-| FR-025-AC-8 | A real-converter entry is a pass only for an `ok` result line of its test; a failed test, a test without a result line and a run with a missing tool are recorded as errors and exit nonzero | Test |
+| FR-025-AC-8 | A real-converter entry is a pass only for an `ok` result line of its test; a failed test, a test without a result line and a run with a missing tool are recorded as errors and exit nonzero; a run whose `cargo` command exits nonzero exits nonzero, whatever its result lines say | Test |
 
 ## Dependencies
 

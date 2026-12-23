@@ -19,7 +19,7 @@ can branch on typed outcomes without parsing diagnostics.
 | Code | Meaning |
 | --- | --- |
 | 0 | Successful completion, including help and version requests. |
-| 1 | Partial result: a complete requested report was emitted, but strict coverage/matrix or property resolution found incomplete or failing records. |
+| 1 | Partial result: a complete requested report was emitted, but strict coverage/matrix/relations or property resolution found incomplete or failing records, a specification document it could not read among them. |
 | 2 | Refusal: path traversal or an explicit domain policy prevented the operation. |
 | 3 | Invalid request: invalid argv, missing or incorrectly typed input paths, malformed input, unknown archetypes, unresolved selection, module load or structural validation failures, and a required external tool that is missing or not executable (`quire export`, [FR-033](./FR-033-export-errors.md)). |
 | 4 | Internal failure: unexpected implementation, serialization or output I/O failure, and a failure reported by an external tool that a subcommand runs (`quire export` converter or diagram failure, [FR-033](./FR-033-export-errors.md)). |
@@ -30,7 +30,8 @@ SHALL use 3. Output and unclassified I/O failures SHALL use 4. A validation or
 lint failure that emits diagnostics without a complete primary report SHALL
 use 3. Empty strict matrix reports SHALL use 1 because the requested complete
 zero-population report was emitted. While `--strict` is given, if a specification
-document cannot be read, then the CLI SHALL name that document and exit nonzero.
+document cannot be read, then the CLI SHALL name that document and exit with the
+code AC-12 gives for the command.
 Existing diagnostics and payload schemas
 SHALL remain unchanged. No compatibility mapping SHALL be provided.
 
@@ -40,14 +41,14 @@ SHALL remain unchanged. No compatibility mapping SHALL be provided.
 | --- | --- | --- |
 | FR-007-AC-1 | Successful commands, help and version exit 0. | Test |
 | FR-007-AC-2 | Path traversal and explicit policy refusals exit 2 with diagnostics. | Test |
-| FR-007-AC-3 | Unknown archetypes and invalid or missing input exit 3. | Test |
+| FR-007-AC-3 | Unknown archetypes and invalid or missing input exit 3, except that `properties` exits 1 for a document whose `type` names no archetype (AC-13). | Test |
 | FR-007-AC-4 | Structural validation failures without a primary report exit 3. | Test |
 | FR-007-AC-5 | Invalid argv exits 3 with clap diagnostics. | Test |
 | FR-007-AC-6 | Covered invalid inputs return a classified failure without panicking. | Test |
 | FR-007-AC-7 | Strict coverage and matrix reports exit 1 for incomplete or failing records while emitting the complete requested payload. | Test |
 | FR-007-AC-8 | A failed output write exits 4; typed classification is independent of human diagnostic wording. | Test |
 | FR-007-AC-9 | A converter failure of `quire export` (including a failed Mermaid diagram render) exits 4 and a missing converter (including `mmdr`) exits 3, as FR-033 defines. | Test |
-| FR-007-AC-12 | With `--strict`, `coverage`, `matrix`, `relations`, `validate` and `validate --okf` name a specification document that is not UTF-8, has no read permission or has malformed frontmatter, and exit nonzero; a symbolically linked specification document is read or is named and fails the command in the same way | Test |
+| FR-007-AC-12 | With `--strict`, a specification document that is not UTF-8, has no read permission or has malformed frontmatter is named: `coverage`, `matrix` and `relations` write their report and exit 1; `validate` and `validate --okf` exit 2 for no read permission and 3 for the other two. A symbolically linked specification document is read, or is named and exits as an unreadable one does (1 from a report, 3 from `validate`) | Test |
 | FR-007-AC-13 | `properties` over a document whose `type` names no archetype writes its payload, names the document and exits 1 | Test |
 
 > CR-001 (2026-10-02, PLAT-111): Peter explicitly approved the shared
