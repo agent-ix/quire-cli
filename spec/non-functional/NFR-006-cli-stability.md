@@ -18,7 +18,7 @@ SHALL be considered the **public API** of this crate for SemVer purposes:
 - Removing a subcommand, renaming a required argument, changing an exit code's meaning, or making a previously-optional flag required: **MAJOR** version bump and a one-release deprecation cycle (warn-on-stderr in the prior release).
 - Adding a previously-undocumented optional flag, fixing bugs, internal refactors: **PATCH** bump.
 
-JSON output schemas for `parse` and `extract` follow the same rule; field additions are MINOR, field removals or renames are MAJOR.
+JSON output schemas for `parse`, `extract`, `relations`, `matrix` and `trace` follow the same rule; field additions are MINOR, field removals, renames or type changes are MAJOR.
 
 ## Measurement and Evaluation
 
@@ -39,3 +39,4 @@ CI until a reviewer explicitly approves the updated snapshot.
 |----|----------|--------------|
 | NFR-006-AC-1 | A CHANGELOG entry documents every flag change, subcommand change, or exit-code change with the corresponding SemVer label | Inspection |
 | NFR-006-AC-2 | A snapshot test pins `quire --help` output; updates require explicit reviewer approval | Test |
+| NFR-006-AC-3 | For one corpus, the JSON of `relations --json`, `matrix --format json` and `trace --json` holds every field that releases 0.54.3 and 0.58.0 printed, with the same JSON type | Test |

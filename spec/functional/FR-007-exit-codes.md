@@ -29,7 +29,9 @@ never diagnostic text. Input permission refusals SHALL use 2; missing input
 SHALL use 3. Output and unclassified I/O failures SHALL use 4. A validation or
 lint failure that emits diagnostics without a complete primary report SHALL
 use 3. Empty strict matrix reports SHALL use 1 because the requested complete
-zero-population report was emitted. Existing diagnostics and payload schemas
+zero-population report was emitted. With `--strict`, a specification document
+that cannot be read SHALL be named and SHALL NOT let the command succeed.
+Existing diagnostics and payload schemas
 SHALL remain unchanged. No compatibility mapping SHALL be provided.
 
 ## Acceptance Criteria
@@ -45,6 +47,7 @@ SHALL remain unchanged. No compatibility mapping SHALL be provided.
 | FR-007-AC-7 | Strict coverage and matrix reports exit 1 for incomplete or failing records while emitting the complete requested payload. | Test |
 | FR-007-AC-8 | A failed output write exits 4; typed classification is independent of human diagnostic wording. | Test |
 | FR-007-AC-9 | A converter failure of `quire export` (including a failed Mermaid diagram render) exits 4 and a missing converter (including `mmdr`) exits 3, as FR-033 defines. | Test |
+| FR-007-AC-10 | With `--strict`, `coverage`, `matrix`, `relations`, `validate` and `validate --okf` name a specification document that is not UTF-8, has no read permission or has malformed frontmatter, and exit nonzero; a symbolically linked specification document is read or is named and fails the command in the same way | Test |
 
 > CR-001 (2026-10-02, PLAT-111): Peter explicitly approved the shared
 > outcomes in this workspace. Domain policy remains downstream; this replaces
