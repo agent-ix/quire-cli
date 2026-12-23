@@ -42,7 +42,8 @@ Required arguments:
 
 Optional arguments:
 - `--out <PATH>` — write the updated full-file markdown to `<PATH>`. When omitted,
-  write to stdout. Passing the input path edits the document in place.
+  write to stdout. Passing the input path edits the document in place. The file is
+  written as [FR-051](./FR-051-replacing-a-customer-file.md) states.
 
 Behavior:
 1. Read the full document and the replacement content into memory.
