@@ -23,3 +23,6 @@ suite does not duplicate those mappings in `spec/evidence/bindings.json`.
 The lane uses `quoin` from `PATH` by default. Set the `QUOIN` Make variable to
 select another Quoin executable when validating against a different installed
 evidence-record schema.
+
+Recording the run needs an installed module that declares a traceability model;
+`quoin module ensure-defaults` installs one.
