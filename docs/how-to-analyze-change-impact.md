@@ -36,7 +36,7 @@ HEAD=$(git -C "$REPO" rev-parse HEAD)
      --format json --check-tags
    ```
 
-   The report then includes missing, invalid, unavailable, and non-binding link findings. In JSON they are listed in `tag_check.entries`, each with its `kind` (`missing_link`, `invalid_id`, `unverifiable_id` or `non_binding_attribute`), path, the changed `symbol` and its `side` (`base` or `head`) from the engine (not on `missing_link`), a `line` for `non_binding_attribute` only, and a `reason_chain`. A symbol present on both revisions gives one entry per side. The human report prints one block per finding under the same four names. The check covers Rust sources only. To make any such finding fail the command, add `--fail-on-tag-findings`; it then also fails when a changed source file or submodule was not analysed. That option requires `--check-tags`.
+   The report then includes missing, invalid, unavailable, and non-binding link findings. In JSON they are listed in `tag_check.entries`, each with its `kind` (`missing_link`, `invalid_id`, `unverifiable_id` or `non_binding_attribute`), path, the changed `symbol` and its `side` (`base` or `head`) from the engine (not on `missing_link`), a `line` for `non_binding_attribute` only, and a `reason_chain`. A symbol present on both revisions gives one entry per side. The human report prints one block per finding under the same four names. The check covers Rust sources only. To make any such finding fail the command, add `--fail-on-tag-findings`; it then also fails when a changed source file, submodule, or symbolic link that may lead to source was not analysed. That option requires `--check-tags`.
 
 3. **Compare a dependency move.** Pass the local upstream repository and the old and new revisions for each dependency move:
 
