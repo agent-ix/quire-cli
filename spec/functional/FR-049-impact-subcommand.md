@@ -85,6 +85,13 @@ the selected tests or building the analyzed project.
   is not supported, when its content or name is not UTF-8, when it is a symbolic
   link or a submodule, or when extraction fails on it. A changed submodule
   counts as a changed source path.
+- A source path is one whose extension the engine reads as a language, or one of
+  a source language the engine does not read. A changed symbolic link counts as
+  a changed source path when its old or new target is a folder or a source path,
+  or when the target cannot be decided from the revision's tree.
+- If a tree entry's name is not made of plain path components, or two entries
+  would be one file in the snapshot, then the CLI SHALL stop with an error that
+  names them.
 - The CLI SHALL also list an unchanged Rust source file whose name or content is
   not UTF-8, with the reason.
 - While a changed source path or an unchanged Rust source file is not analysed,
@@ -133,6 +140,7 @@ the selected tests or building the analyzed project.
 | FR-049-AC-12 | `--repo` naming a subdirectory of the repository gives the same report as `--repo` naming its top. | Test |
 | FR-049-AC-13 | An unknown revision, two revisions naming one commit, and a `--repo` that is no Git repository exit 3. | Test |
 | FR-049-AC-14 | An upstream source file of a `--dependency-move` that is not analysed is listed in that move's `not_analysed` with its reason. | Test |
+| FR-049-AC-15 | A tree entry whose name is not made of plain path components, and two entries that would be one file in the snapshot, stop the command with an error that names them. | Test |
 
 ## Dependencies
 
