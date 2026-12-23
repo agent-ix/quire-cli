@@ -418,7 +418,7 @@ fn human_coordinates_and_strict_exit_follow_the_full_report() {
 }
 
 #[test]
-#[trace("FR-050-AC-4", "FR-006-AC-1", "FR-006-AC-3")]
+#[trace("FR-050-AC-4", "FR-006-AC-1", "FR-006-AC-3", "FR-006-AC-7")]
 fn fatal_diagnostics_preserve_engine_codes_subjects_and_candidates() {
     let rig = Rig::new();
     failure(&rig.invoke("[", true, false, &["--json"]), 3);
@@ -436,7 +436,9 @@ fn fatal_diagnostics_preserve_engine_codes_subjects_and_candidates() {
         let direct = rig.direct(&request).unwrap_err();
         let human = failure(&rig.run(&request, &["--json"]), 3);
         assert!(human.starts_with(expected), "{human}");
-        let expected_diagnostic = Diagnostic::from(direct).to_json();
+        let mut expected_diagnostic = Diagnostic::from(direct).to_json();
+        expected_diagnostic["severity"] = json!("error");
+        expected_diagnostic["message"] = json!(human.trim_end());
         let diagnostic = failure(
             &rig.run(&request, &["--json", "--diagnostics-format=json"]),
             3,

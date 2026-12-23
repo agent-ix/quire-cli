@@ -184,9 +184,176 @@ fn a_finding_has_the_same_source_in_a_document_and_in_a_bundle() {
     }
 }
 
+/// A module with one table assert, and a document whose second row is short.
+fn plan_with_a_short_row(root: &std::path::Path) -> (String, std::path::PathBuf) {
+    let module = root.join("module");
+    let docs = root.join("docs");
+    std::fs::create_dir_all(&module).expect("mkdir module");
+    std::fs::create_dir_all(&docs).expect("mkdir docs");
+    std::fs::write(
+        module.join("manifest.yaml"),
+        "name: rows\nversion: 0.1.0\nartifact_types:\n- name: Plan\n  body_extraction:\n    \
+         yield_pattern:\n      match:\n        tasks:\n          from: table_row\n          \
+         under_section: Tasks\n          assert:\n            id_column: ID\n            \
+         columns: [ID, Type]\n",
+    )
+    .expect("write manifest");
+    std::fs::write(
+        docs.join("plan.md"),
+        "---\nid: P-1\ntitle: A plan\ntype: Plan\n---\n## Tasks\n\n| ID | Type |\n| - | - |\n\
+         | A-1 | Unit |\n| A-2 |\n",
+    )
+    .expect("write plan");
+    (text(&module).to_string(), docs)
+}
+
+#[trace("FR-006-AC-10")]
+#[test]
+fn a_failed_table_row_is_named_in_a_document_and_in_a_bundle() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (module, docs) = plan_with_a_short_row(root.path());
+    let doc = docs.join("plan.md");
+    for args in [
+        vec!["validate", text(&doc), "--module", &module],
+        vec!["validate", "--okf", text(&docs), "--module", &module],
+    ] {
+        let records = records(&args);
+        let short = records
+            .iter()
+            .find(|record| record["code"] == "row-width")
+            .unwrap_or_else(|| panic!("{args:?}: no short row in {records:?}"));
+        assert_eq!(short["archetype"], "Plan", "{short}");
+        assert_eq!(short["declaration"], "tasks", "{short}");
+        assert_eq!(short["row_id"], "A-2", "{short}");
+    }
+}
+
+/// A repository of one matrix with the rows `rows`, and one test, `test`, whose
+/// module traces a `TC` id from the `Traces To` column.
+fn repository(root: &std::path::Path, rows: &str, test: &str) {
+    for dir in ["module", "spec", "src"] {
+        std::fs::create_dir_all(root.join(dir)).expect("mkdir");
+    }
+    let marker = "'#\\[trace\\(\"([^\"]+)\"\\)\\]'";
+    std::fs::write(
+        root.join("module/manifest.yaml"),
+        format!(
+            "name: m\nartifact_types:\n- name: TestMatrix\ntraceability:\n  trace_targets:\n  \
+             - name: case\n    archetype: TestMatrix\n    section: Cases\n    id_column: ID\n  \
+             document_references:\n  - name: traces-to\n    archetype: TestMatrix\n    \
+             section: Cases\n    column: Traces To\n    row_id_column: ID\n    \
+             pattern: '(TC-\\d+)'\n    targets: [case]\n  \
+             obligations:\n  - name: case\n    target: case\n    statement_column: Traces To\n  \
+             status:\n    column: Status\n    complete: [done]\n  \
+             trace_tags:\n    markers:\n    - name: rust-marker\n      language: rust\n      \
+             pattern: {marker}\n      template: '#[trace({{ids}})]'\n"
+        ),
+    )
+    .expect("write manifest");
+    std::fs::write(
+        root.join("spec/tests.md"),
+        format!(
+            "---\nid: TM-001\ntype: TestMatrix\n---\n## Cases\n\n| ID | Traces To | Status |\n\
+             |----|-----------|--------|\n{rows}"
+        ),
+    )
+    .expect("write matrix");
+    std::fs::write(root.join("src/lib.rs"), test).expect("write source");
+}
+
+const TAGGED: &str = "#[trace(\"TC-001\")]\n#[test]\nfn evidence() { assert!(true); }\n";
+
+#[trace("FR-006-AC-10")]
+#[test]
+fn a_coverage_record_names_its_declaration_and_row() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let rows = "| TC-001 | TC-001 | done |\n| TC-002 | TC-002 | done |\n";
+    repository(root.path(), rows, TAGGED);
+    let module = root.path().join("module");
+    let records = records(&[
+        "coverage",
+        "--scope",
+        text(root.path()),
+        "--module",
+        text(&module),
+    ]);
+    for kind in ["UnbackedRow", "StatusLie"] {
+        let record = of_kind(&records, kind);
+        assert_eq!(record["declaration"], "traces-to", "{record}");
+        assert_eq!(record["row_id"], "TC-002", "{record}");
+        assert_eq!(record["severity"], "error", "{record}");
+    }
+}
+
+#[trace("FR-006-AC-8")]
+#[test]
+fn a_suspicion_and_a_coverage_diagnostic_are_warnings() {
+    let root = tempfile::tempdir().expect("tempdir");
+    // The only assertion sits under a guard, and a row lost its leading pipe.
+    let guarded = "#[cfg(test)]\nmod tests {\n#[trace(\"TC-001\")]\n#[test]\n\
+        fn holds_property() {\nfor sample in samples() {\n\
+        if let Ok(Some(v)) = parse(sample) { prop_assert_eq!(v.len(), 3); }\n}\n}\n}\n";
+    let rows = "| TC-001 | TC-001 | done |\nTC-002 | TC-002 | done |\n";
+    repository(root.path(), rows, guarded);
+    let module = root.path().join("module");
+    let target = ["--scope", text(root.path()), "--module", text(&module)];
+
+    let coverage = records(&[&["coverage"][..], &target].concat());
+    let suspicion = of_kind(&coverage, "Suspicion");
+    assert_eq!(suspicion["code"], "vacuous-under-guard");
+    assert_eq!(suspicion["severity"], "warning");
+    let diagnostic = of_kind(&coverage, "CoverageDiagnostic");
+    assert_eq!(diagnostic["severity"], "warning");
+
+    let matrix = records(&[&["matrix"][..], &target].concat());
+    let diagnostic = of_kind(&matrix, "MatrixDiagnostic");
+    assert_eq!(diagnostic["severity"], "warning");
+}
+
+#[trace("FR-017-AC-27", "FR-026-AC-18")]
+#[test]
+fn a_row_without_its_leading_pipe_does_not_pass_strict() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let module = root.path().join("module");
+    let status = |command: &str, strict: bool| {
+        let mut run = quire();
+        run.args([command, "--scope", text(root.path())]);
+        run.args(["--module", text(&module)]);
+        if strict {
+            run.arg("--strict");
+        }
+        let output = run.output().expect("run quire");
+        assert!(!output.stdout.is_empty(), "{command} gave no report");
+        let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
+        (output.status.code(), stderr)
+    };
+
+    // The lost row has no test, which only its absence hides.
+    let kept = "| TC-001 | TC-001 | done |\n";
+    repository(
+        root.path(),
+        &format!("{kept}TC-002 | TC-002 | done |\n"),
+        TAGGED,
+    );
+    for command in ["coverage", "matrix"] {
+        let (plain, stderr) = status(command, false);
+        assert_eq!(plain, Some(0), "{command}: {stderr}");
+        assert!(stderr.contains("[row-without-pipe]"), "{command}: {stderr}");
+        let (strict, stderr) = status(command, true);
+        assert_eq!(strict, Some(1), "{command}: {stderr}");
+    }
+
+    repository(root.path(), kept, TAGGED);
+    for command in ["coverage", "matrix"] {
+        let (strict, stderr) = status(command, true);
+        assert_eq!(strict, Some(0), "{command}: {stderr}");
+        assert!(!stderr.contains("row-without-pipe"), "{command}: {stderr}");
+    }
+}
+
 /// `/dev/full` takes an open and refuses every write, as a full disk does.
 #[cfg(target_os = "linux")]
-mod full_output {
+mod lost_output {
     use super::*;
     use std::process::Stdio;
 
@@ -196,6 +363,12 @@ mod full_output {
             .open("/dev/full")
             .expect("open /dev/full")
             .into()
+    }
+
+    /// A stream whose reader is gone, as in `quire ... | head`.
+    fn closed() -> Stdio {
+        let (writer, _) = std::os::unix::net::UnixStream::pair().expect("pair");
+        std::os::fd::OwnedFd::from(writer).into()
     }
 
     /// The exit status with the named streams full. A panic is an abort in a
@@ -245,5 +418,25 @@ mod full_output {
             status(&["validate", text(&valid), "--module", module], true, true),
             Some(0)
         );
+    }
+
+    #[trace("FR-007-AC-12")]
+    #[test]
+    fn a_stream_without_a_reader_exits_4() {
+        let module = validate_module();
+        let module = text(&module);
+        let broken = validate_doc("broken-fr.md");
+        let result = quire()
+            .args(["schema", "FR", "--module", module])
+            .stdout(closed())
+            .output()
+            .expect("run quire");
+        assert_eq!(result.status.code(), Some(4));
+        let diagnostic = quire()
+            .args(["validate", text(&broken), "--module", module])
+            .stderr(closed())
+            .output()
+            .expect("run quire");
+        assert_eq!(diagnostic.status.code(), Some(4));
     }
 }

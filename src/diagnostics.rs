@@ -15,8 +15,9 @@
 
 use std::io::Write;
 
-use ix_cli_kit::streams::{DiagnosticFields, Diagnostics, Record};
+use ix_cli_kit::streams::{write_result, DiagnosticFields, Diagnostics, DiagnosticsFormat, Record};
 use ix_trace_rs::implements;
+use quire_rs::path_query::PathQueryError;
 use quire_rs::{FindingSource, GrammarSeverity};
 
 macro_rules! names {
@@ -229,6 +230,34 @@ where
     }
 }
 
+/// Write the error that ended a path query to stderr.
+#[implements("FR-050-AC-4")]
+pub fn emit_path_query_error(out: Diagnostics, error: &PathQueryError) -> std::io::Result<()> {
+    write_path_query_error(out, error, &mut std::io::stderr().lock())
+}
+
+/// The JSON record also has the engine's own `subject` and `candidates`, so it is
+/// the engine's object with the members every record has added to it.
+#[implements("FR-006-AC-3")]
+#[implements("FR-006-AC-7")]
+fn write_path_query_error<W: Write>(
+    out: Diagnostics,
+    error: &PathQueryError,
+    sink: &mut W,
+) -> std::io::Result<()> {
+    let diagnostic = quire_rs::Diagnostic::from(error.clone());
+    let message = diagnostic.to_string();
+    match out.format {
+        DiagnosticsFormat::Human => Finding::error(&diagnostic, &message).write(out, sink),
+        DiagnosticsFormat::Json => {
+            let mut record = diagnostic.to_json();
+            record["severity"] = diagnostic.severity().as_str().into();
+            record["message"] = message.into();
+            write_result(sink, &record.to_string())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,8 +317,9 @@ mod tests {
     }
 
     /// Every other module writes a record through [`Finding`], which needs a
-    /// code. The kit's own `Record` does not, so naming it elsewhere is how a
-    /// record without a code would be added.
+    /// code. The kit's own `Record` does not, and neither does a line written to
+    /// stderr, so naming one of them elsewhere is how a record without a code would
+    /// be added.
     #[trace("FR-006-AC-7")]
     #[test]
     fn no_other_module_builds_a_record() {
@@ -309,6 +339,7 @@ mod tests {
                         "emit_diagnostic",
                         "emit_warning",
                         "eprint",
+                        "io::stderr",
                     ];
                     let imported = text.split(';').any(|statement| {
                         statement.contains("use ix_cli_kit::streams::")

@@ -123,6 +123,7 @@ pub enum OutputFormat {
 #[implements("FR-017-AC-20")]
 #[implements("FR-017-AC-21")]
 #[implements("FR-017-AC-22")]
+#[implements("FR-017-AC-27")]
 #[implements("FR-017-AC-23")]
 #[implements("FR-017-AC-24")]
 #[implements("FR-017-AC-3")]
@@ -162,7 +163,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         ("untracked-symbol", report.untracked_symbols.len()),
         ("undeclared-status", report.undeclared_statuses.len()),
     ];
-    // FR-017-AC-22: these engine-owned reasons invalidate a measurement even
+    // FR-017-AC-22, AC-27: these engine-owned reasons invalidate a measurement even
     // when the row-failure lists are empty. Read the full structured report,
     // never rendered prose or the severity-projected finding lists.
     let mut unread_measurements: Vec<String> = report
@@ -172,7 +173,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             matches!(
                 diagnostic.reason.as_str(),
                 "status-column-matches-nothing" | "hollow-denominator"
-            )
+            ) || cuts_a_table_short(diagnostic)
         })
         .map(|diagnostic| diagnostic.reason.clone())
         .collect();
@@ -245,6 +246,12 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether `diagnostic` says that a declared table was read only up to a row
+/// without its leading pipe, so that rows are missing from the report.
+pub(super) fn cuts_a_table_short(diagnostic: &quire_rs::coverage::CoverageDiagnostic) -> bool {
+    diagnostic.reason == quire_rs::ValidationReason::RowWithoutPipe.as_str()
 }
 
 /// The one `CoverageReport` computation every coverage view renders: the
@@ -825,7 +832,7 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
             Some(path) => format!(" ({path})"),
             None => String::new(),
         };
-        Finding::error(
+        Finding::warning(
             Class::CoverageDiagnostic.code(&d.reason),
             &format!("[{}] {}{locus}", d.reason, d.message),
         )
@@ -840,7 +847,7 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
     // evidence is not decoration — one a reader cannot check in a glance is one
     // they learn to scroll past.
     for s in &report.suspicions {
-        Finding::error(
+        Finding::warning(
             Class::Suspicion.code(&s.kind),
             &format!(
                 "[{}] {} in {}:{} — {} ({})",

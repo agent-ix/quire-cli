@@ -1202,6 +1202,9 @@ fn validation_remedy(reason: ValidationReason) -> &'static str {
         ValidationReason::RowWidth => {
             "correct the table row so its cell count matches the table header"
         }
+        ValidationReason::RowWithoutPipe => {
+            "start the row with `|`, or put an empty line above it if it is not a row"
+        }
         ValidationReason::Frontmatter => {
             "correct the cited frontmatter field so it satisfies the archetype schema"
         }

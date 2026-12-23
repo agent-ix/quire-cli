@@ -155,6 +155,14 @@ fn emit_report_diagnostics(ctx: &Ctx, report: &CoverageReport) {
     }
 }
 
+/// What [`compute_matrix`] gives the command.
+struct Computed {
+    matrix: DesignMatrix,
+    parented_target_groups: Vec<ParentedTargetGroupProjection>,
+    /// A declared table lost rows, so the matrix lacks criteria (FR-026-AC-18).
+    cut_short: bool,
+}
+
 /// Compute the design matrix and collect parent groups over every member
 /// (FR-092): each member's `coverage_matrix` through the shared computation,
 /// then the one join.
@@ -166,7 +174,7 @@ fn compute_matrix(
     corpus: &Corpus,
     registry: &quire_rs::Registry,
     repo_identities: &[RepoArg],
-) -> anyhow::Result<(DesignMatrix, Vec<ParentedTargetGroupProjection>)> {
+) -> anyhow::Result<Computed> {
     let mut reports = Vec::with_capacity(corpus.members.len());
     for member in &corpus.members {
         let report = super::coverage::compute_report_over_for_matrix(
@@ -204,7 +212,15 @@ fn compute_matrix(
     }
     let matrix =
         design_matrix(&corpus.spec, registry, &inputs).map_err(|e| invalid_error!("{e}"))?;
-    Ok((matrix, parented_target_groups))
+    let cut_short = reports
+        .iter()
+        .flat_map(|report| &report.diagnostics)
+        .any(super::coverage::cuts_a_table_short);
+    Ok(Computed {
+        matrix,
+        parented_target_groups,
+        cut_short,
+    })
 }
 
 #[implements("FR-043-AC-28", "FR-043-AC-29")]
@@ -216,6 +232,7 @@ fn compute_matrix(
 #[implements("FR-026-AC-14")]
 #[implements("FR-026-AC-16")]
 #[implements("FR-026-AC-17")]
+#[implements("FR-026-AC-18")]
 #[implements("FR-026-AC-2")]
 #[implements("FR-026-AC-3")]
 #[implements("FR-026-AC-4")]
@@ -270,7 +287,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         &args.target.module,
         &corpus.members[0].root,
     )?;
-    let (matrix, parented_target_groups) = compute_matrix(ctx, &corpus, &registry, &args.repo)?;
+    let Computed {
+        matrix,
+        parented_target_groups,
+        cut_short,
+    } = compute_matrix(ctx, &corpus, &registry, &args.repo)?;
     let view = View {
         design: registry
             .traceability()
@@ -327,6 +348,12 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         }
         if !gaps.is_empty() {
             reasons.push(format!("{} design gap(s)", gaps.len()));
+        }
+        if cut_short {
+            reasons.push(
+                "a row without its leading pipe cut a declared table short, so criteria are missing"
+                    .to_string(),
+            );
         }
     }
     if !reasons.is_empty() {

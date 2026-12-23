@@ -12,7 +12,7 @@ use ix_trace_rs::implements;
 
 use ix_cli_kit::exit::Outcome;
 use ix_cli_kit::streams::{ColorChoice, Diagnostics, DiagnosticsFormat};
-use quire_cli::diagnostics::{Class, Finding, Name};
+use quire_cli::diagnostics::{emit_path_query_error, Class, Finding, Name};
 use quire_rs::path_query::PathQueryError;
 
 mod commands;
@@ -151,7 +151,7 @@ fn main() {
                 exit(outcome);
             }
             if let Some(error) = e.downcast_ref::<PathQueryError>() {
-                let outcome = if emit_path_query_error(&ctx, error).is_ok() {
+                let outcome = if emit_path_query_error(ctx.diagnostics, error).is_ok() {
                     outcome
                 } else {
                     Outcome::Internal
@@ -190,22 +190,4 @@ fn exit(outcome: Outcome) -> ! {
         None => outcome,
     };
     std::process::exit(i32::from(outcome.code()))
-}
-
-#[implements("FR-006-AC-3")]
-#[implements("FR-050-AC-4")]
-fn emit_path_query_error(ctx: &commands::Ctx, error: &PathQueryError) -> anyhow::Result<()> {
-    let diagnostic = quire_rs::Diagnostic::from(error.clone());
-    let mut stderr = std::io::stderr().lock();
-    match ctx.diagnostics.format {
-        DiagnosticsFormat::Json => {
-            let message = serde_json::to_string(&diagnostic.to_json())?;
-            ix_cli_kit::streams::write_result(&mut stderr, &message)?;
-        }
-        DiagnosticsFormat::Human => {
-            Finding::error(&diagnostic, &diagnostic.to_string())
-                .write(ctx.diagnostics, &mut stderr)?;
-        }
-    }
-    Ok(())
 }
