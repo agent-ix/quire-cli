@@ -40,3 +40,4 @@ CI until a reviewer explicitly approves the updated snapshot.
 | NFR-006-AC-1 | A CHANGELOG entry documents every flag change, subcommand change, or exit-code change with the corresponding SemVer label | Inspection |
 | NFR-006-AC-2 | A snapshot test pins `quire --help` output; updates require explicit reviewer approval | Test |
 | NFR-006-AC-3 | For one corpus, the JSON of `relations --json`, `matrix --format json` and `trace --json` holds every field that releases 0.54.3 and 0.58.0 printed, with the same JSON type | Test |
+| NFR-006-AC-4 | Each usage command of the README runs as written against the program and gives the result the README states, and each flag of the README synopsis exists | Test |
