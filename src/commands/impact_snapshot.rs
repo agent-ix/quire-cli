@@ -308,7 +308,7 @@ fn link_may_hold_source(revision: &Revision, name: &[u8]) -> bool {
 /// Where `target`, read from the link `name`, points within the tree; `None`
 /// when the names alone do not say.
 fn resolve(tree: &Tree, name: &str, target: &str) -> Option<String> {
-    if target.starts_with('/') || target.contains('\\') {
+    if target.starts_with('/') || (cfg!(windows) && target.contains('\\')) {
         return None;
     }
     let mut parts: Vec<&str> = name.split('/').collect();
@@ -475,17 +475,14 @@ fn collision(error: std::io::Error, name: &str, written: &[&str]) -> anyhow::Err
     anyhow!("the tree holds {other} and {name}, which are one file on this file system")
 }
 
-/// `name` under `root`, refused when a part of it is not a plain name on every
-/// file system.
+/// `name` under `root`, refused when a part of it is not one plain component by
+/// the path rules of the running system.
 #[implements("FR-049-AC-15")]
 fn inside(root: &Path, name: &str) -> Result<PathBuf> {
-    let unsafe_part = |part: &str| {
-        !plain_component(part)
-            || part.contains(['\\', '\0'])
-            || matches!(part.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic())
-            || part == ".git"
-    };
-    if name.split('/').any(unsafe_part) {
+    if name
+        .split('/')
+        .any(|part| !plain_component(part) || part == ".git")
+    {
         return Err(anyhow!("the tree holds an unsafe path: {name}"));
     }
     Ok(root.join(name))
@@ -524,18 +521,27 @@ mod tests {
     fn a_tree_path_that_would_leave_the_snapshot_is_refused() {
         let root = Path::new("/snapshot");
         assert_eq!(inside(root, "a/b.rs").unwrap(), root.join("a/b.rs"));
-        for name in [
-            "../x",
-            "a/../../x",
-            "/etc/x",
-            "a//b",
-            "./a",
-            ".git/config",
-            "a\\b",
-            "c:x",
-            "a/C:",
-            "a\0b",
-        ] {
+        for name in ["../x", "a/../../x", "/etc/x", "a//b", "./a", ".git/config"] {
+            assert!(inside(root, name).is_err(), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[trace("FR-049-AC-15")]
+    fn a_backslash_or_a_colon_is_part_of_a_name() {
+        let root = Path::new("/snapshot");
+        for name in ["src/a\\b.rs", "c:x", "a/C:"] {
+            assert_eq!(inside(root, name).unwrap(), root.join(name), "{name}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[trace("FR-049-AC-15")]
+    fn a_name_that_windows_reads_as_more_than_one_component_is_refused() {
+        let root = Path::new("C:\\snapshot");
+        for name in ["a\\b", "c:x", "a/C:"] {
             assert!(inside(root, name).is_err(), "{name}");
         }
     }

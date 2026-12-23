@@ -45,7 +45,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   source list. Shown on 0.54.3, 0.58.0 and 0.59.0, the versions it was run on
   (PLAT-2603, FR-049). Source is what the engine reads as a language, plus the
   languages it does not read; a changed symbolic link that may lead to source
-  counts; a tree entry that is not made of plain path names, or two entries that
+  counts; a tree entry that the running system does not read as plain path names, or two entries that
   are one file on the file system, stop the command.
 - `quire impact` reads revisions from Git's trees and blobs, so `export-ignore`
   and `export-subst` no longer change them, and `tar` is no longer needed.

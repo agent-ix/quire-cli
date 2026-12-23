@@ -1332,22 +1332,20 @@ fn it_impact_gate_fails_on_a_moved_link_that_may_hold_source() {
 
 #[cfg(unix)]
 #[test]
+#[trace("FR-049-AC-9")]
 #[trace("FR-049-AC-15")]
-fn it_impact_refuses_a_tree_entry_that_holds_a_backslash() {
+fn it_impact_analyses_a_file_with_a_backslash_in_its_name() {
     let dir = project("");
     commit(dir.path());
-    write(dir.path(), "src/a\\b.rs", "\n");
+    write(dir.path(), "src/a\\b.rs", UNLINKED);
     commit(dir.path());
 
-    let output = quire()
-        .args(["impact", "--base", "HEAD~1", "--head", "HEAD", "--repo"])
-        .arg(dir.path())
-        .output()
-        .expect("run quire impact");
+    let (code, report) = gate(dir.path());
 
-    assert!(!output.status.success());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("src/a\\b.rs"), "{stderr}");
+    assert_finds_unlinked(code, &report);
+    assert!(not_analysed(&report).is_empty(), "{report}");
+    let changed = report["changed_symbols"].to_string();
+    assert!(changed.contains("src/a\\\\b.rs"), "{changed}");
 }
 
 #[test]
