@@ -80,11 +80,26 @@ the selected tests or building the analyzed project.
   empty selection or as evidence that unselected tests are unaffected.
 - The CLI SHALL render the engine's language and analysis status of each changed
   source file. The engine decides which languages impact analysis covers.
+- The CLI SHALL give the engine each run of changed lines of a file as a change of its
+  own, and SHALL NOT present an unchanged line between two of them as changed. A file
+  whose text is the same on both sides, and an empty file that is added or deleted, has
+  no changed line.
+- A line that the engine reports as an unmapped change can be inside a symbol, such as
+  a constant in a C++ namespace. The CLI SHALL show each such range.
 - The CLI SHALL NOT assign a numeric extraction-confidence score.
 - The CLI SHALL name in the human report each language in which changed files were
   analysed, with their number, or say that there is none.
 - When the engine reports that a selected test has no filter, the CLI SHALL say in
   the human report to run the whole file of the test.
+- When a selected GoogleTest test is disabled, the CLI SHALL name in the human report
+  the option with which its program runs it.
+- When the engine reports a test tag that it did not read, the CLI SHALL give in the
+  human report its id, path, line and symbol, and SHALL say that the test could be
+  missing from the selection. The CLI SHALL do the same for a language whose test tags
+  were not read.
+- When the engine names an unchanged file as unsupported source, the CLI SHALL list the
+  file as not analysed and SHALL say that it names an id that the selection looks up. It
+  is not a changed file, so the tag check does not list it.
 - When the engine reports that it did not search the callers of a symbol, the
   CLI SHALL say so in the human report.
 - The revision snapshots SHALL hold the committed bytes of every tracked file
@@ -133,8 +148,11 @@ the selected tests or building the analyzed project.
   read that folder as the upstream package.
 - The CLI SHALL exit 2 when it may not read `--repo`, and 3 when a tree entry is
   refused.
-- The CLI SHALL also list an unchanged source file of a language the engine reads
-  when its name or content is not UTF-8, with the reason.
+- The CLI SHALL also list an unchanged source file of a language that impact analysis
+  covers when its name or content is not UTF-8, with the reason.
+- When the content of a file in another language is not UTF-8, the CLI SHALL give it to
+  the engine with each invalid part replaced, because the engine only looks for ids in
+  such a file.
 - While a changed source path or such an unchanged source file is not analysed,
   the CLI SHALL report the selection as incomplete.
 - When `--check-tags` is supplied, the CLI SHALL list each changed source path that
@@ -142,6 +160,10 @@ the selected tests or building the analyzed project.
   source paths that are not analysed, and each file in which the engine names a tag
   relation as unread because the traceability model declares no form of it for the
   language of the file.
+- A changed file is checked only when the engine reports it as analyzed, with no unread
+  tag relation, on every revision side that it gives a status for.
+- The tag check SHALL have one missing-link entry for each symbol, also when the symbol
+  changed in several places.
 - While a changed source path is not checked, the CLI SHALL NOT report that the tag
   check has no findings.
 - If `--fail-on-tag-findings` is supplied and a changed source path is not
@@ -189,13 +211,17 @@ the selected tests or building the analyzed project.
 | FR-049-AC-13 | An unknown revision, two revisions naming one commit, a `--repo` that does not exist or is no Git repository, and a refused tree entry exit 3; a `--repo` that may not be read exits 2. | Test |
 | FR-049-AC-14 | A changed upstream file of a `--dependency-move` that is not analysed (source, a document that is not UTF-8, a symbolic link, a name that is not UTF-8) is listed in that move's `not_analysed` with its reason and the move is unresolved; an unchanged upstream file is not listed. | Test |
 | FR-049-AC-15 | A tree entry with a part that is not one plain path component on the running system (a backslash separates on Windows and is part of a name elsewhere), and two entries that would be one file in the snapshot, stop the command with an error that names them. | Test |
-| FR-049-AC-16 | An unchanged source file of a language the engine reads, whose name or content is not UTF-8 is listed with its reason and `selection_complete` is false; it does not fail the command. | Test |
+| FR-049-AC-16 | An unchanged source file of a language that impact analysis covers, whose name or content is not UTF-8, is listed with its reason and `selection_complete` is false; it does not fail the command. An unchanged shell file that is not UTF-8 is listed only when it names an id that the selection looks up. | Test |
 | FR-049-AC-17 | A `--dependency-move` that names a crate folder of a repository reports the package of that folder and the changes of that folder only. | Test |
-| FR-049-AC-18 | Given changed code in Rust, TypeScript, Python, C or C++, the C and C++ headers included, that implements an exact id, `quire impact` selects the tests that verify this id in each of these languages, with `filter_kind` and `filter`. The human report names the runner of each filter, and says of a test without a filter that its whole file is to be run. The shipped build reads all five languages. | Test |
+| FR-049-AC-18 | Given changed code in Rust, TypeScript, Python, C or C++, the C and C++ headers included, that implements an exact id, `quire impact` selects the tests that verify this id in each of these languages, with `filter_kind` and `filter`. The human report names the runner of each filter, and says of a test without a filter that its whole file is to be run. A pattern that holds `*` is quoted there, a disabled GoogleTest test comes with the option that runs it, and a CppUTest test with the arguments of its program. The shipped build reads all five languages. | Test |
 | FR-049-AC-19 | A changed TypeScript, Python, C or C++ file with a tag that names no requirement gives an `invalid_id` entry under `--check-tags` and a nonzero status under `--fail-on-tag-findings`; the same file with an existing id gives no entry and passes. | Test |
 | FR-049-AC-20 | With `--check-tags`, a changed source path that was not checked is listed in `tag_check.not_checked` (JSON) and on a `Tag check: not checked` line (human) with its reason, the human report does not say `no findings`, and `--fail-on-tag-findings` gives a nonzero status. This holds for a path that is not analysed, for a file read only in part, and for a file in whose language the model declares no form of a tag relation. | Test |
 | FR-049-AC-21 | With `--caller-depth`, the human report says of a changed symbol in a language other than Rust that its callers were not searched. | Test |
 | FR-049-AC-22 | A changed local source file in a language other than Rust makes each `--dependency-move` unresolved, and a changed upstream source file in such a language is listed in the `not_analysed` of its move. | Test |
+| FR-049-AC-23 | Two edits in one file, with an unlinked function or a blank line between them, give no changed symbol, unmapped change or tag finding for what is between them. An empty file that is added, and a file of which only the mode changed, leave the selection complete. A symbol without a link that changed in two places gives one `missing_link` entry. | Test |
+| FR-049-AC-24 | An unchanged test whose tag for a looked-up id was not read, a language without a declared `verifies` form in which the head revision holds tests, and an unchanged shell or JavaScript file that names a looked-up id each make `selection_complete` false and are named in the human report, the first with its id, path, line and symbol. The file is also in `not_analysed`. None of them is in `tag_check` or fails `--fail-on-tag-findings`. | Test |
+| FR-049-AC-25 | A changed line of a fixture outside every test selects the tests that run it, with a `shared_test_code` reason. A changed constant in a C++ namespace is an unmapped change on its own line and `selection_complete` is false. | Test |
+| FR-049-AC-26 | When a change only deletes lines and the head file can then be read only in part, the file is listed as not checked and `--fail-on-tag-findings` fails. | Test |
 
 ## Dependencies
 
