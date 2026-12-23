@@ -9,11 +9,13 @@ safety_impact: unassessed
 
 ## Description
 
-The documented contributor command `make test-export-real` exits 2 when its
+Up to 0.59.0, the documented contributor command `make test-export-real` exits 2 when its
 `LOCKED_BUILD` executable cannot be resolved. The target defaults to
 `locked-build.sh` and the runner also checks a contributor-specific fallback.
 A checkout with the converter tools installed can therefore fail before any
 export test runs when this build wrapper is absent.
+
+The present runner starts Cargo directly and needs no build wrapper.
 
 This is a contributor verification prerequisite gap. The record does not
 claim that ordinary `quire export` requires this wrapper.
@@ -22,5 +24,5 @@ claim that ordinary `quire export` requires this wrapper.
 
 The command is documented in
 [Export a document bundle](../../docs/how-to-export-a-document-bundle.md).
-The prerequisite resolution and missing-wrapper diagnostic are in
-[`scripts/real_tool_test.py`](../../scripts/real_tool_test.py).
+The runner is
+[`quire-qualify real-tools`](../../tools/quire-qualify/src/real_tools.rs).

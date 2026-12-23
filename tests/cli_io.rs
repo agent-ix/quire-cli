@@ -245,3 +245,168 @@ fn it_030_parse_json_field_order_is_stable_across_runs() {
     // Byte-identical output -> stable field order.
     assert_eq!(one.stdout, two.stdout);
 }
+
+/// How a run of [`FAILURES`] is made to fail.
+enum Failure {
+    /// With these arguments; the diagnostic names this text.
+    Arguments(&'static str, &'static str),
+    /// The command has no failing argument: its output cannot be written.
+    Output(&'static str),
+}
+
+/// One failing run per command: `{f}` is the fixture folder, and no command
+/// finds `nowhere`.
+const FAILURES: &[(&str, Failure)] = &[
+    (
+        "assurance",
+        Failure::Arguments("--module nowhere --expect-module a@1.0.0", "nowhere"),
+    ),
+    (
+        "check-lock",
+        Failure::Arguments("nowhere/Cargo.lock", "nowhere/Cargo.lock"),
+    ),
+    (
+        "clauses diff",
+        Failure::Arguments(
+            "--module nowhere --authority a --set s --before-version 1 --after-version 2",
+            "nowhere",
+        ),
+    ),
+    (
+        "clauses evaluate",
+        Failure::Arguments(
+            "--module nowhere --authority a --set s --version 1",
+            "nowhere",
+        ),
+    ),
+    (
+        "coverage",
+        Failure::Arguments("--module nowhere", "nowhere"),
+    ),
+    (
+        "edit",
+        Failure::Arguments(
+            "{f}/extract-mod/sample.md --heading Nowhere --content {f}/extract-mod/sample.md",
+            "Nowhere",
+        ),
+    ),
+    (
+        "export",
+        Failure::Arguments("nowhere.md --to pdf --output out.pdf", "nowhere.md"),
+    ),
+    (
+        "extract",
+        Failure::Arguments("nowhere.md --module {f}/extract-mod", "nowhere.md"),
+    ),
+    ("fix", Failure::Arguments("nowhere", "nowhere")),
+    (
+        "impact",
+        Failure::Arguments("--repo nowhere --base a --head b", "nowhere"),
+    ),
+    (
+        "lint",
+        Failure::Arguments("nowhere.md --module {f}/lint-mod", "nowhere.md"),
+    ),
+    (
+        "lookup",
+        Failure::Arguments("{f}/extract-mod/sample.md --heading Nowhere", "Nowhere"),
+    ),
+    ("matrix", Failure::Arguments("--scope nowhere", "nowhere")),
+    ("parse", Failure::Arguments("nowhere.md", "nowhere.md")),
+    (
+        "properties",
+        Failure::Arguments("nowhere.md --module {f}/validate-mod", "nowhere.md"),
+    ),
+    ("provenance", Failure::Output("--json")),
+    (
+        "publish-check",
+        Failure::Arguments("--module nowhere", "nowhere"),
+    ),
+    (
+        "relations",
+        Failure::Arguments("--scope nowhere", "nowhere"),
+    ),
+    (
+        "schema",
+        Failure::Arguments("NOWHERE --module {f}/validate-mod", "NOWHERE"),
+    ),
+    (
+        "selftest",
+        Failure::Arguments("--run --case nowhere", "nowhere"),
+    ),
+    ("symbols", Failure::Arguments("--scope nowhere", "nowhere")),
+    (
+        "trace",
+        Failure::Arguments("--id X-1 --module nowhere", "nowhere"),
+    ),
+    ("update", Failure::Output("--check")),
+    (
+        "validate",
+        Failure::Arguments("nowhere.md --module {f}/validate-mod", "nowhere.md"),
+    ),
+];
+
+// NFR-005-AC-2: every command writes a failure as `Diagnostic` JSON lines that
+// name what failed, and nothing on stdout. The two commands that can only fail
+// on their output need `/dev/full` and are run on Linux alone.
+#[trace("NFR-005-AC-2", "NFR-005-M-2")]
+#[test]
+fn every_command_names_its_failure_as_a_diagnostic() {
+    let covered: Vec<&str> = FAILURES.iter().map(|(command, _)| *command).collect();
+    assert_eq!(
+        common::commands(),
+        covered,
+        "each command of the program needs a failing run here"
+    );
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let fixtures = common::fixture_root().display().to_string();
+    for (command, failure) in FAILURES {
+        let mut quire = quire();
+        quire
+            .current_dir(dir.path())
+            .args(["--diagnostics-format", "json"])
+            .args(command.split(' '));
+        let named = match failure {
+            Failure::Arguments(args, named) => {
+                quire.args(args.replace("{f}", &fixtures).split_whitespace());
+                *named
+            }
+            Failure::Output(args) => {
+                if !cfg!(target_os = "linux") {
+                    continue;
+                }
+                let full = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .expect("/dev/full");
+                quire.arg(args).stdout(Stdio::from(full));
+                "No space left on device"
+            }
+        };
+        let out = quire.output().expect("run quire");
+        let stderr = String::from_utf8(out.stderr).expect("UTF-8 stderr");
+        assert!(
+            matches!(out.status.code(), Some(1..=4)),
+            "`{command}` ended with {:?}: {stderr}",
+            out.status.code()
+        );
+        assert!(out.stdout.is_empty(), "`{command}` wrote to stdout");
+        let mut messages = Vec::new();
+        for line in stderr.lines().filter(|line| !line.trim().is_empty()) {
+            let diagnostic: serde_json::Value = serde_json::from_str(line)
+                .unwrap_or_else(|e| panic!("`{command}`: stderr line is not JSON ({e}): {line}"));
+            for member in ["kind", "severity", "message"] {
+                assert!(
+                    diagnostic[member].as_str().is_some_and(|v| !v.is_empty()),
+                    "`{command}`: diagnostic has no `{member}`: {line}"
+                );
+            }
+            messages.push(diagnostic["message"].to_string());
+        }
+        assert!(
+            messages.iter().any(|message| message.contains(named)),
+            "`{command}` does not name {named:?}: {stderr}"
+        );
+    }
+}

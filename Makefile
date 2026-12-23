@@ -3,7 +3,6 @@
 # =============================================================================
 
 CARGO ?= cargo
-LOCKED_BUILD ?= locked-build.sh
 QUOIN ?= quoin
 
 .PHONY: help
@@ -53,7 +52,7 @@ test:
 # recording SUITE-004 outcomes including unavailable-tool errors.
 .PHONY: test-export-real
 test-export-real:
-	LOCKED_BUILD="$(LOCKED_BUILD)" LOCKED_BUILD_DEFAULT="$(if $(filter file,$(origin LOCKED_BUILD)),1,0)" CARGO="$(CARGO)" QUOIN="$(QUOIN)" python3 scripts/real_tool_test.py
+	QUOIN="$(QUOIN)" $(CARGO) run --locked -p quire-qualify -- real-tools
 
 .PHONY: docs
 docs:

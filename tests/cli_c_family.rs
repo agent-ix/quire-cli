@@ -167,12 +167,13 @@ fn hard_tree(dir: &TempDir) -> (String, String) {
                  Lamp &get_lamp(int index) { static Lamp lamp; return lamp; }\n",
             ),
             // `check_led` is declared and registered, and no file defines it.
+            // `check_dim` is defined and registered.
             (
                 "scope/tests/absent.c",
-                "#include \"unity.h\"\nvoid check_led(void);\n\
+                "#include \"unity.h\"\nvoid check_led(void);\nvoid check_dim(void) {}\n\
                  void helper(void) {\n  // trace: FR-001-AC-2\n  \
                  LOG_BLOCK(check_led) { go(); }\n}\n\
-                 int main(void) { UNITY_BEGIN(); RUN_TEST(check_led); return UNITY_END(); }\n",
+                 int main(void) { UNITY_BEGIN(); RUN_TEST(check_led); RUN_TEST(check_dim); return UNITY_END(); }\n",
             ),
             (
                 "scope/tests/uncounted.cpp",
@@ -202,6 +203,20 @@ fn c_and_cpp_names_guard_and_uncounted_tests_are_reported_as_they_are() {
         assert!(!names.contains(&parameter), "{parameter}: {table}");
     }
 
+    // The registration that names no definition costs the file nothing else.
+    let in_absent = |name: &str| {
+        table["symbols"]
+            .as_array()
+            .expect("symbols")
+            .iter()
+            .find(|symbol| symbol["path"] == "tests/absent.c" && symbol["symbol"] == name)
+            .unwrap_or_else(|| panic!("{name}: {table}"))
+    };
+    assert_eq!(in_absent("check_dim")["kind"], "test_function", "{table}");
+    for function in ["helper", "main"] {
+        assert_ne!(in_absent(function)["kind"], "test_function", "{table}");
+    }
+
     let claims = |id: &str| {
         json(&[
             "trace", "--scope", &scope, "--module", &module, "--id", id, "--json",
@@ -226,7 +241,7 @@ fn c_and_cpp_names_guard_and_uncounted_tests_are_reported_as_they_are() {
         "{err}"
     );
     assert!(
-        err.contains("'check_led' does not resolve to exactly one same-file definition"),
+        err.contains("unbound-registration: tests/absent.c:8 RUN_TEST(check_led) "),
         "{err}"
     );
 }

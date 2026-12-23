@@ -24,5 +24,5 @@ structural status.
 ## Source
 
 The explicit lane is `make test-export-real`, implemented by
-[`scripts/real_tool_test.py`](../../scripts/real_tool_test.py).
+[`quire-qualify real-tools`](../../tools/quire-qualify/src/real_tools.rs).
 The [CI workflow](../../.github/workflows/ci.yml) runs the ordinary suite.

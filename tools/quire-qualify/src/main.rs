@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
-use quire_qualify::{benchmark, coverage, source, unsafe_comments, Error, Result};
+use quire_qualify::{benchmark, coverage, real_tools, source, unsafe_comments, Error, Result};
 
 #[derive(Debug, Parser)]
 #[command(about = "Repository-local quire-cli qualification tooling")]
@@ -16,6 +16,11 @@ enum Command {
     AssuranceTraceability { report: PathBuf },
     /// Evaluate the first hyperfine result against a millisecond threshold.
     BenchP95 { report: PathBuf, threshold_ms: f64 },
+    /// Run the export tests that need real converters and record the run.
+    RealTools {
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+    },
     /// Enforce the Rust AST-backed CLI/engine boundary.
     ThinBoundary {
         #[arg(long, default_value = ".")]
@@ -47,6 +52,9 @@ fn main() -> Result<()> {
                     threshold_ms: observation.threshold_ms,
                 });
             }
+        }
+        Command::RealTools { root } => {
+            println!("{}", real_tools::run(&root)?);
         }
         Command::ThinBoundary { root } => {
             source::check_thin_boundary(&root)?;

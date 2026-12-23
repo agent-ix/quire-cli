@@ -12,7 +12,8 @@ relationships:
 ## Description
 
 The repository SHALL expose one private Rust qualification package for its
-assurance-traceability, benchmark, thin-boundary, and unsafe-comment gates.
+assurance-traceability, benchmark, thin-boundary, and unsafe-comment gates, and
+for its recorded run of the real-converter export tests.
 
 ## Inputs
 
@@ -20,6 +21,8 @@ assurance-traceability, benchmark, thin-boundary, and unsafe-comment gates.
 - A hyperfine JSON report and a finite non-negative millisecond threshold.
 - A repository root containing Rust source and the unsafe-comment baseline.
 - An explicit request to regenerate the unsafe-comment baseline, when desired.
+- The Rust source of the export test targets, and the converters and support
+  tools on `PATH`.
 
 ## Outputs
 
@@ -28,6 +31,7 @@ assurance-traceability, benchmark, thin-boundary, and unsafe-comment gates.
   threshold when the selected gate fails.
 - An updated repository-relative unsafe-comment baseline only after an explicit
   update request.
+- One recorded entry per real-converter test, passed to `quoin evidence record`.
 
 ## Behavior
 
@@ -60,6 +64,20 @@ When the unsafe baseline contains a locus that no longer lacks a qualifying
 comment, the package SHALL reject the stale exemption. The package SHALL replace
 the baseline only through an explicit update operation.
 
+When the real-converter run is requested, the package SHALL select every ignored
+test and every named live-tool test of the export test targets, with the
+criterion ids of its `#[trace]` attribute. If a selected test has no criterion
+id, or a named live-tool test is missing, then the package SHALL refuse the run
+and name it.
+
+The package SHALL record one entry per selected test, holding its criterion ids,
+its outcome, the Cargo command, the tool versions and the source commit. The
+outcome SHALL be `pass` only when Cargo printed an `ok` result line for that
+test. When a required tool is missing, the package SHALL run no test and record
+every entry as not executed. When any entry is not a pass, the package SHALL
+exit nonzero after recording. The package SHALL start Cargo, Quoin and each tool
+directly, not through a shell.
+
 ## Constraints
 
 | ID | Constraint | Type | Validation |
@@ -78,6 +96,8 @@ the baseline only through an explicit update operation.
 | FR-025-AC-4 | The thin-boundary gate accepts admitted dispatch and rejects forbidden direct, aliased, and nested-group references with a file and syntax locus | Test |
 | FR-025-AC-5 | The unsafe gate accepts a documented block, rejects an undocumented block, honours only exact baseline loci, rejects stale exemptions, and changes the baseline only through the explicit update operation | Test |
 | FR-025-AC-6 | Repository Make targets invoke Rust-owned gates without inline report parsing or source classification | Test |
+| FR-025-AC-7 | The real-converter run selects every ignored test and every named live-tool test with its criterion ids, and refuses a selected test without one and a missing named test | Test |
+| FR-025-AC-8 | A real-converter entry is a pass only for an `ok` result line of its test; a failed test, a test without a result line and a run with a missing tool are recorded as errors and exit nonzero; a run whose `cargo` command exits nonzero exits nonzero, whatever its result lines say | Test |
 
 ## Dependencies
 
