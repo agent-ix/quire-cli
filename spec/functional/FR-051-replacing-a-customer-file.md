@@ -40,6 +40,9 @@ This covers `quire edit --out`, `quire fix --write` and
    files written before the failure and the files not written, and it exits
    non-zero.
 
+The replacement is a new file. Another hard link to the earlier file keeps the
+earlier content.
+
 These rules hold on Linux, macOS and Windows.
 
 ## Acceptance Criteria
