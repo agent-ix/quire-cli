@@ -889,3 +889,149 @@ fn unreadable_objects_distinguish_member_loss_from_partial_coverage() {
     request["members"][0]["revision"] = json!(wrong_type);
     assert!(failure(&rig.run(&request, &["--json"]), 3).contains("spec/ document tree"));
 }
+
+/// Runs `request` under `--strict` and requires a report that says the source
+/// member was only partly read.
+fn assert_partial_source(rig: &Rig, request: &Value) {
+    let value = report(&rig.run(request, &["--json", "--strict"]), 1);
+    assert_eq!(value["members"][1]["coverage"], "partial", "{value}");
+    assert!(
+        value["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|gap| gap["code"] == "partial_source" && gap["repo"] == "test/source"),
+        "{value}"
+    );
+}
+
+#[test]
+#[trace("FR-050-AC-6")]
+fn a_lost_or_damaged_tracked_object_makes_the_source_partial() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/.gitignore", "unused\n");
+    write(
+        &rig.source,
+        "spec/losable.md",
+        &TARGET.replace("DATASET", "ANOTHER"),
+    );
+    let pin = commit(&rig.source, Some(&rig.source_revision));
+    let mut request = rig.request();
+    request["members"][0]["revision"] = json!(pin);
+    report(&rig.run(&request, &["--json", "--strict"]), 1);
+    let object = |path: &str| {
+        let id = git(&rig.source, &["rev-parse", &format!("{pin}:{path}")], None);
+        loose_object(&rig.source, &id)
+    };
+
+    // The ignore file that decides which documents are read is gone.
+    let ignore = object("spec/.gitignore");
+    let bytes = fs::read(&ignore).unwrap();
+    fs::remove_file(&ignore).unwrap();
+    assert_partial_source(&rig, &request);
+    fs::write(&ignore, bytes).unwrap();
+
+    // A document object that holds another object's content.
+    let losable = object("spec/losable.md");
+    let bytes = fs::read(object("spec/source.md")).unwrap();
+    fs::remove_file(&losable).unwrap();
+    fs::write(&losable, bytes).unwrap();
+    assert_partial_source(&rig, &request);
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-6")]
+fn a_tracked_name_that_is_not_utf8_makes_the_source_partial() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let rig = Rig::new();
+    let blob = git(&rig.source, &["hash-object", "-w", "--stdin"], Some(TARGET));
+    let mut entry = format!("100644,{blob},spec/lost-").into_bytes();
+    entry.extend_from_slice(b"\xff.md");
+    git(&rig.source, &["add", "--all"], None);
+    let status = Command::new("git")
+        .current_dir(&rig.source)
+        .args(["update-index", "--add", "--cacheinfo"])
+        .arg(OsString::from_vec(entry))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let tree = git(&rig.source, &["write-tree"], None);
+    let pin = git(
+        &rig.source,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit-tree",
+            &tree,
+            "-m",
+            "fixture",
+        ],
+        None,
+    );
+    let mut request = rig.request();
+    request["members"][0]["revision"] = json!(pin);
+    assert_partial_source(&rig, &request);
+}
+
+/// A module that a `depends_on` brings in from the module path is held to the
+/// same rules as one named with `--module`.
+fn run_with_installed_provider(rig: &Rig, installed: &Path) -> Output {
+    write(rig.temp.path(), "request.json", &rig.request().to_string());
+    let mut command = common::quire();
+    command
+        .env("IX_HOME", rig.temp.path().join("ix-home"))
+        .env("IX_FILAMENT_MODULES_PATH", installed)
+        .env_remove("IX_SCHEMA_PATH")
+        .args(["relations", "--json", "--path-query"])
+        .arg(rig.temp.path().join("request.json"))
+        .arg("--module")
+        .arg(&rig.module)
+        .args(["--repo", &mapping("test/source", &rig.source)])
+        .args(["--repo", &mapping("test/destination", &rig.destination)]);
+    command.output().unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-4", "FR-005-AC-4")]
+fn a_declared_provider_module_is_checked_like_a_named_one() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let rig = Rig::new();
+    write(
+        &rig.module,
+        "manifest.yaml",
+        &format!("{MANIFEST}\ndepends_on:\n- name: paths-provider\n  version_range: ^1.0.0\n"),
+    );
+    let installed = rig.temp.path().join("installed");
+    let provider = installed.join("provider");
+    write(
+        &provider,
+        "manifest.yaml",
+        "name: paths-provider\nmanifest_version: 1.0.0\nversion: 1.0.0\n\
+         artifact_types:\n- name: Extra\n  frontmatter_schema_ref: extra.json\n\
+         semantic:\n  package: test/provider\n  contract_version: 1.0.0\n  exports: []\n  \
+         targets: [json-schema, markdown]\n  mappings: []\n",
+    );
+    write(&provider, "extra.json", r#"{"type":"object"}"#);
+    report(&run_with_installed_provider(&rig, &installed), 0);
+
+    let schema = provider.join("extra.json");
+    fs::set_permissions(&schema, fs::Permissions::from_mode(0o000)).unwrap();
+    let refused = run_with_installed_provider(&rig, &installed);
+    fs::set_permissions(&schema, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(failure(&refused, 2).contains("extra.json"));
+
+    write(rig.temp.path(), "outside/example.json", "{}");
+    std::os::unix::fs::symlink(rig.temp.path().join("outside"), provider.join("external")).unwrap();
+    let error = failure(&run_with_installed_provider(&rig, &installed), 2);
+    assert!(
+        error.contains("PathTraversal") && error.contains("external"),
+        "{error}"
+    );
+}

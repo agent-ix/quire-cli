@@ -9,6 +9,24 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The engine moves from quire-rs v0.73.1 to its main (`419fa77b`), which changes
+  what `symbols`, `coverage`, `trace`, `matrix`, `relations` and `assurance`
+  report for C and C++ sources (PLAT-2770).
+  - A `.h` that the C grammar cannot read, or reads with a fault while the C++
+    grammar finds a symbol C does not, is read as C++. Its symbols have the
+    language `cpp`, so its trace tags need a `cpp` tag form, and their ids
+    change.
+  - Code disabled by a literal `#if 0`, or in the `#else` of a literal `#if 1`,
+    gives no symbol, test or claim.
+  - A Unity `RUN_TEST` of a function the file does not define exactly once gives
+    an `unbound-registration` warning; the rest of the file is read.
+  - A file-level macro call that reads like a definition gives an
+    `unnamed-declaration` warning and is not listed, a pure virtual destructor
+    is not listed, and operators and destructors inside a function body give a
+    `definition-in-body` warning.
+
 ## [0.59.0] — 2026-12-22
 
 ### Added

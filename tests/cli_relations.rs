@@ -684,6 +684,30 @@ fn strict_emits_the_whole_report_then_fails_on_an_uncovered_row() {
     );
 }
 
+// An uncovered row fails the gate by itself: here every row that was measured is
+// verified, so no unverified or partial row can fail it instead.
+#[trace("FR-030-AC-10")]
+#[test]
+fn strict_fails_on_an_uncovered_row_beside_a_verified_one() {
+    let world = World::new();
+    let verified = [(
+        "RULE-001",
+        &["RULE-001-AC-1"] as &[&str],
+        &["RULE-001-AC-1"] as &[&str],
+    )];
+    let scope = verdict_repo(&world, &verified);
+    let args = ["--relation", "concern-is-addressed", "--strict"];
+    assert_eq!(relations(&world, &scope, &args).status.code(), Some(0));
+    fs::write(scope.join("spec/CON-009.md"), concern("CON-009")).unwrap();
+    let output = relations(&world, &scope, &args);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("1 uncovered row(s) and 0 unverified or partial row(s)"),
+        "{}",
+        stderr(&output)
+    );
+}
+
 #[trace("FR-030-AC-11")]
 #[trace("FR-030-AC-12")]
 #[test]

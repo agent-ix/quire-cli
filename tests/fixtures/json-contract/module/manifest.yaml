@@ -1,0 +1,40 @@
+name: json-contract-fixture
+manifest_version: 1.0.0
+version: 0.1.0
+artifact_types:
+- name: Concern
+- name: Rule
+traceability:
+  trace_targets:
+  - name: acceptance-criterion
+    archetype: Rule
+    section: Acceptance Criteria
+    id_column: ID
+  obligations:
+  - name: acceptance-criterion
+    target: acceptance-criterion
+    statement_column: Criteria
+    method_column: Verification
+  trace_tags:
+    markers:
+    - name: rust-trace-attribute
+      language: rust
+      pattern: '#\[trace\(([^)]*)\)\]'
+      template: '#[trace({ids})]'
+    implements:
+    - name: rust-implements-line
+      language: rust
+      pattern: '(?m)^\s*//\s*Implements:\s*(.+)$'
+  required_relations:
+  - name: concern-is-addressed
+    from: Concern
+    edges: [addresses]
+    to: [Rule]
+    direction: incoming
+    check: unaddressed-concern
+  - name: rule-names-a-concern
+    from: Rule
+    edges: [addresses]
+    to: [Concern]
+    direction: outgoing
+    check: unnamed-concern

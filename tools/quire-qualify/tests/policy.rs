@@ -53,6 +53,7 @@ fn make_recipes_only_orchestrate_native_qualification() {
     let cases = [
         ("audit-unsafe", "unsafe-comments"),
         ("audit-thin-boundary", "thin-boundary"),
+        ("test-export-real", "real-tools"),
         ("spec", "assurance-traceability"),
         ("bench", "bench-p95"),
     ];
@@ -93,6 +94,16 @@ fn native_toolchain_trace_and_no_shell_invariants_are_explicit() {
     );
     for path in &source_files {
         let source = fs::read_to_string(path).unwrap();
+        // The real-converter runner starts Cargo and the tools, and no shell.
+        if path.ends_with("src/real_tools.rs") {
+            for shell in ["sh", "bash", "dash", "zsh", "cmd", "powershell"] {
+                assert!(
+                    !source.contains(&format!("\"{shell}\"")),
+                    "the real-converter runner names the shell {shell}"
+                );
+            }
+            continue;
+        }
         assert!(
             quire_qualify::source::process_execution_lines(&source)
                 .unwrap()
