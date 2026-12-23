@@ -65,7 +65,7 @@ These features can affect the correctness or interpretation of validation, trace
 | Render valid and invalid examples, then validate each output and assert the required structure is detected. | FR-010-AC-1 through FR-010-AC-5 |
 | Validate conformant and nonconformant bundles and assert the expected finding set and posture for each case. | FR-014-AC-1 through FR-014-AC-17 |
 | Run fixtures with backed, unbacked, unmatched, and lying coverage rows; compare coverage facts and strict verdicts. | FR-017-AC-1 through FR-017-AC-24 |
-| Run documents containing known symbols and references; compare the emitted symbol inventory with the source locations. | FR-019-AC-1 through FR-019-AC-6 |
+| Run documents containing known symbols and references; compare the emitted symbol inventory with the source locations. | FR-019-AC-1 through FR-019-AC-7 |
 | Run fixtures across Markdown, JSON, TSV, strict, empty, and error states; compare rows, binders, order, and verdicts. | FR-026-AC-1 through FR-026-AC-17 |
 | Verify approval blocks from controlled valid, invalid, unsigned, and untrusted verdict fixtures against signer and verdict source data. | FR-038-AC-1 through FR-038-AC-21 |
 | Run trace and symbol fixtures with known formalizes edges and compare forward and inverse reports with the source. | FR-045-AC-1 through FR-045-AC-10 |

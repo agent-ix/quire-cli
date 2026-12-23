@@ -69,6 +69,12 @@ symbols whose kind can bind a trace id at all. A binding rate drawn over the
 first reads a tree of containers as untagged, which is the shape of the figure
 EPIC `agent-ix/quire-rs#264` was opened on.
 
+### §D — Diagnostics
+
+The report's `diagnostics` hold what extraction could not read and, with a module,
+what only binding finds, such as a tag on a C function that is no test. Every form
+prints each of them on stderr, so that no form loses a tag without a message.
+
 ## Acceptance Criteria
 
 | ID | Criteria | Verification |
@@ -79,6 +85,7 @@ EPIC `agent-ix/quire-rs#264` was opened on.
 | FR-019-AC-4 | `by_language` carries both `symbols` and `binding_kinds`, so a binding rate is never drawn over the population of every symbol | Test |
 | FR-019-AC-5 | Extraction diagnostics reach **stderr** in every output format: a file the extractor could not read is indistinguishable from a file with no declarations, and dropping it would silently shrink the table | Test |
 | FR-019-AC-6 | Module resolution is the resolution `coverage` performs, shared rather than restated, so the two commands cannot disagree about which module is in scope for one invocation | Test |
+| FR-019-AC-7 | The human, TSV and JSON forms print on **stderr** each row of the report's `diagnostics` with its path, reason and severity, the rows that only binding finds included | Test |
 
 ## Dependencies
 
