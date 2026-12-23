@@ -80,7 +80,7 @@ the selected tests or building the analyzed project.
 - The revision snapshots SHALL hold the committed bytes of every tracked file
   of the whole repository, whatever directory of it `--repo` names and whatever
   its Git attributes say.
-- A changed path that the CLI does not analyse SHALL be listed with the reason.
+- The CLI SHALL list each changed path that it does not analyse, with the reason.
   A path is not analysed when it is not a source file, when its source language
   is not supported, when its content or name is not UTF-8, when it is a symbolic
   link or a submodule, or when extraction fails on it.
