@@ -1,4 +1,0 @@
-corpus/*/*
-!corpus/*/seed-*
-artifacts/
-coverage/
