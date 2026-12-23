@@ -221,7 +221,7 @@ the selected tests or building the analyzed project.
 | FR-049-AC-23 | Two edits in one file, with an unlinked function or a blank line between them, give no changed symbol, unmapped change or tag finding for what is between them. An empty file that is added, and a file of which only the mode changed, leave the selection complete. A symbol without a link that changed in two places gives one `missing_link` entry. | Test |
 | FR-049-AC-24 | An unchanged test whose tag for a looked-up id was not read, a language without a declared `verifies` form in which the head revision holds tests, and an unchanged shell or JavaScript file that names a looked-up id each make `selection_complete` false and are named in the human report, the first with its id, path, line and symbol. The file is also in `not_analysed`. None of them is in `tag_check` or fails `--fail-on-tag-findings`. | Test |
 | FR-049-AC-25 | A changed line of a fixture outside every test selects the tests that run it, with a `shared_test_code` reason. A changed constant in a C++ namespace is an unmapped change on its own line and `selection_complete` is false. | Test |
-| FR-049-AC-26 | When a change only deletes lines and the head file can then be read only in part, the file is listed as not checked and `--fail-on-tag-findings` fails. | Test |
+| FR-049-AC-26 | A change that only deletes lines, after which the head file is read only in part, is listed as not checked and fails `--fail-on-tag-findings`. | Test |
 
 ## Dependencies
 
