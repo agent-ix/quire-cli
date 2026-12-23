@@ -48,7 +48,7 @@ SHALL remain unchanged. No compatibility mapping SHALL be provided.
 | FR-007-AC-7 | Strict coverage and matrix reports exit 1 for incomplete or failing records while emitting the complete requested payload. | Test |
 | FR-007-AC-8 | A failed output write exits 4; typed classification is independent of human diagnostic wording. | Test |
 | FR-007-AC-9 | A converter failure of `quire export` (including a failed Mermaid diagram render) exits 4 and a missing converter (including `mmdr`) exits 3, as FR-033 defines. | Test |
-| FR-007-AC-10 | A named input that is not UTF-8, or is a directory where a file is read, exits 3 in every command that takes it. | Test |
+| FR-007-AC-10 | A named input that is not UTF-8, or is a directory where a file is read, or has a file where its path needs a directory, exits 3 in every command that takes it. | Test |
 | FR-007-AC-11 | A finding in a complete report exits 1: `coverage --strict`, `matrix --strict`, `properties`, a `fix` dry run and `impact --fail-on-tag-findings`. | Test |
 | FR-007-AC-12 | With `--strict`, a specification document that is not UTF-8, has no read permission or has malformed frontmatter is named: `coverage`, `matrix` and `relations` write their report and exit 1; `validate` and `validate --okf` exit 2 for no read permission and 3 for the other two. A symbolically linked specification document is read, or is named and exits as an unreadable one does (1 from a report, 3 from `validate`) | Test |
 | FR-007-AC-13 | `properties` over a document whose `type` names no archetype writes its payload, names the document and exits 1 | Test |

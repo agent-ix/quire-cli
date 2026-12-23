@@ -130,6 +130,7 @@ fn an_input_that_cannot_be_read_as_text_exits_three_in_every_command() {
         "lint ../bad.md --module {f}/lint-mod",
         "properties ../bad.md --module {m}",
         "check-lock {w}/bad.md",
+        "matrix --repo acme/kb={w}/d.md/x --module {f}/assurance/module",
     ] {
         let (code, stderr) = work.run(args, None);
         assert_eq!(code, Some(3), "{args}: {stderr}");

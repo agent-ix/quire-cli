@@ -58,7 +58,8 @@ pub(crate) fn input(error: anyhow::Error) -> anyhow::Error {
             std::io::ErrorKind::NotFound
             | std::io::ErrorKind::InvalidInput
             | std::io::ErrorKind::InvalidData
-            | std::io::ErrorKind::IsADirectory => Outcome::Invalid,
+            | std::io::ErrorKind::IsADirectory
+            | std::io::ErrorKind::NotADirectory => Outcome::Invalid,
             std::io::ErrorKind::PermissionDenied => Outcome::Refused,
             _ => Outcome::Internal,
         });
@@ -94,9 +95,9 @@ pub(crate) fn outcome(error: &anyhow::Error) -> Outcome {
                 PathError::Traversal(_) => Outcome::Refused,
                 PathError::NotADirectory(_) | PathError::NotAFile(_) => Outcome::Invalid,
                 PathError::Io { source, .. } => match source.kind() {
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput => {
-                        Outcome::Invalid
-                    }
+                    std::io::ErrorKind::NotFound
+                    | std::io::ErrorKind::InvalidInput
+                    | std::io::ErrorKind::NotADirectory => Outcome::Invalid,
                     std::io::ErrorKind::PermissionDenied => Outcome::Refused,
                     _ => Outcome::Internal,
                 },
@@ -135,6 +136,7 @@ mod tests {
             (std::io::ErrorKind::NotFound, Outcome::Invalid),
             (std::io::ErrorKind::InvalidData, Outcome::Invalid),
             (std::io::ErrorKind::IsADirectory, Outcome::Invalid),
+            (std::io::ErrorKind::NotADirectory, Outcome::Invalid),
             (std::io::ErrorKind::PermissionDenied, Outcome::Refused),
             (std::io::ErrorKind::Other, Outcome::Internal),
         ] {

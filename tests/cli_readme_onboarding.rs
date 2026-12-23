@@ -30,7 +30,7 @@ const NEW_BLOCK: &str = "## Behavior {#blk-behavior}\n\nNew behaviour.\n\n";
 enum Expect {
     /// Needs something that is not in this repository.
     NotRun(&'static str),
-    /// The assurance example, run by its own ignored test (PLAT-2727).
+    /// The assurance example, run from the checkout root by its own test.
     Assurance,
     SelfTestList,
     /// Over stand-in runners; self-tests are refused on hosts that are not Linux.
@@ -71,8 +71,8 @@ const COMMANDS: &[(&str, Expect)] = &[
         Expect::Section("Behavior"),
     ),
     (
-        "quire lookup spec/functional/FR-001.md --heading Acceptance --content",
-        Expect::Content("Accepted when it holds."),
+        r#"quire lookup spec/functional/FR-001.md --heading "Acceptance Criteria" --content"#,
+        Expect::Content("| ID | Criteria |\n|----|----------|\n| FR-001-AC-1 | It holds. |"),
     ),
     (
         "quire lookup spec/functional/FR-001.md --block-id blk-behavior --content",
@@ -99,7 +99,7 @@ const COMMANDS: &[(&str, Expect)] = &[
         Expect::NotRun("the business and process modules"),
     ),
     (
-        "quire assurance --scope . --module ./.ix/modules/spec-artifacts-process --repository agent-ix/example --revision 0123456789abcdef0123456789abcdef01234567 --expect-module spec-artifacts-process@0.1.0 --expect-schema spec-artifacts-process/FR",
+        "quire assurance --scope tests/fixtures/assurance/scope --module tests/fixtures/assurance/module --expect-module assurance-fixture@1.2.3 --expect-schema assurance-fixture/FR --expect-schema assurance-fixture/NFR --expect-schema assurance-fixture/StR",
         Expect::Assurance,
     ),
     (r#"quire validate --scope . "spec/**/*.md""#, Expect::Silent),
@@ -220,13 +220,17 @@ impl World {
     }
 
     fn run(&self, command: &str) -> Output {
+        self.run_in(&self.work(), command)
+    }
+
+    fn run_in(&self, directory: &Path, command: &str) -> Output {
         let root = self.dir.path();
         // `quoin` is not on this PATH: no command may install modules.
         let path = format!("{}:/usr/bin:/bin", root.join("bin").display());
         Command::new("sh")
             .arg("-c")
             .arg(command)
-            .current_dir(self.work())
+            .current_dir(directory)
             .env_clear()
             .env("PATH", path)
             .env("HOME", root.join("home"))
@@ -378,10 +382,6 @@ fn every_flag_of_the_readme_synopsis_exists() {
             .filter(|word| word.starts_with("--"))
             .collect();
         for flag in flags {
-            // The two flags of PLAT-2727 are the ignored test's.
-            if next == "assurance" && ["--repository", "--revision"].contains(&flag) {
-                continue;
-            }
             assert!(help.contains(flag), "`{next} --help` has no {flag}: {line}");
             checked += 1;
         }
@@ -389,26 +389,15 @@ fn every_flag_of_the_readme_synopsis_exists() {
     assert!(checked > 10, "only {checked} flags read from the README");
 }
 
-/// A module of the name, version and schema the README's assurance example
-/// expects.
-const ASSURANCE_MODULE: &str = "name: spec-artifacts-process\nmanifest_version: 1.0.0\nversion: 0.1.0\nartifact_types:\n- name: FR\n";
-
 #[trace("NFR-006-AC-4")]
 #[test]
-#[ignore = "PLAT-2727: the README gives assurance --repository and --revision, which the program refuses"]
 fn the_readme_assurance_example_runs_as_written() {
     let (command, _) = COMMANDS
         .iter()
         .find(|(_, expect)| matches!(expect, Expect::Assurance))
         .expect("the assurance example");
     let world = World::new(command);
-    write(
-        &world
-            .work()
-            .join(".ix/modules/spec-artifacts-process/manifest.yaml"),
-        ASSURANCE_MODULE,
-    );
-    let output = world.run(command);
+    let output = world.run_in(Path::new(env!("CARGO_MANIFEST_DIR")), command);
     assert_eq!(
         output.status.code(),
         Some(0),
@@ -423,13 +412,12 @@ fn stated(line: &str) -> &'static str {
     found.expect("a README command").0
 }
 
-// "On success `validate` exits 0 with no output." Here the modules are found
-// through `IX_SCHEMA_PATH` only, as the README offers, on a host that has no
+// "On success `validate` exits 0 and writes nothing to stdout; notices go to
+// stderr." Here the modules are found through `IX_SCHEMA_PATH` only, as the README offers, on a host that has no
 // default module root.
 #[trace("NFR-006-AC-4")]
 #[test]
-#[ignore = "PLAT-2727: a successful validate prints SearchPathMissing on stderr"]
-fn a_successful_validate_with_ix_schema_path_prints_nothing() {
+fn a_successful_validate_with_ix_schema_path_writes_nothing_to_stdout() {
     let command = stated(r#"quire validate --scope . "spec/**/*.md""#);
     let world = World::new(command);
     let root = world.dir.path();
@@ -447,16 +435,19 @@ fn a_successful_validate_with_ix_schema_path_prints_nothing() {
         .env("IX_SCHEMA_PATH", root.join("modules"))
         .output()
         .expect("run sh");
-    check(command, Expect::Silent, &world, &output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{command}: {stderr}");
+    assert!(output.stdout.is_empty(), "{command}: output on success");
 }
 
-// The README looks up `--heading Acceptance`; the specification documents of
-// this repository call the section "Acceptance Criteria".
+// The specification documents of this repository call the section
+// "Acceptance Criteria", with no other section whose title starts so.
 #[trace("NFR-006-AC-4")]
 #[test]
-#[ignore = "PLAT-2727: --heading Acceptance does not find a section titled Acceptance Criteria"]
 fn the_acceptance_lookup_example_finds_the_acceptance_criteria() {
-    let command = stated("quire lookup spec/functional/FR-001.md --heading Acceptance --content");
+    let command = stated(
+        r#"quire lookup spec/functional/FR-001.md --heading "Acceptance Criteria" --content"#,
+    );
     let world = World::new(command);
     let end = DOC.find("## Acceptance\n\n").expect("the extra section");
     write(&world.work().join("spec/functional/FR-001.md"), &DOC[..end]);

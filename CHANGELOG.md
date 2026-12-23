@@ -18,7 +18,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 - **Exit codes** (PLAT-2731, FR-007). A finding exits 1: `impact
   --fail-on-tag-findings` (was 4) and a `fix` dry run with references to fix
-  (was 3). Input that cannot be read as text exits 3 in every command
+  (was 3). A named input that cannot be read as text, or whose path runs
+  through a file, exits 3 in every command
   (`properties` gave 4). A record `selftest --run` cannot write exits 4.
 - **Paths** (PLAT-2730, FR-005). A positional document and `--content` accept
   `..` in every command, `validate` and `lint` included, which used to refuse
