@@ -103,3 +103,35 @@ pub fn ears_module(dir: &std::path::Path) -> PathBuf {
     .expect("copy schema");
     root
 }
+
+/// Every command the program offers, as its own `--help` lists them. A command
+/// that holds others is replaced by them, as in `clauses evaluate`. clap's own
+/// `help` is left out.
+pub fn commands() -> Vec<String> {
+    let mut found = Vec::new();
+    let mut open = vec![String::new()];
+    while let Some(parent) = open.pop() {
+        let output = quire()
+            .args(parent.split_whitespace())
+            .arg("--help")
+            .output()
+            .expect("run quire --help");
+        assert!(output.status.success(), "`{parent} --help` failed");
+        let help = String::from_utf8(output.stdout).expect("help is UTF-8");
+        let nested: Vec<String> = help
+            .lines()
+            .skip_while(|line| *line != "Commands:")
+            .skip(1)
+            .take_while(|line| !line.is_empty())
+            .filter_map(|line| line.split_whitespace().next())
+            .filter(|name| *name != "help")
+            .map(|name| format!("{parent} {name}").trim_start().to_owned())
+            .collect();
+        if nested.is_empty() {
+            found.push(parent);
+        }
+        open.extend(nested);
+    }
+    found.sort();
+    found
+}

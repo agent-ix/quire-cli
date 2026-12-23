@@ -15,31 +15,18 @@
 
 #![cfg(target_os = "linux")]
 
+mod common;
+
 use ix_trace_rs::trace;
-use std::path::PathBuf;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use assert_cmd::cargo::CommandCargoExt;
+use common::{quire_binary, validate_doc, validate_module};
 use quire_rs::clauses::{
     Clause, ClauseForce, ClauseSet, ClauseSetRights, StructureRights, TextRights,
 };
 use tempfile::TempDir;
-
-fn validate_module() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/validate-mod")
-}
-
-fn validate_doc(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("tests/fixtures/validate-mod/docs/{name}"))
-}
-
-fn quire_bin() -> PathBuf {
-    Command::cargo_bin("quire")
-        .expect("quire binary built")
-        .get_program()
-        .into()
-}
 
 /// Fails, rather than skips, on a host that cannot run the audit.
 fn require_strace() {
@@ -63,7 +50,7 @@ fn assert_traced(trace: &str) {
 }
 
 fn run_under_strace(args: &[&str]) -> String {
-    let bin = quire_bin();
+    let bin = quire_binary();
     let mut cmd = Command::new("strace");
     cmd.arg("-f")
         .arg("-e")
@@ -149,7 +136,7 @@ fn assurance_does_not_open_inet_socket_or_execute_a_child() {
     let scope = root.join("tests/fixtures/assurance/scope");
     let module = root.join("tests/fixtures/assurance/module");
     let run = |expected_module: &str| {
-        let bin = quire_bin();
+        let bin = quire_binary();
         let mut command = Command::new("strace");
         command
             .arg("-f")
@@ -196,71 +183,6 @@ fn assurance_does_not_open_inet_socket_or_execute_a_child() {
             "assurance must execute only its own initial process, got {execs:?}\n{trace}"
         );
     }
-}
-
-// NFR-004-AC-2, StR-001-AC-4: `schema` opens no inet socket.
-#[trace("NFR-004-AC-2")]
-#[test]
-fn schema_does_not_open_inet_socket() {
-    require_strace();
-    let module = validate_module();
-    let trace = run_under_strace(&["schema", "FR", "--module", module.to_str().unwrap()]);
-    assert_no_inet_socket(&trace, "schema");
-}
-
-// NFR-004-AC-2, StR-001-AC-4: `parse` opens no inet socket.
-#[trace("NFR-004-AC-2")]
-#[test]
-fn parse_does_not_open_inet_socket() {
-    require_strace();
-    let doc =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod/sample.md");
-    let trace = run_under_strace(&["parse", doc.to_str().unwrap()]);
-    assert_no_inet_socket(&trace, "parse");
-}
-
-// NFR-004-AC-2, StR-001-AC-4: `validate` opens no inet socket.
-#[trace("NFR-004-AC-2")]
-#[test]
-fn validate_does_not_open_inet_socket() {
-    require_strace();
-    let module = validate_module();
-    let doc = validate_doc("valid-fr.md");
-    let trace = run_under_strace(&[
-        "validate",
-        doc.to_str().unwrap(),
-        "--module",
-        module.to_str().unwrap(),
-    ]);
-    assert_no_inet_socket(&trace, "validate");
-}
-
-// NFR-004-AC-2, StR-001-AC-4: `extract` opens no inet socket.
-#[trace("NFR-004-AC-2")]
-#[test]
-fn extract_does_not_open_inet_socket() {
-    require_strace();
-    let module = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod");
-    let doc =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod/sample.md");
-    let trace = run_under_strace(&[
-        "extract",
-        doc.to_str().unwrap(),
-        "--module",
-        module.to_str().unwrap(),
-    ]);
-    assert_no_inet_socket(&trace, "extract");
-}
-
-// NFR-004-AC-2, StR-001-AC-4: `lookup` opens no inet socket.
-#[trace("NFR-004-AC-2")]
-#[test]
-fn lookup_does_not_open_inet_socket() {
-    require_strace();
-    let doc =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extract-mod/sample.md");
-    let trace = run_under_strace(&["lookup", doc.to_str().unwrap(), "--heading", "Purpose"]);
-    assert_no_inet_socket(&trace, "lookup");
 }
 
 // FR-021-AC-7, NFR-004-AC-2: clause evaluation is wholly local.
@@ -335,7 +257,7 @@ fn scoped_env_discovery_validates_without_inet_socket() {
     // Scope is a doc-only dir (no modules of its own).
     let scope = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/validate-mod/docs");
     let doc = validate_doc("valid-fr.md");
-    let bin = quire_bin();
+    let bin = quire_binary();
 
     let mut cmd = Command::new("strace");
     cmd.arg("-f")
@@ -361,4 +283,184 @@ fn scoped_env_discovery_validates_without_inet_socket() {
         "scoped validate via IX_FILAMENT_MODULES_PATH should exit 0; output:\n{trace}"
     );
     assert_no_inet_socket(&trace, "validate (scoped env discovery)");
+}
+
+/// One successful run per command: `{f}` is the fixture folder and `{w}` the
+/// folder [`world`] makes.
+const HAPPY_PATHS: &[(&str, &str)] = &[
+    (
+        "assurance",
+        "--scope {f}/assurance/scope --module {f}/assurance/module \
+         --expect-module assurance-fixture@1.2.3 --expect-schema assurance-fixture/FR \
+         --expect-schema assurance-fixture/NFR --expect-schema assurance-fixture/StR",
+    ),
+    ("check-lock", "{f}/check-lock/aligned.lock"),
+    (
+        "clauses diff",
+        "--module {w}/clause-module --authority example.test --set widget-assurance \
+         --before-version 1.0.0 --after-version 1.0.0",
+    ),
+    (
+        "clauses evaluate",
+        "--module {w}/clause-module --authority example.test --set widget-assurance \
+         --version 1.0.0",
+    ),
+    (
+        "coverage",
+        "--scope {f}/assurance/scope --module {f}/assurance/module",
+    ),
+    (
+        "edit",
+        "{w}/repo/FR-001.md --heading Description --content {w}/new.md",
+    ),
+    (
+        "export",
+        "{w}/repo/FR-001.md --to docx --output {w}/out.docx --module {f}/validate-mod \
+         --pandoc {w}/pandoc",
+    ),
+    (
+        "extract",
+        "{f}/extract-mod/sample.md --module {f}/extract-mod",
+    ),
+    ("fix", "{f}/assurance/scope/spec"),
+    (
+        "impact",
+        "--repo {w}/repo --base HEAD~1 --head HEAD --check-tags",
+    ),
+    ("lint", "{f}/lint-mod/docs/clean.md --module {f}/lint-mod"),
+    ("lookup", "{f}/extract-mod/sample.md --heading Purpose"),
+    (
+        "matrix",
+        "--scope {f}/assurance/scope --module {f}/assurance/module",
+    ),
+    ("parse", "{f}/extract-mod/sample.md"),
+    (
+        "properties",
+        "{f}/validate-mod/docs/valid-fr.md --module {f}/validate-mod",
+    ),
+    ("provenance", "--json"),
+    ("publish-check", "--module {w}/clause-module"),
+    (
+        "relations",
+        "--scope {f}/json-contract/repo --module {f}/json-contract/module",
+    ),
+    ("schema", "FR --module {f}/validate-mod"),
+    (
+        "selftest",
+        "--run --case it_013_empty_doc_parses_to_empty_json",
+    ),
+    ("symbols", "--scope {f}/assurance/scope"),
+    (
+        "trace",
+        "--scope {f}/assurance/scope --module {f}/assurance/module --id FR-001-AC-1",
+    ),
+    ("update", "--check"),
+    (
+        "validate",
+        "{f}/validate-mod/docs/valid-fr.md --module {f}/validate-mod",
+    ),
+];
+
+fn git(repo: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["-c", "user.name=Fixture"])
+        .args(["-c", "user.email=fixture@example.invalid"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .output()
+        .expect("git runs");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// What the happy paths need beside the fixtures: a clause module, replacement
+/// content, a stand-in pandoc that copies its input, and a repository of two
+/// commits holding a document, a traceability model and a changed source file.
+fn world() -> TempDir {
+    let dir = TempDir::new().expect("tempdir");
+    clause_module(&dir);
+    let root = dir.path();
+    std::fs::write(root.join("new.md"), "\nNew text.\n\n").expect("write content");
+    let pandoc = root.join("pandoc");
+    std::fs::write(
+        &pandoc,
+        "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --output) out=\"$2\"; shift ;; \
+         *) last=\"$1\" ;; esac\n  shift\ndone\ncp \"$last\" \"$out\"\n",
+    )
+    .expect("write pandoc");
+    std::fs::set_permissions(&pandoc, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+    let repo = root.join("repo");
+    std::fs::create_dir_all(repo.join("spec")).expect("mkdir");
+    std::fs::create_dir_all(repo.join("src")).expect("mkdir");
+    std::fs::copy(
+        validate_module().join("../export/export-fr.md"),
+        repo.join("FR-001.md"),
+    )
+    .expect("copy document");
+    std::fs::write(
+        repo.join("manifest.yaml"),
+        "name: impact-fixture\nmanifest_version: 1.0.0\nversion: 0.0.1\nartifact_types: []\n\
+         traceability:\n  trace_targets: []\n",
+    )
+    .expect("write module");
+    std::fs::write(repo.join("spec/N-001.md"), "---\nid: N-001\n---\n# N\n").expect("write");
+    git(&repo, &["init", "-q", "-b", "main"]);
+    for body in ["1", "2"] {
+        let source = format!("pub fn target() -> u8 {{ {body} }}\n");
+        std::fs::write(repo.join("src/lib.rs"), source).expect("write source");
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", body]);
+    }
+    dir
+}
+
+/// NFR-004-AC-2: every command, on a run that succeeds, makes no `socket()`
+/// call, and neither does a program it starts.
+#[trace("NFR-004-AC-2", "NFR-004-M-2")]
+#[test]
+fn no_command_makes_a_socket_call() {
+    require_strace();
+    let covered: Vec<&str> = HAPPY_PATHS.iter().map(|(command, _)| *command).collect();
+    assert_eq!(
+        common::commands(),
+        covered,
+        "each command of the program needs a happy path here"
+    );
+
+    let world = world();
+    let fixtures = common::fixture_root().display().to_string();
+    let made = world.path().display().to_string();
+    for (command, args) in HAPPY_PATHS {
+        let args = args.replace("{f}", &fixtures).replace("{w}", &made);
+        let trace = world.path().join("network.trace");
+        let output = Command::new("strace")
+            .args(["-f", "-e", "trace=network", "-o"])
+            .arg(&trace)
+            .arg(quire_binary())
+            .args(command.split(' '))
+            .args(args.split_whitespace())
+            .current_dir(world.path())
+            .output()
+            .expect("strace starts");
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "`{command}` is not on its happy path: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let trace = std::fs::read_to_string(&trace).expect("trace");
+        assert_traced(&trace);
+        assert!(
+            !trace.contains("socket("),
+            "`{command}` made a socket call:\n{trace}"
+        );
+    }
 }

@@ -1,4 +1,4 @@
-//! The README's usage commands run as written, each against the built program
+//! The README's self-test and usage commands run as written, each against the built program
 //! (or the packed one `QUIRE_SELFTEST_BINARY` names), in a directory holding
 //! the files the command names. The commands are read from README.md: a changed,
 //! added or removed command fails here until its expected result is stated.
@@ -28,10 +28,11 @@ const NEW_BLOCK: &str = "## Behavior {#blk-behavior}\n\nNew behaviour.\n\n";
 
 #[derive(Clone, Copy)]
 enum Expect {
-    /// Needs modules that are not in this repository.
+    /// Needs something that is not in this repository.
     NotRun(&'static str),
     /// The assurance example, run by its own ignored test (PLAT-2727).
     Assurance,
+    SelfTestList,
     ParsePretty,
     Outline,
     Frontmatter,
@@ -49,6 +50,11 @@ enum Expect {
 }
 
 const COMMANDS: &[(&str, Expect)] = &[
+    ("quire selftest --list", Expect::SelfTestList),
+    (
+        "quire selftest --run --out selftest.json",
+        Expect::NotRun("the runner files, a separate release asset"),
+    ),
     ("quire --pretty parse spec/functional/FR-001.md", Expect::ParsePretty),
     (
         r#"quire parse spec/functional/FR-001.md | jq -r '.. | objects | select(has("heading") and has("level")) | "\(.level) \(.heading) id=\(.id) block_id=\(.block_id // "-") lines=\(.start_line)-\(.end_line)"'"#,
@@ -246,6 +252,15 @@ fn check(command: &str, expect: Expect, world: &World, output: &Output) {
     };
     match expect {
         Expect::NotRun(_) | Expect::Assurance => unreachable!("not run here"),
+        // `selftest-tests.txt` configures the list: one `<target> <test>` per line.
+        Expect::SelfTestList => {
+            let configured: Vec<&str> = include_str!("../selftest-tests.txt")
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .filter_map(|line| line.split_whitespace().nth(1))
+                .collect();
+            assert_eq!(stdout.lines().collect::<Vec<_>>(), configured, "{command}");
+        }
         Expect::ParsePretty => {
             assert!(stdout.lines().count() > 1, "{command}: not indented");
             assert_eq!(json()["sections"][0]["heading"], "Document Title");
@@ -301,7 +316,7 @@ fn check(command: &str, expect: Expect, world: &World, output: &Output) {
 #[trace("NFR-006-AC-4")]
 #[test]
 fn the_readme_usage_commands_run_as_written() {
-    let found = readme_commands("## Usage Instructions", "## Agent Skills");
+    let found = readme_commands("## Self-tests", "## Agent Skills");
     let stated: Vec<&str> = COMMANDS.iter().map(|(command, _)| *command).collect();
     assert_eq!(found, stated, "the README's commands changed");
 
