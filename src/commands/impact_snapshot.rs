@@ -17,18 +17,27 @@ use quire_rs::symbols::{extract_file, language_of, DiagnosticSeverity};
 use quire_rs::traceability::SourceLanguage;
 use serde::Serialize;
 
+use super::failure;
 use super::pinned_corpus::plain_component;
 
 const SYMLINK: &str = "120000";
 const SUBMODULE: &str = "160000";
 
-/// Extensions of source languages the engine does not read.
+/// Extensions of source languages the engine does not read, as FR-049 lists
+/// them.
 const UNREAD_SOURCE: &[&str] = &[
     "ipp", "inl", "tpp", "tcc", "c++", "cppm", "cs", "go", "java", "js", "jsx", "mjs", "cjs",
-    "mts", "cts", "pyi", "pyx", "rb", "swift", "kt", "kts", "scala", "bash", "zsh", "ps1", "php",
-    "pl", "lua", "hs", "ml", "mli", "ex", "exs", "erl", "zig", "m", "mm", "dart", "jl", "r", "sql",
-    "proto", "vue", "svelte",
+    "mts", "cts", "pyi", "pyw", "pyx", "rb", "swift", "kt", "kts", "scala", "bash", "zsh", "ksh",
+    "csh", "fish", "ps1", "psm1", "bat", "cmd", "php", "pl", "pm", "tcl", "awk", "lua", "hs", "ml",
+    "mli", "ex", "exs", "erl", "hrl", "zig", "nim", "cr", "d", "m", "mm", "dart", "jl", "r", "sql",
+    "proto", "vue", "svelte", "adb", "ads", "f", "for", "ftn", "fpp", "f77", "f90", "f95", "f03",
+    "f08", "sv", "svh", "v", "vhd", "vhdl", "s", "asm", "cu", "cl", "groovy", "gradle", "st",
+    "scl", "pas", "vb", "fs", "fsi", "fsx", "clj", "cljs", "cljc", "lisp", "el", "scm", "rkt",
+    "hx", "sml", "elm", "purs", "coffee", "cob", "cbl", "sol", "vala", "gd", "ino", "glsl", "hlsl",
+    "wgsl", "metal", "nix", "dfy", "agda", "idr", "thy", "tla",
 ];
+
+const UNKNOWN_ENDING: &str = "its ending is not that of a known source language";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Entry {
@@ -50,6 +59,12 @@ pub struct NotAnalysed {
     /// The selection cannot be complete without it.
     #[serde(skip)]
     pub incomplete: bool,
+    /// The path differs between the two revisions.
+    #[serde(skip)]
+    pub changed: bool,
+    /// A link, or a name that is not UTF-8: its content is never read.
+    #[serde(skip)]
+    pub opaque: bool,
 }
 
 /// One commit, written out to a directory of its own.
@@ -61,19 +76,37 @@ pub struct Revision {
     unreadable: BTreeSet<String>,
     /// The target of each symbolic link.
     links: Links,
+    /// Files without an ending that start with `#!`.
+    scripts: BTreeSet<Vec<u8>>,
+    /// The folder of the repository that was read.
+    folder: PathBuf,
 }
 
 type Links = BTreeMap<Vec<u8>, Vec<u8>>;
 
 impl Revision {
-    /// Writes out `revision` and reads its source files, and with
+    /// Writes out `revision` and reads the source files under `folder` (empty
+    /// for the whole repository, else ending in `/`), and with
     /// `include_documents` its JSON and Markdown files too.
     #[implements("FR-049-AC-11")]
     #[implements("FR-049-AC-12")]
-    pub fn read(repo: &Path, revision: &str, include_documents: bool) -> Result<Self> {
+    #[implements("FR-049-AC-17")]
+    pub fn read(
+        repo: &Path,
+        revision: &str,
+        folder: &str,
+        include_documents: bool,
+    ) -> Result<Self> {
         let tree = list(repo, revision)?;
         let root = tempfile::tempdir()?;
         let links = materialize(repo, revision, &tree, root.path())?;
+        let tree: Tree = within(tree, folder);
+        let links: Links = within(links, folder);
+        if !folder.is_empty() && tree.is_empty() {
+            return Err(anyhow!("{revision} holds nothing under {folder}"));
+        }
+        let folder = PathBuf::from(folder);
+        let mut scripts = BTreeSet::new();
         let mut files = BTreeMap::new();
         let mut unreadable = BTreeSet::new();
         for (name, entry) in &tree {
@@ -81,14 +114,21 @@ impl Revision {
                 continue;
             };
             let document = name.ends_with(".json") || name.ends_with(".md");
-            if entry.mode == SYMLINK
-                || entry.mode == SUBMODULE
-                || !(source_file(name) || (include_documents && document))
-            {
+            if entry.mode == SYMLINK || entry.mode == SUBMODULE {
                 continue;
             }
-            let bytes = std::fs::read(root.path().join(name))
-                .with_context(|| format!("reading {name} of {revision}"))?;
+            let file = root.path().join(&folder).join(name);
+            let script = Path::new(name).extension().is_none()
+                && starts_with_shebang(&file)
+                    .with_context(|| format!("reading {name} of {revision}"))?;
+            if script {
+                scripts.insert(name.as_bytes().to_vec());
+            }
+            if !(source_file(name) || script || (include_documents && document)) {
+                continue;
+            }
+            let bytes =
+                std::fs::read(file).with_context(|| format!("reading {name} of {revision}"))?;
             match String::from_utf8(bytes) {
                 Ok(text) => {
                     files.insert(name.to_owned(), text);
@@ -107,12 +147,31 @@ impl Revision {
             },
             unreadable,
             links,
+            scripts,
+            folder,
         })
     }
 
-    pub fn root(&self) -> &Path {
-        self.root.path()
+    pub fn root(&self) -> PathBuf {
+        self.root.path().join(&self.folder)
     }
+}
+
+/// The entries under `folder`, named from it.
+fn within<T>(entries: BTreeMap<Vec<u8>, T>, folder: &str) -> BTreeMap<Vec<u8>, T> {
+    entries
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let rest = name.strip_prefix(folder.as_bytes())?.to_vec();
+            Some((rest, value))
+        })
+        .collect()
+}
+
+fn starts_with_shebang(path: &Path) -> std::io::Result<bool> {
+    let mut start = Vec::new();
+    std::fs::File::open(path)?.take(2).read_to_end(&mut start)?;
+    Ok(start == b"#!")
 }
 
 /// The names of the paths that differ between two commits, a renamed file under
@@ -142,7 +201,14 @@ pub fn difference(base: &Revision, head: &Revision) -> Difference {
     let mut not_analysed = Vec::new();
     for name in &changed {
         let path = String::from_utf8_lossy(name).into_owned();
-        let source = source_file(&path);
+        let named = std::str::from_utf8(name).is_ok();
+        // A file whose name is not UTF-8 is not written out, so one without an
+        // ending may be a script.
+        let source = source_file(&path)
+            || [base, head]
+                .iter()
+                .any(|revision| revision.scripts.contains(*name))
+            || (!named && Path::new(&path).extension().is_none());
         let entries = [base.tree.get(*name), head.tree.get(*name)];
         let is = |mode: &str| entries.iter().flatten().any(|entry| entry.mode == mode);
         // A submodule holds source whatever it is called.
@@ -157,16 +223,18 @@ pub fn difference(base: &Revision, head: &Revision) -> Difference {
                 reason,
                 changed_source,
                 incomplete: changed_source,
+                changed: true,
+                opaque: !named || is(SYMLINK),
             });
         };
-        if std::str::from_utf8(name).is_err() {
+        if !named {
             gap("the name is not UTF-8".into());
         } else if is(SUBMODULE) {
             gap("a submodule".into());
         } else if is(SYMLINK) {
             gap("a symbolic link".into());
         } else if !source {
-            gap("not a source file".into());
+            gap(UNKNOWN_ENDING.into());
         } else if let Some(reason) = unread(&path, base, head) {
             gap(reason);
         } else {
@@ -195,6 +263,8 @@ pub fn difference(base: &Revision, head: &Revision) -> Difference {
             reason: format!("unchanged, and {reason}: its symbols and tests are not read"),
             changed_source: false,
             incomplete: true,
+            changed: false,
+            opaque: false,
         });
     }
     not_analysed.sort_by(|a, b| a.path.cmp(&b.path));
@@ -248,8 +318,9 @@ pub fn upstream_gaps(base: &mut Revision, head: &mut Revision) -> Vec<NotAnalyse
     let Difference { not_analysed, .. } = difference(base, head);
     let gaps: Vec<NotAnalysed> = not_analysed
         .into_iter()
+        .filter(|gap| gap.changed)
         .filter_map(|mut gap| {
-            if !gap.changed_source {
+            if !gap.changed_source && !gap.opaque {
                 // The move analysis reads JSON and Markdown too.
                 gap.reason = unread(&gap.path, base, head)?;
             }
@@ -299,6 +370,7 @@ fn link_may_hold_source(revision: &Revision, name: &[u8]) -> bool {
         return true;
     };
     source_file(&path)
+        || revision.scripts.contains(path.as_bytes())
         || !matches!(
             revision.tree.get(path.as_bytes()),
             Some(entry) if entry.mode != SYMLINK && entry.mode != SUBMODULE
@@ -472,7 +544,9 @@ fn collision(error: std::io::Error, name: &str, written: &[&str]) -> anyhow::Err
         .find(|other| other.to_lowercase() == lower)
         .copied()
         .unwrap_or("another entry");
-    anyhow!("the tree holds {other} and {name}, which are one file on this file system")
+    failure::invalid(anyhow!(
+        "the tree holds {other} and {name}, which are one file on this file system"
+    ))
 }
 
 /// `name` under `root`, refused when a part of it is not one plain component by
@@ -483,7 +557,9 @@ fn inside(root: &Path, name: &str) -> Result<PathBuf> {
         .split('/')
         .any(|part| !plain_component(part) || part == ".git")
     {
-        return Err(anyhow!("the tree holds an unsafe path: {name}"));
+        return Err(failure::invalid(anyhow!(
+            "the tree holds an unsafe path: {name}"
+        )));
     }
     Ok(root.join(name))
 }
@@ -514,6 +590,18 @@ mod tests {
         assert!(!source_file("spec/functional/FR-049.md"));
         assert!(!source_file("Cargo.toml"));
         assert!(!source_file("Makefile"));
+    }
+
+    #[test]
+    #[trace("FR-049-AC-10")]
+    fn the_unread_endings_are_those_fr_049_lists() {
+        let spec = include_str!("../../spec/functional/FR-049-impact-subcommand.md");
+        let (_, rest) = spec
+            .split_once("source languages the engine does not read are")
+            .expect("the list in FR-049");
+        let (list, _) = rest.split_once('.').expect("the end of the list");
+        let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
+        assert_eq!(listed, UNREAD_SOURCE.iter().copied().collect());
     }
 
     #[test]
