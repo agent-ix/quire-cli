@@ -70,7 +70,16 @@ enum Format {
 pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     let repo = std::fs::canonicalize(&args.repo)
         .with_context(|| format!("opening repository {}", args.repo.display()))
-        .map_err(failure::invalid)?;
+        .map_err(failure::input)?;
+    if let Some(error) = std::fs::read_dir(&repo)
+        .err()
+        .filter(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        return Err(failure::input(
+            anyhow::Error::new(error)
+                .context(format!("opening repository {}", args.repo.display())),
+        ));
+    }
     let base_id = commit(&repo, &args.base).map_err(failure::invalid)?;
     let head_id = commit(&repo, &args.head).map_err(failure::invalid)?;
     if base_id == head_id {
@@ -78,8 +87,8 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
             "base and head resolve to the same commit"
         )));
     }
-    let base_revision = Revision::read(&repo, &base_id, false)?;
-    let head_revision = Revision::read(&repo, &head_id, false)?;
+    let base_revision = Revision::read(&repo, &base_id, "", false)?;
+    let head_revision = Revision::read(&repo, &head_id, "", false)?;
     let difference = impact_snapshot::difference(&base_revision, &head_revision);
     let base = with_manifests(&base_revision);
     let head = with_manifests(&head_revision);
@@ -103,6 +112,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         })
         .collect();
     let head_tree = head_revision.root();
+    let head_tree = head_tree.as_path();
     let not_analysed = difference.not_analysed;
     let registry = super::coverage::load_registry_for(ctx, &[], head_tree)
         .context("loading head revision traceability model")?;
@@ -368,7 +378,8 @@ fn dependency_moves(
 fn upstream_revision(repository: &Path, revision: &str) -> Option<Revision> {
     let repository = std::fs::canonicalize(repository).ok()?;
     let revision = commit(&repository, revision).ok()?;
-    Revision::read(&repository, &revision, true).ok()
+    let folder = git(&repository, &["rev-parse", "--show-prefix"]).ok()?;
+    Revision::read(&repository, &revision, &folder, true).ok()
 }
 
 /// The snapshot of an upstream revision and the name of its root package.
