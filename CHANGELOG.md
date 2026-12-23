@@ -22,9 +22,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   source that was not checked for requirement links, each with its reason. The human
   report names the languages it analysed.
 - `quire impact` names each test tag it could not read for an id of the change, each
-  language whose test tags the module does not declare, and each unchanged shell or
-  JavaScript file that names such an id. The selection is then incomplete. A change of a
-  fixture, suite or hook selects the tests that run it (`shared_test_code`).
+  language whose test tags the module does not declare, and each unchanged source file
+  in a language it does not read that names such an id. The selection is then
+  incomplete. A change of a fixture, suite or hook selects the tests found to run it
+  (`shared_test_code`), and says to run the whole suite when others could use it.
 
 ### Changed
 

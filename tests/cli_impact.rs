@@ -2383,12 +2383,14 @@ fn it_impact_names_the_test_tags_that_were_not_read() {
 fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
     let shell = "unchanged, and it names an id that the selection looks up: \
                  impact analysis does not cover shell source";
-    let javascript = "unchanged, and it names an id that the selection looks up: \
+    let unread = "unchanged, and it names an id that the selection looks up: \
                       impact analysis does not read this kind of source file";
-    let cases: [(&str, &[u8], &str); 3] = [
+    let cases: [(&str, &[u8], &str); 5] = [
         ("tests/lamp.sh", b"# FR-900-AC-1\n", shell),
         ("tests/old.sh", b"# \xe9 FR-900-AC-1\n", shell),
-        ("tests/lamp.test.js", b"// FR-900-AC-1\n", javascript),
+        ("tests/lamp.test.js", b"// FR-900-AC-1\n", unread),
+        ("tests/LampTest.java", b"// fr_900_ac_1\n", unread),
+        ("tests/run", b"#!/bin/sh\n# FR-900-AC-1\n", unread),
     ];
     for (path, contents, reason) in cases {
         let (report, human) = beside(&project(""), path, contents);
@@ -2424,13 +2426,52 @@ fn it_impact_selects_the_tests_that_run_a_changed_fixture() {
     let (code, report) = gate(dir.path());
 
     assert_eq!(code, Some(0), "{report}");
+    assert_eq!(shared_test_code(&report), ["TestLamp.test_level"]);
+    // Another class can run the fixture, which is no error of a tag.
+    assert_eq!(report["selection_complete"], false, "{report}");
+    let findings = report["findings"].as_array().expect("findings");
+    assert!(!findings.is_empty(), "{report}");
+    for finding in findings {
+        assert_eq!(finding["kind"], "shared_test_code_changed", "{report}");
+        assert_eq!(finding["symbol"], "TestLamp", "{report}");
+    }
+    assert_eq!(report["tag_check"]["entries"], serde_json::json!([]));
+    let human = human_check(dir.path());
+    let line = "Shared test code changed: tests/test_lamp.py#TestLamp: \
+                run the whole suite, tests that are not selected could use it\n";
+    assert_eq!(human.matches(line).count(), 1, "{human}");
+    assert!(human.contains("Tag check: no findings\n"), "{human}");
+}
+
+/// The tests that the report selects because shared test code changed.
+fn shared_test_code(report: &Value) -> Vec<&str> {
+    report["selected_tests"]
+        .as_array()
+        .expect("selected_tests")
+        .iter()
+        .filter(|test| test["reasons"][0]["kind"] == "shared_test_code")
+        .map(|test| test["name"].as_str().expect("name"))
+        .collect()
+}
+
+#[test]
+#[trace("FR-049-AC-25")]
+fn it_impact_is_complete_for_a_hook_of_a_block_that_shows_all_its_tests() {
+    let dir = project_of_every_language();
+    let source = "describe(\"lamp\", () => {\n  beforeEach(() => reset(V));\n\n  \
+                  it(\"has a level\", () => {});\n});\n";
+    let path = "tests/lamp.test.ts";
+    write(dir.path(), path, &source.replace('V', "1"));
+    commit(dir.path());
+    write(dir.path(), path, &source.replace('V', "2"));
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(shared_test_code(&report), ["has a level"], "{report}");
     assert_eq!(report["selection_complete"], true, "{report}");
-    let selected = report["selected_tests"].as_array().expect("tests");
-    assert_eq!(selected.len(), 1, "{report}");
-    assert_eq!(selected[0]["name"], "TestLamp.test_level", "{report}");
-    let reason = &selected[0]["reasons"][0];
-    assert_eq!(reason["kind"], "shared_test_code", "{report}");
-    assert_eq!(reason["shared_symbol"], "TestLamp", "{report}");
+    assert!(!human_check(dir.path()).contains("run the whole suite"));
 }
 
 #[test]

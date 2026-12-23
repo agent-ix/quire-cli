@@ -127,10 +127,22 @@ fn gtest_filter(name: &str) -> String {
     }
 }
 
-/// One finding of the human report that is not part of the tag check.
-#[implements("FR-049-AC-24")]
-pub fn finding(finding: &ImpactFinding) -> String {
+/// The findings of the human report that are not part of the tag check, each text once:
+/// the engine reports shared test code for each run of changed lines, on each side.
+#[implements("FR-049-AC-24", "FR-049-AC-25")]
+pub fn findings<'a>(findings: impl Iterator<Item = &'a ImpactFinding>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    findings
+        .map(finding)
+        .filter(|line| seen.insert(line.clone()))
+        .collect()
+}
+
+fn finding(finding: &ImpactFinding) -> String {
     match finding {
+        ImpactFinding::SharedTestCodeChanged { path, symbol, .. } => format!(
+            "Shared test code changed: {path}#{symbol}: run the whole suite, tests that are not selected could use it"
+        ),
         ImpactFinding::UnreadTestTag {
             path,
             trace_id,

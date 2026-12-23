@@ -208,12 +208,12 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     related.reason
                 );
             }
-            for finding in report
+            let other_findings = report
                 .findings
                 .iter()
-                .filter(|finding| !is_tag_finding(finding))
-            {
-                primary_line!("{}\n", impact_coverage::finding(finding));
+                .filter(|finding| !is_tag_finding(finding));
+            for line in impact_coverage::findings(other_findings) {
+                primary_line!("{line}\n");
             }
             if let Some(check) = &tag_check {
                 for line in impact_tags::render_human(check) {
