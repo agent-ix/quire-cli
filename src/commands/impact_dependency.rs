@@ -44,6 +44,13 @@ pub fn render_human(movement: &Value) -> Vec<String> {
             unavailable.as_str().unwrap_or("<unknown>")
         ));
     }
+    for gap in movement["not_analysed"].as_array().into_iter().flatten() {
+        lines.push(format!(
+            "  Not analysed upstream {}: {}",
+            text(gap, "path"),
+            text(gap, "reason")
+        ));
+    }
     if movement["unresolved"] == true {
         lines.push(
             "  Dependency move result is unresolved: an empty selection does not mean no impact"

@@ -46,7 +46,7 @@ the selected tests or building the analyzed project.
 - The JSON report SHALL retain the engine's snake_case fields:
   `base_revision`, `head_revision`, `changed_symbols`, `unmapped_changes`,
   `selected_tests`, `related_implementations`, `selection_complete`, and
-  `findings`. When requested, caller-search and dependency-move sections are
+  `findings`, and the CLI's `not_analysed` list of `path` and `reason`. When requested, caller-search and dependency-move sections are
   represented by `caller_search` and `dependency_moves` respectively.
 - The report includes base/head revision identities, changed symbols and
   source locations, selected test names with Rust test-runner filters, related
@@ -77,6 +77,20 @@ the selected tests or building the analyzed project.
   language. When the CLI analyzes a source language other than Rust, it SHALL
   report that source as unsupported and uncovered. The CLI SHALL NOT assign a
   numeric extraction-confidence score.
+- The revision snapshots SHALL hold the committed bytes of every tracked file
+  of the whole repository, whatever directory of it `--repo` names and whatever
+  its Git attributes say.
+- The CLI SHALL list each changed path that it does not analyse, with the reason.
+  A path is not analysed when it is not a source file, when its source language
+  is not supported, when its content or name is not UTF-8, when it is a symbolic
+  link or a submodule, or when extraction fails on it. A changed submodule
+  counts as a changed source path.
+- The CLI SHALL also list an unchanged Rust source file whose name or content is
+  not UTF-8, with the reason.
+- While a changed source path or an unchanged Rust source file is not analysed,
+  the CLI SHALL report the selection as incomplete.
+- If `--fail-on-tag-findings` is supplied and a changed source path is not
+  analysed, then the CLI SHALL return a nonzero status.
 - When `--check-tags` is supplied, the CLI SHALL show missing, invalid,
   unavailable, and non-binding requirement links returned by the engine.
   These findings SHALL NOT produce a nonzero status unless
@@ -113,6 +127,12 @@ the selected tests or building the analyzed project.
 | FR-049-AC-6 | Given one or more `--dependency-move <repository-path> <old-revision> <new-revision>` groups, the report separately identifies each old/new revision, changed upstream files and extracted items, local references, selected tests with upstream-to-local-to-test reason chains, and unmatched changes as uncovered; an unavailable upstream tree is explicit and is not reported as having no impact. | Test |
 | FR-049-AC-7 | Given identical repository snapshots, revisions, options, and available specification artifacts, repeated invocations produce byte-identical JSON and stable result ordering without timestamps, temporary paths, or host-specific paths. | Test |
 | FR-049-AC-8 | Inspection of the CLI implementation confirms it reads local snapshots without network access or writes to the analyzed repository, delegates analysis to quire-rs FR-099, and never runs the analyzed project, its build, or its tests. | Inspection |
+| FR-049-AC-9 | Every path that differs between the two revisions is analysed, or appears in `not_analysed` (JSON) and on a `Not analysed` line (human) with its path and reason: a source file that is not UTF-8 in either revision, a file of an unsupported source language, a symbolic link, a submodule, a file that is not source, and both names of a rename, names with spaces, quotes and non-ASCII characters included. | Test |
+| FR-049-AC-10 | With `--fail-on-tag-findings`, a changed source file that was not analysed makes the command exit nonzero and `selection_complete` is false, also when there is no tag finding; a changed file that is not source does not. | Test |
+| FR-049-AC-11 | `export-ignore` and `export-subst` attributes change neither the report nor the exit status. | Test |
+| FR-049-AC-12 | `--repo` naming a subdirectory of the repository gives the same report as `--repo` naming its top. | Test |
+| FR-049-AC-13 | An unknown revision, two revisions naming one commit, and a `--repo` that is no Git repository exit 3. | Test |
+| FR-049-AC-14 | An upstream source file of a `--dependency-move` that is not analysed is listed in that move's `not_analysed` with its reason. | Test |
 
 ## Dependencies
 

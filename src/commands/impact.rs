@@ -1,10 +1,8 @@
 //! `quire impact` presents the source-change analysis owned by quire-rs FR-099.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
-use std::io::{ErrorKind, Read, Seek};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::Command;
 
 use anyhow::{anyhow, Context, Result};
 use clap::Parser;
@@ -17,7 +15,9 @@ use quire_rs::Registry;
 use quire_rs::{Diagnostic, Spec};
 use serde_json::Value;
 
+use crate::commands::failure;
 use crate::commands::impact_dependency;
+use crate::commands::impact_snapshot::{self, NotAnalysed, Revision};
 use crate::commands::impact_tags::{self, is_tag_finding};
 use crate::commands::Ctx;
 
@@ -64,40 +64,28 @@ enum Format {
 #[implements("FR-049-CON-2")]
 #[implements("FR-049-CON-3")]
 #[implements("FR-049-CON-4")]
+#[implements("FR-049-AC-9")]
+#[implements("FR-049-AC-10")]
+#[implements("FR-049-AC-13")]
 pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     let repo = std::fs::canonicalize(&args.repo)
-        .with_context(|| format!("opening repository {}", args.repo.display()))?;
-    let base_id = git(
-        &repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{}^{{commit}}", args.base),
-        ],
-    )?;
-    let head_id = git(
-        &repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{}^{{commit}}", args.head),
-        ],
-    )?;
+        .with_context(|| format!("opening repository {}", args.repo.display()))
+        .map_err(failure::invalid)?;
+    let base_id = commit(&repo, &args.base).map_err(failure::invalid)?;
+    let head_id = commit(&repo, &args.head).map_err(failure::invalid)?;
     if base_id == head_id {
-        return Err(anyhow!("base and head resolve to the same commit"));
+        return Err(failure::invalid(anyhow!(
+            "base and head resolve to the same commit"
+        )));
     }
-    let base_tree = tempfile::tempdir()?;
-    let head_tree = tempfile::tempdir()?;
-    materialize(&repo, &base_id, base_tree.path())?;
-    materialize(&repo, &head_id, head_tree.path())?;
-    let base = snapshot(base_tree.path(), &base_id)?;
-    let head = snapshot(head_tree.path(), &head_id)?;
-    let changed = changed_paths(&repo, &base_id, &head_id)?;
-    let changes: Vec<FileChange> = changed
+    let base_revision = Revision::read(&repo, &base_id, false)?;
+    let head_revision = Revision::read(&repo, &head_id, false)?;
+    let difference = impact_snapshot::difference(&base_revision, &head_revision);
+    let base = with_manifests(&base_revision);
+    let head = with_manifests(&head_revision);
+    let changes: Vec<FileChange> = difference
+        .analysable
         .into_iter()
-        .filter(|p| source_file(p))
         .map(|path| {
             let before = base.files.get(&path);
             let after = head.files.get(&path);
@@ -114,10 +102,12 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
             }
         })
         .collect();
-    let registry = super::coverage::load_registry_for(ctx, &[], head_tree.path())
+    let head_tree = head_revision.root();
+    let not_analysed = difference.not_analysed;
+    let registry = super::coverage::load_registry_for(ctx, &[], head_tree)
         .context("loading head revision traceability model")?;
     let model = super::require_traceability_model(&registry)?;
-    let spec = Spec::from_path(&head_tree.path().join("spec"));
+    let spec = Spec::from_path(&head_tree.join("spec"));
     let available = available_spec_ids(&spec);
     let unavailable = unavailable_spec_ids(&spec);
     let mut report = impact::analyze(ImpactInput {
@@ -129,16 +119,20 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         unavailable_spec_ids: &unavailable,
         caller_search_depth: args.caller_depth,
     })?;
+    report.selection_complete &= !not_analysed.iter().any(|gap| gap.incomplete);
     let tag_findings = report.findings.iter().any(is_tag_finding);
     let tag_check = args.check_tags.then(|| impact_tags::tag_check(&report));
     if !args.check_tags {
         report.findings.retain(|finding| !is_tag_finding(finding));
     }
-    let dependency_moves = dependency_moves(&args.dependency_move, &base, &head, model)?;
+    let local_gaps = not_analysed.iter().any(|gap| gap.incomplete);
+    let dependency_moves =
+        dependency_moves(&args.dependency_move, &base, &head, model, local_gaps)?;
     match args.format {
         Format::Json => {
             let mut value = serde_json::to_value(&report)?;
             if let Some(object) = value.as_object_mut() {
+                object.insert("not_analysed".into(), serde_json::to_value(&not_analysed)?);
                 if let Some(v) = object.remove("caller_searches") {
                     object.insert("caller_search".into(), v);
                 }
@@ -206,6 +200,9 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     primary_line!("{line}\n");
                 }
             }
+            for NotAnalysed { path, reason, .. } in &not_analysed {
+                primary_line!("Not analysed {path}: {reason}\n");
+            }
             for unmapped in &report.unmapped_changes {
                 primary_line!(
                     "Unmapped {} {:?} lines {}-{}\n",
@@ -225,8 +222,15 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
             }
         }
     }
-    if args.fail_on_tag_findings && tag_findings {
-        return Err(anyhow!("requirement link findings were reported"));
+    if args.fail_on_tag_findings {
+        if tag_findings {
+            return Err(anyhow!("requirement link findings were reported"));
+        }
+        if not_analysed.iter().any(|gap| gap.changed_source) {
+            return Err(anyhow!(
+                "changed source was not analysed, so its requirement links were not checked"
+            ));
+        }
     }
     Ok(())
 }
@@ -292,6 +296,7 @@ fn dependency_moves(
     base: &SourceSnapshot,
     head: &SourceSnapshot,
     traceability: &quire_rs::traceability::TraceabilityModel,
+    local_gaps: bool,
 ) -> Result<Vec<Value>> {
     let (groups, remainder) = arguments.as_chunks::<3>();
     if !remainder.is_empty() {
@@ -302,8 +307,14 @@ fn dependency_moves(
     let mut output = Vec::new();
     for [repository, old_input_revision, new_input_revision] in groups {
         let repository_path = PathBuf::from(repository);
-        let old = upstream_snapshot(&repository_path, old_input_revision);
-        let new = upstream_snapshot(&repository_path, new_input_revision);
+        let mut old = upstream_revision(&repository_path, old_input_revision);
+        let mut new = upstream_revision(&repository_path, new_input_revision);
+        let gaps = match (&mut old, &mut new) {
+            (Some(old), Some(new)) => impact_snapshot::upstream_gaps(old, new),
+            _ => Vec::new(),
+        };
+        let old = old.map(upstream_snapshot);
+        let new = new.map(upstream_snapshot);
         let dependency = old
             .as_ref()
             .and_then(|(_, package)| package.as_deref())
@@ -331,6 +342,10 @@ fn dependency_moves(
         });
         let mut value = serde_json::to_value(report)?;
         if let Some(object) = value.as_object_mut() {
+            if local_gaps || !gaps.is_empty() {
+                object.insert("unresolved".into(), Value::Bool(true));
+            }
+            object.insert("not_analysed".into(), serde_json::to_value(&gaps)?);
             object.insert(
                 "repository_path".into(),
                 Value::String(repository_path.to_string_lossy().into_owned()),
@@ -350,24 +365,16 @@ fn dependency_moves(
 }
 
 #[implements("FR-049-AC-6")]
-fn upstream_snapshot(
-    repository: &Path,
-    revision: &str,
-) -> Option<(SourceSnapshot, Option<String>)> {
+fn upstream_revision(repository: &Path, revision: &str) -> Option<Revision> {
     let repository = std::fs::canonicalize(repository).ok()?;
-    let revision = git(
-        &repository,
-        &[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{revision}^{{commit}}"),
-        ],
-    )
-    .ok()?;
-    let root = tempfile::tempdir().ok()?;
-    materialize(&repository, &revision, root.path()).ok()?;
-    let manifest = std::fs::read_to_string(root.path().join("Cargo.toml")).ok();
+    let revision = commit(&repository, revision).ok()?;
+    Revision::read(&repository, &revision, true).ok()
+}
+
+/// The snapshot of an upstream revision and the name of its root package.
+#[implements("FR-049-AC-6")]
+fn upstream_snapshot(revision: Revision) -> (SourceSnapshot, Option<String>) {
+    let manifest = std::fs::read_to_string(revision.root().join("Cargo.toml")).ok();
     let package = manifest
         .as_deref()
         .and_then(|text| toml::from_str::<toml::Value>(text).ok())
@@ -378,8 +385,33 @@ fn upstream_snapshot(
                 .and_then(toml::Value::as_str)
                 .map(str::to_owned)
         });
-    let snapshot = snapshot_sources(root.path(), &revision, true).ok()?;
-    Some((snapshot, package))
+    (revision.snapshot, package)
+}
+
+#[implements("FR-049-AC-1")]
+#[implements("FR-049-AC-4")]
+#[implements("FR-049-CON-4")]
+fn with_manifests(revision: &Revision) -> SourceSnapshot {
+    let mut snapshot = revision.snapshot.clone();
+    for name in ["Cargo.lock", "Cargo.toml"] {
+        if let Ok(text) = std::fs::read_to_string(revision.root().join(name)) {
+            snapshot.files.insert(name.to_owned(), text);
+        }
+    }
+    snapshot
+}
+
+#[implements("FR-049-AC-1")]
+fn commit(repo: &Path, revision: &str) -> Result<String> {
+    git(
+        repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{revision}^{{commit}}"),
+        ],
+    )
 }
 
 #[implements("FR-049-AC-8")]
@@ -398,113 +430,6 @@ fn git(repo: &Path, args: &[&str]) -> Result<String> {
         ));
     }
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())
-}
-
-#[implements("FR-049-AC-1")]
-#[implements("FR-049-AC-6")]
-#[implements("FR-049-AC-4")]
-#[implements("FR-049-CON-4")]
-fn snapshot(root: &Path, revision: &str) -> Result<SourceSnapshot> {
-    let mut snapshot = snapshot_sources(root, revision, false)?;
-    for name in ["Cargo.lock", "Cargo.toml"] {
-        let path = root.join(name);
-        if let Ok(text) = std::fs::read_to_string(path) {
-            snapshot.files.insert(name.to_owned(), text);
-        }
-    }
-    Ok(snapshot)
-}
-
-#[implements("FR-049-AC-6")]
-fn snapshot_sources(
-    root: &Path,
-    revision: &str,
-    include_documents: bool,
-) -> Result<SourceSnapshot> {
-    let mut files = BTreeMap::new();
-    read_source_files(root, root, &mut files, include_documents)?;
-    Ok(SourceSnapshot {
-        revision: revision.into(),
-        files,
-    })
-}
-
-#[implements("FR-049-AC-8")]
-#[implements("FR-049-CON-4")]
-#[implements("FR-049-AC-6")]
-fn read_source_files(
-    root: &Path,
-    current: &Path,
-    files: &mut BTreeMap<String, String>,
-    include_documents: bool,
-) -> Result<()> {
-    for entry in std::fs::read_dir(current)? {
-        let entry = entry?;
-        let path = entry.path();
-        let file_type = entry.file_type()?;
-        if file_type.is_dir() {
-            read_source_files(root, &path, files, include_documents)?;
-        } else if file_type.is_file() {
-            let relative = path
-                .strip_prefix(root)?
-                .to_string_lossy()
-                .replace('\\', "/");
-            if source_file(&relative)
-                || (include_documents && (relative.ends_with(".json") || relative.ends_with(".md")))
-            {
-                if let Ok(text) = std::fs::read_to_string(path) {
-                    files.insert(relative, text);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-#[implements("FR-049-AC-1")]
-fn changed_paths(repo: &Path, base: &str, head: &str) -> Result<Vec<String>> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(["diff", "--name-only", "-z", base, head])
-        .output()?;
-    if !out.status.success() {
-        return Err(anyhow!("could not diff requested revisions"));
-    }
-    out.stdout
-        .split(|b| *b == 0)
-        .filter(|p| !p.is_empty())
-        .map(|p| String::from_utf8(p.to_vec()).map_err(Into::into))
-        .collect()
-}
-
-#[implements("FR-049-AC-4")]
-fn source_file(path: &str) -> bool {
-    let ext = Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("");
-    matches!(
-        ext,
-        "rs" | "c"
-            | "h"
-            | "cc"
-            | "cpp"
-            | "hpp"
-            | "cs"
-            | "go"
-            | "java"
-            | "js"
-            | "jsx"
-            | "mjs"
-            | "ts"
-            | "tsx"
-            | "py"
-            | "rb"
-            | "swift"
-            | "kt"
-            | "scala"
-    )
 }
 
 #[implements("FR-049-AC-1")]
@@ -533,89 +458,10 @@ fn line_range(before: &str, after: &str) -> Option<(Option<LineRange>, Option<Li
     ))
 }
 
-#[implements("FR-049-AC-1")]
-#[implements("FR-049-AC-3")]
-#[implements("FR-049-AC-6")]
-#[implements("FR-049-CON-4")]
-fn materialize(repo: &Path, revision: &str, root: &Path) -> Result<()> {
-    // Files take each child's stderr, so a child that writes a lot of it
-    // cannot block while the archive is being copied.
-    let archive_stderr = tempfile::tempfile()?;
-    let extract_stderr = tempfile::tempfile()?;
-    let mut archive = Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(["archive", revision])
-        .stdout(Stdio::piped())
-        .stderr(archive_stderr.try_clone()?)
-        .spawn()
-        .context("running git archive")?;
-    let mut extract = Command::new("tar")
-        .arg("-x")
-        .arg("-C")
-        .arg(root)
-        .stdin(Stdio::piped())
-        .stderr(extract_stderr.try_clone()?)
-        .spawn()
-        .context("running tar")?;
-    let mut source = archive
-        .stdout
-        .take()
-        .context("git archive stdout was not piped")?;
-    let mut sink = extract.stdin.take().context("tar stdin was not piped")?;
-    let copied = std::io::copy(&mut source, &mut sink).or_else(|error| {
-        if error.kind() != ErrorKind::BrokenPipe {
-            return Err(error);
-        }
-        // `tar -x` stops at the end-of-archive marker and may exit while the
-        // padding after it is still being written. Read the rest so that git
-        // is not killed by SIGPIPE; the exit statuses below say whether
-        // either child failed.
-        std::io::copy(&mut source, &mut std::io::sink())
-    });
-    drop(sink);
-    drop(source);
-    // Reap both before judging either: `root` must outlive `tar`.
-    let archive_status = archive.wait();
-    let extract_status = extract.wait();
-    copied.context("copying the git archive to tar")?;
-    // git first: when it fails, tar fails too on the truncated input.
-    child_succeeded("git archive", revision, archive_status?, archive_stderr)?;
-    child_succeeded("tar -x", revision, extract_status?, extract_stderr)
-}
-
-#[implements("FR-049-AC-3")]
-fn child_succeeded(
-    command: &str,
-    revision: &str,
-    status: ExitStatus,
-    mut stderr: File,
-) -> Result<()> {
-    if status.success() {
-        return Ok(());
-    }
-    let mut message = Vec::new();
-    stderr.rewind()?;
-    stderr.read_to_end(&mut message)?;
-    Err(anyhow!(
-        "could not materialize snapshot {revision}: {command} failed ({status}): {}",
-        String::from_utf8_lossy(&message).trim()
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use ix_trace_rs::trace;
-
-    #[test]
-    #[trace("FR-049-AC-1")]
-    fn source_extensions_are_classified_without_treating_docs_as_source() {
-        assert!(source_file("src/lib.rs"));
-        assert!(source_file("app/main.ts"));
-        assert!(!source_file("spec/functional/FR-049.md"));
-        assert!(!source_file("Cargo.toml"));
-    }
 
     #[test]
     #[trace("FR-049-AC-1")]
