@@ -152,8 +152,8 @@ fn run(repo: &Repo, format: &str, extra: &[&str]) -> std::process::Output {
     command.output().expect("run quire impact")
 }
 
-/// A directory that goes first on `PATH` and stands in for `git` or `tar`
-/// while `quire impact` materializes its snapshots.
+/// A directory that goes first on `PATH` and stands in for `git` while
+/// `quire impact` materializes its snapshots.
 #[cfg(unix)]
 struct Shims(TempDir);
 
@@ -179,8 +179,8 @@ impl Shims {
         fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).expect("chmod shim");
     }
 
-    /// A `git` that runs the real one, then for `git archive` runs `after`.
-    fn add_git(&self, after: &str) {
+    /// A `git` that runs the real one, except that `subcommand` runs `instead`.
+    fn add_git(&self, subcommand: &str, instead: &str) {
         let real = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
             .map(|directory| directory.join("git"))
             .find(|candidate| candidate.is_file())
@@ -190,9 +190,8 @@ impl Shims {
             "git",
             &format!(
                 "for argument in \"$@\"; do\n\
-                 if [ \"$argument\" = archive ]; then\n\
-                 '{real}' \"$@\" || exit\n\
-                 {after}\n\
+                 if [ \"$argument\" = {subcommand} ]; then\n\
+                 {instead}\n\
                  fi\n\
                  done\n\
                  exec '{real}' \"$@\"\n"
@@ -217,52 +216,13 @@ impl Shims {
     }
 }
 
-/// Bytes after the end-of-archive marker, far more than the pipes buffer:
-/// `tar -x` exits successfully while they are still being written to it.
-#[cfg(unix)]
-const TRAILING_PADDING: &str = "exec head -c 4194304 /dev/zero";
-
-#[cfg(unix)]
-#[test]
-#[trace("FR-049-AC-1")]
-#[trace("FR-049-AC-6")]
-fn it_impact_succeeds_when_tar_exits_before_reading_the_archive_padding() {
-    let repo = repository(false);
-    let shims = Shims::new();
-    shims.add_git(TRAILING_PADDING);
-
-    let output = shims.run(
-        &repo,
-        &[
-            "--dependency-move",
-            repo.dir.path().to_str().unwrap(),
-            &repo.base,
-            &repo.head,
-        ],
-    );
-
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
-    assert!(report["selected_tests"]
-        .to_string()
-        .contains("selected_impact_test"));
-    // An upstream snapshot that failed to materialize has no changes.
-    let upstream = report["dependency_moves"][0]["upstream_changes"].to_string();
-    assert!(upstream.contains("src/lib.rs"), "{upstream}");
-}
-
 #[cfg(unix)]
 #[test]
 #[trace("FR-049-AC-3")]
-fn it_impact_reports_the_status_and_stderr_of_a_failed_tar() {
+fn it_impact_reports_the_status_and_stderr_of_a_failed_git_cat_file() {
     let repo = repository(false);
     let shims = Shims::new();
-    shims.add_git(TRAILING_PADDING);
-    shims.add("tar", "echo 'shim tar cannot extract' >&2\nexit 7\n");
+    shims.add_git("cat-file", "echo 'shim git cat-file failed' >&2\nexit 9");
 
     let output = shims.run(&repo, &[]);
 
@@ -270,34 +230,10 @@ fn it_impact_reports_the_status_and_stderr_of_a_failed_tar() {
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
     for expected in [
-        "tar -x",
-        &repo.base,
-        "exit status: 7",
-        "shim tar cannot extract",
-    ] {
-        assert!(stderr.contains(expected), "missing {expected}: {stderr}");
-    }
-    assert!(!stderr.contains("Broken pipe"), "{stderr}");
-}
-
-#[cfg(unix)]
-#[test]
-#[trace("FR-049-AC-3")]
-fn it_impact_reports_a_git_archive_that_fails_after_writing_its_archive() {
-    let repo = repository(false);
-    let shims = Shims::new();
-    shims.add_git("echo 'shim git archive failed' >&2\nexit 9");
-
-    let output = shims.run(&repo, &[]);
-
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    for expected in [
-        "git archive",
+        "git cat-file",
         &repo.base,
         "exit status: 9",
-        "shim git archive failed",
+        "shim git cat-file failed",
     ] {
         assert!(stderr.contains(expected), "missing {expected}: {stderr}");
     }
@@ -1191,7 +1127,10 @@ fn not_analysed(report: &Value) -> Vec<String> {
 
 fn assert_finds_unlinked(code: Option<i32>, report: &Value) {
     assert_eq!(code, Some(4), "{report}");
-    assert!(report["findings"].to_string().contains("nolink"), "{report}");
+    assert!(
+        report["findings"].to_string().contains("nolink"),
+        "{report}"
+    );
 }
 
 #[test]
@@ -1352,6 +1291,72 @@ fn it_impact_names_symbolic_links_and_submodules() {
     let reasons = report["not_analysed"].to_string();
     assert!(reasons.contains("symbolic link"), "{reasons}");
     assert!(reasons.contains("submodule"), "{reasons}");
+}
+
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_source_file_it_cannot_extract() {
+    let dir = project("");
+    commit(dir.path());
+    append(dir.path(), "src/lib.rs", b"pub fn broken( {\n");
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(not_analysed(&report), ["src/lib.rs"], "{report}");
+    assert!(
+        report["not_analysed"]
+            .to_string()
+            .contains("extraction failed in the head revision"),
+        "{report}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-3")]
+#[trace("FR-049-AC-9")]
+fn it_impact_names_an_unchanged_file_it_cannot_read() {
+    let dir = project("");
+    fs::create_dir_all(dir.path().join("tests")).expect("directory");
+    write(dir.path(), "tests/old.rs", "");
+    append(dir.path(), "tests/old.rs", b"// \xe9\n");
+    commit(dir.path());
+    append(dir.path(), "notes.txt", b"x\n");
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert_eq!(
+        not_analysed(&report),
+        ["notes.txt", "tests/old.rs"],
+        "{report}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_changed_submodule_alone() {
+    let dir = project("");
+    let base = commit(dir.path());
+    git(
+        dir.path(),
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{base},vendor"),
+        ],
+    );
+    git(dir.path(), &["commit", "-q", "-m", "submodule"]);
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
 }
 
 #[test]

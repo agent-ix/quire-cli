@@ -83,9 +83,12 @@ the selected tests or building the analyzed project.
 - The CLI SHALL list each changed path that it does not analyse, with the reason.
   A path is not analysed when it is not a source file, when its source language
   is not supported, when its content or name is not UTF-8, when it is a symbolic
-  link or a submodule, or when extraction fails on it.
-- While a changed source path is not analysed, the CLI SHALL report the
-  selection as incomplete.
+  link or a submodule, or when extraction fails on it. A changed submodule
+  counts as a changed source path.
+- The CLI SHALL also list an unchanged Rust source file whose name or content is
+  not UTF-8, with the reason.
+- While a changed source path or an unchanged Rust source file is not analysed,
+  the CLI SHALL report the selection as incomplete.
 - If `--fail-on-tag-findings` is supplied and a changed source path is not
   analysed, then the CLI SHALL return a nonzero status.
 - When `--check-tags` is supplied, the CLI SHALL show missing, invalid,
