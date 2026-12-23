@@ -736,6 +736,8 @@ mod tests {
             coverage_matrix: DesignMatrix {
                 entries: matrix,
                 errors: Vec::new(),
+                unread_documents: Vec::new(),
+                unread_sources: Vec::new(),
             },
             parented_target_groups: Vec::new(),
         })
