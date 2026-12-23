@@ -347,8 +347,8 @@ const FAILURES: &[(&str, Failure)] = &[
 ];
 
 // NFR-005-AC-2: every command writes a failure as `Diagnostic` JSON lines that
-// name what failed, and nothing on stdout.
-#[cfg(target_os = "linux")]
+// name what failed, and nothing on stdout. The two commands that can only fail
+// on their output need `/dev/full` and are run on Linux alone.
 #[trace("NFR-005-AC-2", "NFR-005-M-2")]
 #[test]
 fn every_command_names_its_failure_as_a_diagnostic() {
@@ -373,6 +373,9 @@ fn every_command_names_its_failure_as_a_diagnostic() {
                 *named
             }
             Failure::Output(args) => {
+                if !cfg!(target_os = "linux") {
+                    continue;
+                }
                 let full = std::fs::OpenOptions::new()
                     .write(true)
                     .open("/dev/full")
