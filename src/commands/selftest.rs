@@ -73,6 +73,8 @@ struct RunRecord {
     architecture: &'static str,
     suite: &'static str,
     timestamp: String,
+    /// Every shipped test, so a reader can tell that a result is missing.
+    expected_tests: Vec<&'static str>,
     results: Vec<CaseResult>,
     anomaly_set: DocumentSet,
     validation_inputs: DocumentSet,
@@ -122,6 +124,7 @@ enum Destination {
 
 #[implements("FR-047-AC-1", "FR-047-AC-2", "FR-047-AC-3")]
 #[implements("FR-047-AC-6", "FR-047-AC-8", "FR-047-AC-13")]
+#[implements("FR-047-AC-15")]
 pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if args.list {
         return list_cases();
@@ -162,6 +165,7 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         architecture: std::env::consts::ARCH,
         suite: "SELFTEST",
         timestamp,
+        expected_tests: SELF_TEST_CASES.iter().map(|case| case.id).collect(),
         results,
         retained_location: location,
     };

@@ -9,6 +9,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The `quire selftest --run` record carries `expectedTests`, every test the
+  binary ships, also when `--case` picks some (PLAT-2719, FR-047).
+
 ### Fixed
 
 - `quire edit --out`, `quire fix --write` and `quire selftest --run --out`

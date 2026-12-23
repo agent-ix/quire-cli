@@ -73,6 +73,9 @@ only those. Each test has 60 seconds. A test that fails or errors makes the
 command exit with code 1, and the record keeps each result's status, detail and
 standard error.
 
+The record's `expectedTests` names every listed test, also with `--case`, so a
+reader can tell which tests have no result.
+
 With `--out`, the record is written to that file only. Inside a repository with
 a `spec/evidence/` directory, the record is also retained under it, and without
 `--out` it is printed to standard output.
