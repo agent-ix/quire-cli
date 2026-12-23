@@ -3,14 +3,34 @@
 //!
 //! The engine decides what each finding is. This module only separates the four
 //! kinds, shows the changed symbol and revision side the engine names and writes the reason chain
-//! in words. It does not bind attributes or resolve specification ids.
+//! in words, beside the changed files that were not checked. It does not bind tags
+//! or resolve specification ids.
+
+use std::collections::BTreeMap;
 
 use ix_trace_rs::implements;
-use quire_rs::impact::{ImpactFinding, ImpactReport, RevisionSide};
+use quire_rs::impact::{ImpactFinding, ImpactReport, LineRange};
+use serde::Serialize;
 use serde_json::{json, Value};
 
-/// What the tag check covers, shown so a clean result is not read as wider than it is.
-pub const COVERAGE: &str = "Rust sources only; changes to other languages are listed as not analysed and are not tag-checked";
+use super::impact_coverage::{self, side_name};
+use super::impact_snapshot::NotAnalysed;
+
+/// The `tag_check` section of the machine-readable report.
+#[derive(Debug, Serialize)]
+pub struct TagCheck {
+    /// The languages of the changed files that were checked.
+    coverage: String,
+    /// The changed source paths that were not checked, so that a clean result is
+    /// not read as wider than it is.
+    pub not_checked: Vec<NotAnalysed>,
+    /// One entry per distinct finding, ordered by kind, path, id, line, symbol and
+    /// side.
+    entries: Vec<Value>,
+    /// Whether any changed file was checked.
+    #[serde(skip)]
+    has_checked: bool,
+}
 
 /// The distinct kinds of requirement-link finding, in the order they are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,20 +77,11 @@ fn kind_of(finding: &ImpactFinding) -> Option<Kind> {
     }
 }
 
-/// The `tag_check` section of the machine-readable report: one entry per distinct
-/// finding, ordered by kind, path, id, line, symbol and side.
-#[implements("FR-049-AC-5")]
-pub fn tag_check(report: &ImpactReport) -> Value {
-    let mut entries: Vec<(Kind, Value)> = Vec::new();
-    for finding in &report.findings {
-        if let Some(found) = entry(finding) {
-            // The engine names the revision side of every symbol, so only a finding
-            // it repeats exactly is shown once.
-            if !entries.contains(&found) {
-                entries.push(found);
-            }
-        }
-    }
+/// The tag check of `report`, given the changed paths that were not analysed.
+#[implements("FR-049-AC-5", "FR-049-AC-19", "FR-049-AC-20")]
+pub fn tag_check(report: &ImpactReport, not_analysed: &[NotAnalysed]) -> TagCheck {
+    let mut entries: Vec<(Kind, Value)> = missing_links(&report.findings);
+    entries.extend(report.findings.iter().filter_map(entry));
     entries.sort_by(|(a_kind, a), (b_kind, b)| {
         let key = |kind: &Kind, value: &Value| {
             (
@@ -84,39 +95,66 @@ pub fn tag_check(report: &ImpactReport) -> Value {
         };
         key(a_kind, a).cmp(&key(b_kind, b))
     });
-    json!({
-        "coverage": COVERAGE,
-        "entries": entries.into_iter().map(|(_, value)| value).collect::<Vec<_>>(),
-    })
-}
-
-/// The name of a revision side as shown.
-fn side_name(side: RevisionSide) -> &'static str {
-    match side {
-        RevisionSide::Base => "base",
-        RevisionSide::Head => "head",
+    let not_checked = impact_coverage::not_checked(report, not_analysed);
+    let checked = impact_coverage::languages(report, &not_checked);
+    TagCheck {
+        coverage: if checked.is_empty() {
+            "no changed source file".to_owned()
+        } else {
+            format!(
+                "the changed files in {}",
+                impact_coverage::describe(&checked)
+            )
+        },
+        not_checked,
+        entries: entries.into_iter().map(|(_, value)| value).collect(),
+        has_checked: !checked.is_empty(),
     }
 }
 
-/// The entry for one engine finding. The changed symbol and its revision side are the
-/// engine's; nothing is looked up in the source text.
-fn entry(finding: &ImpactFinding) -> Option<(Kind, Value)> {
-    let kind = kind_of(finding)?;
-    let value = match finding {
-        ImpactFinding::UnlinkedSymbol {
+/// One entry for each symbol without a link. The engine reports such a symbol once
+/// for each run of changed lines, on each side.
+#[implements("FR-049-AC-23")]
+fn missing_links(findings: &[ImpactFinding]) -> Vec<(Kind, Value)> {
+    let mut unlinked: BTreeMap<(&str, &str), LineRange> = BTreeMap::new();
+    for finding in findings {
+        if let ImpactFinding::UnlinkedSymbol {
             path,
             symbol,
             changed_lines,
-        } => json!({
-            "kind": kind.name(),
-            "path": path,
-            "symbol": symbol,
-            "lines": {"start": changed_lines.start, "end": changed_lines.end},
-            "reason_chain": [
-                format!("{path}#{symbol} changed on lines {}-{}", changed_lines.start, changed_lines.end),
-                "the symbol has no requirement link bound by the declared implements markers".to_owned(),
-            ],
-        }),
+        } = finding
+        {
+            let lines = unlinked
+                .entry((path.as_str(), symbol.as_str()))
+                .or_insert(*changed_lines);
+            lines.start = lines.start.min(changed_lines.start);
+            lines.end = lines.end.max(changed_lines.end);
+        }
+    }
+    let kind = Kind::MissingLink;
+    unlinked
+        .into_iter()
+        .map(|((path, symbol), LineRange { start, end })| {
+            let value = json!({
+                "kind": kind.name(),
+                "path": path,
+                "symbol": symbol,
+                "lines": {"start": start, "end": end},
+                "reason_chain": [
+                    format!("{path}#{symbol} changed within lines {start}-{end}"),
+                    "the symbol has no requirement link bound by the declared implements markers",
+                ],
+            });
+            (kind, value)
+        })
+        .collect()
+}
+
+/// The entry for one engine finding other than a missing link. The changed symbol and
+/// its revision side are the engine's; nothing is looked up in the source text.
+fn entry(finding: &ImpactFinding) -> Option<(Kind, Value)> {
+    let kind = kind_of(finding)?;
+    let value = match finding {
         ImpactFinding::UnresolvedId {
             path,
             trace_id,
@@ -163,8 +201,8 @@ fn entry(finding: &ImpactFinding) -> Option<(Kind, Value)> {
             "side": side_name(*side),
             "line": line,
             "reason_chain": [
-                format!("{path} line {line} ({}) carries {trace_id} in an attribute of {symbol}", side_name(*side)),
-                "the attribute binds no implementation relation to a changed symbol (for example a path-qualified attribute or one the declared grammar does not bind)".to_owned(),
+                format!("{path} line {line} ({}) carries {trace_id} in a tag of {symbol}", side_name(*side)),
+                "the tag binds no requirement link to a changed symbol (for example a path-qualified attribute or a form the declared grammar does not bind)".to_owned(),
             ],
         }),
         _ => return None,
@@ -173,19 +211,24 @@ fn entry(finding: &ImpactFinding) -> Option<(Kind, Value)> {
 }
 
 /// Writes the human-readable tag check section.
-#[implements("FR-049-AC-5")]
-pub fn render_human(check: &Value) -> Vec<String> {
+#[implements("FR-049-AC-5", "FR-049-AC-20")]
+pub fn render_human(check: &TagCheck) -> Vec<String> {
     let mut lines = Vec::new();
-    lines.push(format!("Tag check scope: {COVERAGE}"));
-    let entries = check["entries"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
-    if entries.is_empty() {
-        lines.push("Tag check: no findings".to_owned());
+    lines.push(format!("Tag check scope: {}", check.coverage));
+    for NotAnalysed { path, reason, .. } in &check.not_checked {
+        lines.push(format!("Tag check: not checked {path}: {reason}"));
+    }
+    if check.entries.is_empty() {
+        let verdict = match (check.not_checked.is_empty(), check.has_checked) {
+            (true, true) => Some("Tag check: no findings"),
+            (true, false) => Some("Tag check: no changed source file to check"),
+            (false, true) => Some("Tag check: nothing found in the other changed source files"),
+            (false, false) => None,
+        };
+        lines.extend(verdict.map(str::to_owned));
         return lines;
     }
-    for entry in entries {
+    for entry in &check.entries {
         let text = |key: &str| entry[key].as_str().unwrap_or("<unknown>");
         let kind = match text("kind") {
             "missing_link" => Kind::MissingLink,

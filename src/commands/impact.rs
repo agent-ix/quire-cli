@@ -10,12 +10,14 @@ use ix_trace_rs::implements;
 use quire_rs::impact::{
     self, DependencyMoveInput, FileChange, ImpactInput, LineRange, SourceSnapshot,
 };
+use quire_rs::traceability::SourceLanguage;
 #[cfg(test)]
 use quire_rs::Registry;
 use quire_rs::{Diagnostic, Spec};
 use serde_json::Value;
 
 use crate::commands::failure;
+use crate::commands::impact_coverage;
 use crate::commands::impact_dependency;
 use crate::commands::impact_snapshot::{self, NotAnalysed, Revision};
 use crate::commands::impact_tags::{self, is_tag_finding};
@@ -67,6 +69,8 @@ enum Format {
 #[implements("FR-049-AC-9")]
 #[implements("FR-049-AC-10")]
 #[implements("FR-049-AC-13")]
+#[implements("FR-049-AC-18", "FR-049-AC-19", "FR-049-AC-20", "FR-049-AC-22")]
+#[implements("FR-049-AC-23", "FR-049-AC-24", "FR-049-AC-25", "FR-049-AC-26")]
 pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     let repo = std::fs::canonicalize(&args.repo)
         .with_context(|| format!("opening repository {}", args.repo.display()))
@@ -94,26 +98,16 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     let head = with_manifests(&head_revision);
     let changes: Vec<FileChange> = difference
         .analysable
-        .into_iter()
-        .map(|path| {
-            let before = base.files.get(&path);
-            let after = head.files.get(&path);
-            let (base_range, head_range) = match (before, after) {
-                (Some(before), Some(after)) => line_range(before, after).unwrap_or((None, None)),
-                (Some(before), None) => (Some(full_range(before)), None),
-                (None, Some(after)) => (None, Some(full_range(after))),
-                (None, None) => (None, None),
-            };
-            FileChange {
-                path,
-                base: base_range,
-                head: head_range,
-            }
+        .iter()
+        .flat_map(|path| {
+            let before = base.files.get(path).map_or("", String::as_str);
+            let after = head.files.get(path).map_or("", String::as_str);
+            line_changes(path, before, after)
         })
         .collect();
     let head_tree = head_revision.root();
     let head_tree = head_tree.as_path();
-    let not_analysed = difference.not_analysed;
+    let mut not_analysed = difference.not_analysed;
     let registry = super::coverage::load_registry_for(ctx, &[], head_tree)
         .context("loading head revision traceability model")?;
     let model = super::require_traceability_model(&registry)?;
@@ -129,13 +123,25 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         unavailable_spec_ids: &unavailable,
         caller_search_depth: args.caller_depth,
     })?;
-    report.selection_complete &= !not_analysed.iter().any(|gap| gap.incomplete);
+    not_analysed.extend(impact_coverage::not_analysed(&report));
+    let unread_neighbours = impact_coverage::unread_neighbours(&report, &not_analysed);
+    not_analysed.extend(unread_neighbours);
+    not_analysed.sort_by(|a, b| a.path.cmp(&b.path));
+    let has_gaps = not_analysed.iter().any(|gap| gap.incomplete);
+    report.selection_complete &= !has_gaps;
     let tag_findings = report.findings.iter().any(is_tag_finding);
-    let tag_check = args.check_tags.then(|| impact_tags::tag_check(&report));
+    let tag_check = args
+        .check_tags
+        .then(|| impact_tags::tag_check(&report, &not_analysed));
     if !args.check_tags {
         report.findings.retain(|finding| !is_tag_finding(finding));
     }
-    let local_gaps = not_analysed.iter().any(|gap| gap.incomplete);
+    // The move analysis does not read a test in another language than Rust.
+    let local_gaps = has_gaps
+        || report
+            .changed_files
+            .iter()
+            .any(|file| file.language.as_deref() != Some(SourceLanguage::Rust.as_str()));
     let dependency_moves =
         dependency_moves(&args.dependency_move, &base, &head, model, local_gaps)?;
     match args.format {
@@ -147,7 +153,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     object.insert("caller_search".into(), v);
                 }
                 if let Some(check) = &tag_check {
-                    object.insert("tag_check".into(), check.clone());
+                    object.insert("tag_check".into(), serde_json::to_value(check)?);
                 }
                 if !dependency_moves.is_empty() {
                     object.insert(
@@ -170,6 +176,10 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                 report.head_revision
             );
             primary_line!("Selection complete: {}\n", report.selection_complete);
+            primary_line!(
+                "Languages analysed: {}\n",
+                impact_coverage::describe(&impact_coverage::languages(&report, &not_analysed))
+            );
             for symbol in &report.changed_symbols {
                 primary_line!(
                     "Changed {:?} {}#{} lines {}-{}\n",
@@ -185,7 +195,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     "Selected test {}#{} ({}) reasons={:?}\n",
                     test.path,
                     test.name,
-                    test.filter,
+                    impact_coverage::runner_filter(&test.filter),
                     test.reasons
                 );
             }
@@ -198,12 +208,12 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     related.reason
                 );
             }
-            for finding in report
+            let other_findings = report
                 .findings
                 .iter()
-                .filter(|finding| !is_tag_finding(finding))
-            {
-                primary_line!("Finding: {:?}\n", finding);
+                .filter(|finding| !is_tag_finding(finding));
+            for line in impact_coverage::findings(other_findings) {
+                primary_line!("{line}\n");
             }
             if let Some(check) = &tag_check {
                 for line in impact_tags::render_human(check) {
@@ -223,7 +233,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                 );
             }
             for caller in &report.caller_searches {
-                primary_line!("Caller search: {:?}\n", caller);
+                primary_line!("{}\n", impact_coverage::caller_search(caller));
             }
             for movement in &dependency_moves {
                 for line in impact_dependency::render_human(movement) {
@@ -236,10 +246,8 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         if tag_findings {
             partial_report!("requirement link findings were reported");
         }
-        if not_analysed.iter().any(|gap| gap.changed_source) {
-            partial_report!(
-                "changed source was not analysed, so its requirement links were not checked"
-            );
+        if tag_check.is_some_and(|check| !check.not_checked.is_empty()) {
+            partial_report!("requirement links were not checked in some changed source");
         }
     }
     Ok(())
@@ -443,30 +451,37 @@ fn git(repo: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
-#[implements("FR-049-AC-1")]
-fn full_range(text: &str) -> LineRange {
-    let n = text.lines().count().max(1);
-    LineRange { start: 1, end: n }
-}
-
-#[implements("FR-049-AC-1")]
-fn line_range(before: &str, after: &str) -> Option<(Option<LineRange>, Option<LineRange>)> {
+/// One change for each run of changed lines of `path`, or a single change without
+/// lines when the text is the same. The text of a side without the file is empty.
+#[implements("FR-049-AC-1", "FR-049-AC-23")]
+fn line_changes(path: &str, before: &str, after: &str) -> Vec<FileChange> {
     use gix_imara_diff::{Algorithm, Diff, InternedInput};
     let input = InternedInput::new(before, after);
-    let diff = Diff::compute(Algorithm::Histogram, &input);
-    let hunks: Vec<_> = diff.hunks().collect();
-    let first = hunks.first()?;
-    let last = hunks.last().unwrap_or(first);
-    let range = |r: std::ops::Range<usize>| {
-        (r.start < r.end).then_some(LineRange {
-            start: r.start + 1,
-            end: r.end,
+    let mut diff = Diff::compute(Algorithm::Histogram, &input);
+    // Puts an added function on its own lines, not on the end of the one above it.
+    diff.postprocess_lines(&input);
+    let range = |lines: std::ops::Range<u32>| {
+        (lines.start < lines.end).then_some(LineRange {
+            start: lines.start as usize + 1,
+            end: lines.end as usize,
         })
     };
-    Some((
-        range(first.before.start as usize..last.before.end as usize),
-        range(first.after.start as usize..last.after.end as usize),
-    ))
+    let mut changes: Vec<FileChange> = diff
+        .hunks()
+        .map(|hunk| FileChange {
+            path: path.to_owned(),
+            base: range(hunk.before),
+            head: range(hunk.after),
+        })
+        .collect();
+    if changes.is_empty() {
+        changes.push(FileChange {
+            path: path.to_owned(),
+            base: None,
+            head: None,
+        });
+    }
+    changes
 }
 
 #[cfg(test)]
@@ -474,20 +489,46 @@ mod tests {
     use super::*;
     use ix_trace_rs::trace;
 
-    #[test]
-    #[trace("FR-049-AC-1")]
-    fn changed_line_range_spans_first_through_last_hunk() {
-        let (base, head) = line_range("a\nb\nc\nd\n", "a\nB\nc\nD\n").unwrap();
-        assert_eq!(base, Some(LineRange { start: 2, end: 4 }));
-        assert_eq!(head, Some(LineRange { start: 2, end: 4 }));
+    /// The base and head lines of each change from `before` to `after`.
+    fn ranges(before: &str, after: &str) -> Vec<[Option<(usize, usize)>; 2]> {
+        let lines = |range: Option<LineRange>| range.map(|range| (range.start, range.end));
+        line_changes("a.rs", before, after)
+            .into_iter()
+            .map(|change| [lines(change.base), lines(change.head)])
+            .collect()
     }
 
     #[test]
-    #[trace("FR-049-AC-1")]
-    fn deletion_only_hunk_has_no_range_on_the_unchanged_side() {
-        let (base, head) = line_range("a\nb\nc\n", "a\nc\n").unwrap();
-        assert_eq!(base, Some(LineRange { start: 2, end: 2 }));
-        assert_eq!(head, None);
+    #[trace("FR-049-AC-1", "FR-049-AC-23")]
+    fn each_run_of_changed_lines_is_a_change_of_its_own() {
+        assert_eq!(
+            ranges("a\nb\nc\nd\n", "a\nB\nc\nD\n"),
+            [[Some((2, 2)), Some((2, 2))], [Some((4, 4)), Some((4, 4))]]
+        );
+        assert_eq!(
+            ranges("a\nb\nc\nd\n", "a\nc\nD\n"),
+            [[Some((2, 2)), None], [Some((4, 4)), Some((3, 3))]]
+        );
+    }
+
+    #[test]
+    #[trace("FR-049-AC-1", "FR-049-AC-23")]
+    fn a_side_without_the_file_has_no_lines_and_an_empty_file_has_none_at_all() {
+        assert_eq!(ranges("", "a\n\nb\n"), [[None, Some((1, 3))]]);
+        assert_eq!(ranges("a\nb\n", ""), [[Some((1, 2)), None]]);
+        assert_eq!(ranges("", ""), [[None, None]]);
+        assert_eq!(ranges("a\n", "a\n"), [[None, None]]);
+    }
+
+    #[test]
+    #[trace("FR-049-AC-23")]
+    fn an_added_function_does_not_change_the_end_of_the_one_above() {
+        let first = "fn a() {\n    x();\n}\n";
+        let second = "\nfn b() {\n    x();\n}\n";
+        assert_eq!(
+            ranges(first, &format!("{first}{second}")),
+            [[None, Some((4, 7))]]
+        );
     }
 
     #[test]

@@ -46,6 +46,7 @@ pub mod export;
 pub mod extract;
 pub mod fix;
 pub mod impact;
+mod impact_coverage;
 mod impact_dependency;
 mod impact_snapshot;
 mod impact_tags;
@@ -147,22 +148,30 @@ pub fn spec_root_of(scope: &Path) -> anyhow::Result<PathBuf> {
     Ok(root.canonicalize().unwrap_or(root))
 }
 
-/// Print each extraction diagnostic on the diagnostics stream, a warning for
-/// warning severity and an error for error severity.
+/// Print each extraction diagnostic on the diagnostics stream.
 pub fn emit_extraction_diagnostics(ctx: &Ctx, diagnostics: &[quire_rs::symbols::SymbolDiagnostic]) {
-    use quire_rs::symbols::DiagnosticSeverity;
     for d in diagnostics {
-        let message = format!("{}: {}", d.path, d.reason);
-        match d.severity {
-            DiagnosticSeverity::Warning => {
-                ix_cli_kit::streams::Record::warning("SymbolExtraction", &message)
-            }
-            DiagnosticSeverity::Error => {
-                ix_cli_kit::streams::Record::error("SymbolExtraction", &message)
-            }
-        }
-        .emit(ctx.diagnostics);
+        emit_source_diagnostic(ctx, d.severity, &format!("{}: {}", d.path, d.reason));
     }
+}
+
+/// Print one finding about a source file on the diagnostics stream, a warning
+/// for warning severity and an error for error severity.
+pub fn emit_source_diagnostic(
+    ctx: &Ctx,
+    severity: quire_rs::symbols::DiagnosticSeverity,
+    message: &str,
+) {
+    use quire_rs::symbols::DiagnosticSeverity;
+    match severity {
+        DiagnosticSeverity::Warning => {
+            ix_cli_kit::streams::Record::warning("SymbolExtraction", message)
+        }
+        DiagnosticSeverity::Error => {
+            ix_cli_kit::streams::Record::error("SymbolExtraction", message)
+        }
+    }
+    .emit(ctx.diagnostics);
 }
 
 /// Load a closed registry for repeatable `--module <PATH>` arguments

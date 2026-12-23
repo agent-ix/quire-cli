@@ -253,6 +253,7 @@ fn it_impact_json_and_human_reports_required_fields_filters_and_reasons() {
     for field in [
         "base_revision",
         "head_revision",
+        "changed_files",
         "changed_symbols",
         "unmapped_changes",
         "selected_tests",
@@ -272,6 +273,7 @@ fn it_impact_json_and_human_reports_required_fields_filters_and_reasons() {
         .iter()
         .find(|test| test["filter"] == "selected_impact_test")
         .expect("bound test filter");
+    assert_eq!(test["filter_kind"], "rust_test_name", "{test}");
     assert!(test["reasons"].to_string().contains("implemented_id"));
     assert!(report["related_implementations"]
         .to_string()
@@ -280,7 +282,10 @@ fn it_impact_json_and_human_reports_required_fields_filters_and_reasons() {
     let human_run = run(&repo, "human", &[]);
     assert!(human_run.status.success());
     let human = String::from_utf8_lossy(&human_run.stdout);
-    assert!(human.contains("selected_impact_test"), "{human}");
+    assert!(
+        human.contains("(Rust test name: selected_impact_test)"),
+        "{human}"
+    );
     assert!(human.contains("reasons="), "{human}");
     assert!(human.contains("Related implementation"), "{human}");
 }
@@ -308,6 +313,21 @@ fn it_impact_reports_unsupported_source_and_incomplete_status() {
     let human = String::from_utf8_lossy(&human.stdout);
     assert!(human.contains("Selection complete: false"), "{human}");
     assert!(human.contains("UnsupportedSource"), "{human}");
+    assert!(
+        human.contains(
+            "Not analysed src/Changed.java: impact analysis does not read this kind of source file"
+        ),
+        "{human}"
+    );
+    assert!(
+        human.contains("Languages analysed: rust (1 file)\n"),
+        "{human}"
+    );
+    assert_eq!(
+        statuses(&report, "src/Changed.java"),
+        ["uncovered_language"]
+    );
+    assert_eq!(statuses(&report, "src/lib.rs"), ["analyzed", "analyzed"]);
 }
 
 #[test]
@@ -676,7 +696,10 @@ fn it_impact_tag_check_presents_a_missing_link_with_its_symbol_and_reason() {
         human.contains("Missing link: src/lib.rs#missing_link"),
         "{human}"
     );
-    assert!(human.contains("Rust sources only"), "{human}");
+    assert!(
+        human.contains("Tag check scope: the changed files in rust (1 file)\n"),
+        "{human}"
+    );
 }
 
 #[test]
@@ -1208,10 +1231,55 @@ fn it_impact_of_a_subdirectory_is_that_of_the_top() {
 #[trace("FR-049-AC-10")]
 fn it_impact_gate_names_every_source_file_it_does_not_analyse() {
     for name in [
-        "n.cxx", "n.hh", "n.hxx", "n.lean", "n.pyi", "n.java", "n.py", "n.sh", "n.qsl", "n.native",
-        "n.ipp", "n.inl", "n.tpp", "n.tcc", "n.c++", "n.cppm", "N.CXX", "n.adb", "n.ads", "n.f90",
-        "n.F", "n.sv", "n.svh", "n.v", "n.vhd", "n.vhdl", "n.S", "n.asm", "n.cu", "n.cl",
-        "n.groovy", "n.st", "n.scl",
+        "n.cxx",
+        "n.hh",
+        "n.hxx",
+        "n.lean",
+        "n.pyi",
+        "n.java",
+        "n.sh",
+        "n.qsl",
+        "n.native",
+        "n.ipp",
+        "n.inl",
+        "n.tpp",
+        "n.tcc",
+        "n.c++",
+        "n.cppm",
+        "N.CXX",
+        "n.adb",
+        "n.ads",
+        "n.f90",
+        "n.F",
+        "n.sv",
+        "n.svh",
+        "n.v",
+        "n.vhd",
+        "n.vhdl",
+        "n.S",
+        "n.asm",
+        "n.cu",
+        "n.cl",
+        "n.groovy",
+        "n.st",
+        "n.scl",
+        "n.mts",
+        "n.cts",
+        "n.bash",
+        "n.zsh",
+        "n.h++",
+        "n.ixx",
+        "n.inc",
+        "n.bats",
+        "n.robot",
+        "n.resource",
+        "n.feature",
+        "n.story",
+        "n.hurl",
+        "n.slt",
+        "n.phpt",
+        "n.t",
+        "n.test",
     ] {
         let dir = project("");
         commit(dir.path());
@@ -1382,8 +1450,10 @@ fn it_impact_gate_fails_on_a_source_file_it_cannot_extract() {
 fn it_impact_names_an_unchanged_file_it_cannot_read() {
     let dir = project("");
     fs::create_dir_all(dir.path().join("tests")).expect("directory");
-    write(dir.path(), "tests/old.rs", "");
-    append(dir.path(), "tests/old.rs", b"// \xe9\n");
+    for name in ["tests/old.c", "tests/old.rs"] {
+        write(dir.path(), name, "");
+        append(dir.path(), name, b"// \xe9\n");
+    }
     commit(dir.path());
     append(dir.path(), "notes.txt", b"x\n");
     commit(dir.path());
@@ -1394,7 +1464,7 @@ fn it_impact_names_an_unchanged_file_it_cannot_read() {
     assert_eq!(report["selection_complete"], false, "{report}");
     assert_eq!(
         not_analysed(&report),
-        ["notes.txt", "tests/old.rs"],
+        ["notes.txt", "tests/old.c", "tests/old.rs"],
         "{report}"
     );
 }
@@ -1719,4 +1789,793 @@ fn it_impact_refuses_an_invalid_tree_entry_with_three() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(3), "{stderr}");
     assert!(stderr.contains(".git"), "{stderr}");
+}
+
+/// A module that declares both tag relations in every language that impact
+/// analysis covers.
+const EVERY_LANGUAGE: &str = r#"name: impact-fixture
+manifest_version: 1.0.0
+version: 0.0.1
+artifact_types: []
+traceability:
+  trace_targets: []
+  trace_tags:
+    markers:
+    - name: rust-trace
+      language: rust
+      pattern: '#\[trace\(((?:\s*"[^"]*"\s*,?)+)\)\]'
+      template: '#[trace({ids})]'
+    - name: python-trace
+      language: python
+      pattern: '@pytest\.mark\.trace\(((?:\s*"[^"]*"\s*,?)+)\)'
+      template: '@pytest.mark.trace({ids})'
+    - name: typescript-trace
+      language: typescript
+      pattern: '\btrace\(((?:\s*"[^"]*"\s*,?)+)\)'
+      template: 'trace({ids})'
+    - name: c-trace
+      language: c
+      syntax: comment
+      pattern: '//\s*trace:\s*(FR-[0-9]+-AC-[0-9]+)$'
+    - name: cpp-trace
+      language: cpp
+      syntax: comment
+      pattern: '//\s*trace:\s*(FR-[0-9]+-AC-[0-9]+)$'
+    implements:
+    - name: rust-implements
+      language: rust
+      syntax: rust_attribute
+      pattern: '#\[implements\(((?:\s*"[^"]*"\s*,?)+)\)\]'
+      template: '#[implements({ids})]'
+    - name: python-implements
+      language: python
+      syntax: python_decorator
+      pattern: '\A@implements\(((?:\s*"[^"]*"\s*,?)+)\)'
+      template: '@implements({ids})'
+    - name: typescript-implements
+      language: typescript
+      syntax: typescript_wrapper
+      pattern: '\Aimplementing\(((?:\s*"[^"]*"\s*,?)+)\)'
+      template: 'implementing({ids})'
+    - name: c-implements
+      language: c
+      syntax: comment
+      pattern: '//\s*implements:\s*(FR-[0-9]+-AC-[0-9]+)$'
+    - name: cpp-implements
+      language: cpp
+      syntax: comment
+      pattern: '//\s*implements:\s*(FR-[0-9]+-AC-[0-9]+)$'
+"#;
+
+const UNITY_TEST: &str = "#include \"unity.h\"\nvoid setUp(void) {}\nvoid tearDown(void) {}\n\
+     // trace: FR-900-AC-1\nvoid test_lamp(void) {\n  TEST_ASSERT_TRUE(1);\n}\n\
+     int main(void) {\n  UNITY_BEGIN();\n  RUN_TEST(test_lamp);\n  return UNITY_END();\n}\n";
+const GOOGLE_TEST: &str =
+    "#include <gtest/gtest.h>\n\n// trace: FR-900-AC-1\nTEST(Lamp, HasLevel) {}\n";
+const PYTHON_TEST: &str = "@pytest.mark.trace(\"FR-900-AC-1\")\ndef test_lamp():\n    pass\n";
+const TYPESCRIPT_TEST: &str = "it(\"has a level\", () => {\n  trace(\"FR-900-AC-1\");\n});\n";
+const RUST_TEST: &str = "#[trace(\"FR-900-AC-1\")]\n#[test]\nfn lamp_test() {}\n";
+
+/// A project whose module reads the tags of every covered language.
+fn project_of_every_language() -> TempDir {
+    let dir = project("");
+    write(dir.path(), "manifest.yaml", EVERY_LANGUAGE);
+    dir
+}
+
+/// The human report of the last commit, with the tag check.
+fn human_check(repo: &Path) -> String {
+    let output = quire()
+        .args(["impact", "--base", "HEAD~1", "--head", "HEAD"])
+        .args(["--check-tags", "--repo"])
+        .arg(repo)
+        .output()
+        .expect("run quire impact");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// The engine's status of `path` on each side it reports.
+fn statuses<'a>(report: &'a Value, path: &str) -> Vec<&'a str> {
+    report["changed_files"]
+        .as_array()
+        .expect("changed_files")
+        .iter()
+        .filter(|file| file["path"] == path)
+        .map(|file| file["status"].as_str().expect("status"))
+        .collect()
+}
+
+/// `(path, reason)` of each changed path the tag check did not check.
+fn not_checked(report: &Value) -> Vec<(&str, &str)> {
+    report["tag_check"]["not_checked"]
+        .as_array()
+        .expect("tag_check.not_checked")
+        .iter()
+        .map(|entry| {
+            (
+                entry["path"].as_str().expect("path"),
+                entry["reason"].as_str().expect("reason"),
+            )
+        })
+        .collect()
+}
+
+#[test]
+#[trace("FR-049-AC-1", "FR-049-AC-18")]
+fn it_impact_selects_the_tests_of_every_covered_language() {
+    let implementations = [
+        (
+            "src/lamp.h",
+            "// implements: FR-900-AC-1\nstatic inline int level(void) { return V; }\n",
+        ),
+        (
+            "src/lamp.c",
+            "// implements: FR-900-AC-1\nint level(void) { return V; }\n",
+        ),
+        (
+            "src/lamp.hpp",
+            "// implements: FR-900-AC-1\ninline int level() { return V; }\n",
+        ),
+        (
+            "src/lamp.cpp",
+            "// implements: FR-900-AC-1\nint level() { return V; }\n",
+        ),
+        (
+            "src/lamp.py",
+            "@implements(\"FR-900-AC-1\")\ndef level():\n    return V\n",
+        ),
+        (
+            "src/lamp.ts",
+            "export const level = implementing(\"FR-900-AC-1\")(() => V);\n",
+        ),
+        (
+            "src/lamp.rs",
+            "#[implements(\"FR-900-AC-1\")]\npub fn level() -> i32 { V }\n",
+        ),
+    ];
+    for (path, source) in implementations {
+        let dir = project_of_every_language();
+        let root = dir.path();
+        write(root, "tests/lamp.c", UNITY_TEST);
+        write(root, "tests/lamp.cpp", GOOGLE_TEST);
+        write(root, "tests/lamp.rs", RUST_TEST);
+        write(root, "tests/lamp.test.ts", TYPESCRIPT_TEST);
+        write(root, "tests/test_lamp.py", PYTHON_TEST);
+        write(root, path, &source.replace('V', "1"));
+        commit(root);
+        write(root, path, &source.replace('V', "2"));
+        commit(root);
+
+        let (code, report) = gate(root);
+
+        assert_eq!(code, Some(0), "{path} {report}");
+        assert_eq!(report["selection_complete"], true, "{path} {report}");
+        assert_eq!(
+            statuses(&report, path),
+            ["analyzed", "analyzed"],
+            "{report}"
+        );
+        let selected: Vec<(&str, &str, Option<&str>)> = report["selected_tests"]
+            .as_array()
+            .expect("selected_tests")
+            .iter()
+            .map(|test| {
+                (
+                    test["path"].as_str().expect("path"),
+                    test["filter_kind"].as_str().expect("filter_kind"),
+                    test["filter"].as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            selected,
+            [
+                ("tests/lamp.c", "inexpressible", None),
+                ("tests/lamp.cpp", "google_test_name", Some("Lamp.HasLevel")),
+                ("tests/lamp.rs", "rust_test_name", Some("lamp_test")),
+                ("tests/lamp.test.ts", "title_pattern", Some("has a level")),
+                (
+                    "tests/test_lamp.py",
+                    "pytest_node_id",
+                    Some("tests/test_lamp.py::test_lamp")
+                ),
+            ],
+            "{path}"
+        );
+
+        let human = human_check(root);
+        for expected in [
+            "Selected test tests/lamp.c#test_lamp (no filter selects this test: run the whole file)",
+            "Selected test tests/lamp.cpp#Lamp.HasLevel (--gtest_filter=Lamp.HasLevel)",
+            "Selected test tests/lamp.rs#lamp_test (Rust test name: lamp_test)",
+            "Selected test tests/lamp.test.ts#has a level (vitest or jest -t: has a level)",
+            "Selected test tests/test_lamp.py#test_lamp (pytest node id: tests/test_lamp.py::test_lamp)",
+            "Tag check: no findings",
+        ] {
+            assert!(human.contains(expected), "{path} {expected}: {human}");
+        }
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-19")]
+fn it_impact_gate_fails_on_a_tag_that_names_no_requirement_in_every_covered_language() {
+    let c_code = "// implements: FR-900-AC-1\nint level(void) {\n  return 1;\n}\n";
+    let cases = [
+        ("tests/lamp.c", UNITY_TEST, "c", "test_lamp"),
+        ("tests/lamp.cpp", GOOGLE_TEST, "cpp", "Lamp.HasLevel"),
+        ("tests/lamp.cc", GOOGLE_TEST, "cpp", "Lamp.HasLevel"),
+        (
+            "tests/lamp.test.ts",
+            TYPESCRIPT_TEST,
+            "typescript",
+            "has a level",
+        ),
+        ("tests/test_lamp.py", PYTHON_TEST, "python", "test_lamp"),
+        ("tests/lamp.rs", RUST_TEST, "rust", "lamp_test"),
+        ("src/lamp.c", c_code, "c", "level"),
+        ("src/lamp.h", c_code, "c", "level"),
+        ("src/lamp.cxx", c_code, "cpp", "level"),
+        ("src/lamp.hh", c_code, "cpp", "level"),
+        ("src/lamp.hpp", c_code, "cpp", "level"),
+        ("src/lamp.hxx", c_code, "cpp", "level"),
+    ];
+    for (path, source, language, symbol) in cases {
+        let gate_with = |id: &str| {
+            let dir = project_of_every_language();
+            commit(dir.path());
+            write(dir.path(), path, &source.replace("FR-900-AC-1", id));
+            commit(dir.path());
+            let (code, report) = gate(dir.path());
+            (code, report, human_check(dir.path()))
+        };
+
+        let (code, report, human) = gate_with("FR-999-AC-1");
+        assert_eq!(code, Some(1), "{path} {report}");
+        let entries = report["tag_check"]["entries"].as_array().expect("entries");
+        let entry = only_kind(entries, "invalid_id");
+        assert_eq!(entry["trace_id"], "FR-999-AC-1", "{path} {entry}");
+        assert_eq!(entry["path"], path, "{entry}");
+        assert_eq!(entry["symbol"], symbol, "{path} {entry}");
+        assert!(
+            human.contains(&format!("Invalid id: FR-999-AC-1 in {path}")),
+            "{human}"
+        );
+
+        let (code, report, human) = gate_with("FR-900-AC-1");
+        assert_eq!(code, Some(0), "{path} {report}");
+        assert_eq!(not_checked(&report), [], "{path}");
+        assert!(
+            human.contains(&format!(
+                "Tag check scope: the changed files in {language} (1 file)\n"
+            )),
+            "{path} {human}"
+        );
+        assert!(human.contains("Tag check: no findings\n"), "{path} {human}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-4", "FR-049-AC-20")]
+fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
+    let dir = project_of_every_language();
+    commit(dir.path());
+    write(dir.path(), "src/Changed.java", "final class Changed {}\n");
+    write(dir.path(), "tools/deploy.sh", "exit 0\n");
+    commit(dir.path());
+    let unchecked = [
+        (
+            "src/Changed.java",
+            "impact analysis does not read this kind of source file",
+        ),
+        (
+            "tools/deploy.sh",
+            "impact analysis does not cover shell source",
+        ),
+    ];
+
+    let (code, report) = gate(dir.path());
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(not_checked(&report), unchecked, "{report}");
+    assert_eq!(
+        report["tag_check"]["coverage"], "no changed source file",
+        "{report}"
+    );
+    let human = human_check(dir.path());
+    assert!(human.contains("Languages analysed: none\n"), "{human}");
+    for (path, reason) in unchecked {
+        let line = format!("Tag check: not checked {path}: {reason}\n");
+        assert!(human.contains(&line), "{line}: {human}");
+    }
+    assert!(!human.contains("no findings"), "{human}");
+    assert!(!human.contains("nothing found"), "{human}");
+
+    // Beside a checked file the unchecked ones are still named.
+    write(dir.path(), "src/Changed.java", "final class Changed2 {}\n");
+    write(
+        dir.path(),
+        "src/lib.rs",
+        &LINKED.replace("_v = 1", "_v = 2"),
+    );
+    commit(dir.path());
+    let human = human_check(dir.path());
+    assert!(
+        human.contains("Languages analysed: rust (1 file)\n"),
+        "{human}"
+    );
+    assert!(
+        human.contains("Tag check: not checked src/Changed.java: "),
+        "{human}"
+    );
+    assert!(
+        human.contains("Tag check: nothing found in the other changed source files\n"),
+        "{human}"
+    );
+    assert!(!human.contains("no findings"), "{human}");
+}
+
+#[test]
+#[trace("FR-049-AC-4", "FR-049-AC-9", "FR-049-AC-20")]
+fn it_impact_names_a_file_that_was_read_only_in_part() {
+    for (path, source, expected) in [
+        (
+            "src/lamp.c",
+            "// implements: FR-900-AC-1\nint level(void) {\n  int x = ;\n  return 1;\n}\n",
+            "",
+        ),
+        // Without the include of its framework this is no test.
+        (
+            "tests/lamp.cpp",
+            "// trace: FR-900-AC-1\nTEST(Lamp, HasLevel) {}\n",
+            "uncounted-test",
+        ),
+    ] {
+        let dir = project_of_every_language();
+        commit(dir.path());
+        write(dir.path(), path, source);
+        commit(dir.path());
+
+        let (code, report) = gate(dir.path());
+
+        assert_eq!(code, Some(1), "{path} {report}");
+        assert_eq!(report["selection_complete"], false, "{path} {report}");
+        assert_eq!(statuses(&report, path), ["partly_analyzed"], "{report}");
+        assert_eq!(not_analysed(&report), [path], "{report}");
+        let gaps = not_checked(&report);
+        assert_eq!(gaps.len(), 1, "{report}");
+        let (_, reason) = gaps[0];
+        assert!(
+            reason.starts_with("only a part was read in the head revision: "),
+            "{reason}"
+        );
+        assert!(reason.contains(expected), "{path} {reason}");
+        let human = human_check(dir.path());
+        assert!(
+            human.contains(&format!("Not analysed {path}: only a part was read")),
+            "{human}"
+        );
+        assert!(human.contains("Languages analysed: none\n"), "{human}");
+        assert!(!human.contains("no findings"), "{human}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-20")]
+fn it_impact_gate_fails_on_a_language_whose_tags_the_model_does_not_declare() {
+    for (path, source) in [
+        ("tests/test_lamp.py", PYTHON_TEST),
+        ("src/settings.py", "LEVEL = 1\n"),
+    ] {
+        // The module of `project` declares Rust forms only.
+        let dir = project("");
+        commit(dir.path());
+        write(dir.path(), path, source);
+        commit(dir.path());
+
+        let (code, report) = gate(dir.path());
+
+        assert_eq!(code, Some(1), "{path} {report}");
+        assert!(not_analysed(&report).is_empty(), "{path} {report}");
+        assert_eq!(
+            not_checked(&report),
+            [(
+                path,
+                "the traceability model declares no verifies and no implements tag form for python"
+            )],
+            "{report}"
+        );
+        let human = human_check(dir.path());
+        assert!(
+            human.contains("Languages analysed: python (1 file)\n"),
+            "{human}"
+        );
+        assert!(!human.contains("no findings"), "{human}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-3", "FR-049-AC-21")]
+fn it_impact_says_that_callers_were_not_searched_outside_rust() {
+    let dir = project_of_every_language();
+    commit(dir.path());
+    write(dir.path(), "src/lamp.c", "int level(void) { return 1; }\n");
+    commit(dir.path());
+
+    let output = quire()
+        .args(["impact", "--base", "HEAD~1", "--head", "HEAD"])
+        .args(["--caller-depth", "2", "--repo"])
+        .arg(dir.path())
+        .output()
+        .expect("run quire impact");
+
+    let human = String::from_utf8_lossy(&output.stdout);
+    assert!(human.contains("Selection complete: false\n"), "{human}");
+    assert!(
+        human.contains(
+            "Caller search src/lamp.c#level: not searched, callers are followed in Rust source only\n"
+        ),
+        "{human}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-14", "FR-049-AC-22")]
+fn it_impact_names_an_upstream_file_in_another_language_than_rust() {
+    let upstream = project("");
+    let root = upstream.path();
+    let old = commit(root);
+    write(root, "src/lamp.c", "int level(void) { return 1; }\n");
+    let new = commit(root);
+
+    let movement = movement(root, &old, &new);
+
+    assert_eq!(
+        movement["not_analysed"],
+        serde_json::json!([{
+            "path": "src/lamp.c",
+            "reason": "dependency moves are analysed in Rust source only",
+        }]),
+        "{movement}"
+    );
+    assert_eq!(movement["unresolved"], true, "{movement}");
+}
+
+#[test]
+#[trace("FR-049-AC-22")]
+fn it_impact_leaves_a_move_unresolved_when_a_local_file_is_not_rust() {
+    let mut fixture = dependency_fixture();
+    let unresolved = |fixture: &DependencyFixture| {
+        let output = run_with(&fixture.updated_repo, "json", &dependency_args(fixture));
+        let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
+        report["dependency_moves"][0]["unresolved"].clone()
+    };
+    assert_eq!(unresolved(&fixture), false);
+
+    let root = fixture.updated_repo.dir.path();
+    write(root, "tests/test_adapter.py", PYTHON_TEST);
+    let head = commit(root);
+    fixture.updated_repo.head = head;
+
+    assert_eq!(unresolved(&fixture), true);
+}
+
+#[test]
+#[trace("FR-049-AC-18")]
+fn it_impact_names_the_options_of_each_kind_of_cpp_test() {
+    let dir = project_of_every_language();
+    commit(dir.path());
+    write(
+        dir.path(),
+        "tests/google.cpp",
+        "#include <gtest/gtest.h>\nTEST(Lamp, DISABLED_Old) {}\nTEST_P(Rows, Adds) {}\n",
+    );
+    write(
+        dir.path(),
+        "tests/group.cpp",
+        "#include \"CppUTest/TestHarness.h\"\nTEST(Group, Runs) {}\n",
+    );
+    commit(dir.path());
+
+    let (_, report) = gate(dir.path());
+    let filters: Vec<(&str, &str)> = report["selected_tests"]
+        .as_array()
+        .expect("selected_tests")
+        .iter()
+        .map(|test| {
+            (
+                test["filter_kind"].as_str().expect("filter_kind"),
+                test["filter"].as_str().expect("filter"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        filters,
+        [
+            ("disabled_google_test_name", "Lamp.DISABLED_Old"),
+            ("google_test_name", "*Rows.Adds/*"),
+            ("cpputest_arguments", "-sg Group -sn Runs"),
+        ],
+        "{report}"
+    );
+    let human = human_check(dir.path());
+    for expected in [
+        "google.cpp#Lamp.DISABLED_Old (--gtest_also_run_disabled_tests --gtest_filter=Lamp.DISABLED_Old)",
+        "google.cpp#Rows.Adds (--gtest_filter='*Rows.Adds/*')",
+        "group.cpp#Group.Runs (arguments of its CppUTest program: -sg Group -sn Runs)",
+    ] {
+        assert!(human.contains(expected), "{expected}: {human}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-1", "FR-049-AC-23")]
+fn it_impact_leaves_what_stands_between_two_edits_unchanged() {
+    let dir = project("");
+    let source = "#[implements(\"FR-900-AC-1\")]\npub fn first() -> i32 { V }\n\n\
+                  pub fn between() {}\n\n\
+                  #[implements(\"FR-900-AC-1\")]\npub fn last() -> i32 { V }\n";
+    write(dir.path(), "src/lib.rs", &source.replace('V', "1"));
+    commit(dir.path());
+    write(dir.path(), "src/lib.rs", &source.replace('V', "2"));
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], true, "{report}");
+    assert_eq!(report["unmapped_changes"], serde_json::json!([]));
+    let mut changed: Vec<&str> = report["changed_symbols"]
+        .as_array()
+        .expect("changed_symbols")
+        .iter()
+        .map(|symbol| symbol["name"].as_str().expect("name"))
+        .collect();
+    changed.dedup();
+    assert_eq!(changed, ["first", "last"], "{report}");
+}
+
+#[test]
+#[trace("FR-049-AC-5", "FR-049-AC-23")]
+fn it_impact_tag_check_has_one_missing_link_for_a_symbol_changed_in_two_places() {
+    let dir = project("");
+    let source = "pub fn nolink() {\n    let _a = V;\n    let _b = 0;\n    let _c = V;\n}\n";
+    write(dir.path(), "src/lib.rs", &source.replace('V', "1"));
+    commit(dir.path());
+    write(dir.path(), "src/lib.rs", &source.replace('V', "2"));
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(1), "{report}");
+    let entries = report["tag_check"]["entries"].as_array().expect("entries");
+    let entry = only_kind(entries, "missing_link");
+    assert_eq!(entry["symbol"], "nolink", "{entry}");
+    assert_eq!(entry["lines"], serde_json::json!({"start": 2, "end": 4}));
+}
+
+#[test]
+#[trace("FR-049-AC-23")]
+fn it_impact_finds_no_changed_line_in_an_empty_file_or_a_mode_change() {
+    let dir = project_of_every_language();
+    let root = dir.path();
+    git(root, &["config", "core.fileMode", "false"]);
+    commit(root);
+    write(root, "src/__init__.py", "");
+    git(root, &["update-index", "--chmod=+x", "src/lib.rs"]);
+    commit(root);
+
+    let (code, report) = gate(root);
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], true, "{report}");
+    assert_eq!(statuses(&report, "src/__init__.py"), ["analyzed"]);
+    assert_eq!(statuses(&report, "src/lib.rs"), ["analyzed", "analyzed"]);
+    for empty in ["changed_symbols", "unmapped_changes", "selected_tests"] {
+        assert_eq!(report[empty], serde_json::json!([]), "{empty} {report}");
+    }
+}
+
+/// The gate and the human report of a change of the linked function of `project`,
+/// beside the unchanged file `path`.
+fn beside(dir: &TempDir, path: &str, contents: &[u8]) -> (Value, String) {
+    let root = dir.path();
+    write(root, path, "");
+    append(root, path, contents);
+    commit(root);
+    write(root, "src/lib.rs", &LINKED.replace("_v = 1", "_v = 2"));
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(0), "{path} {report}");
+    assert_eq!(not_checked(&report), [], "{path} {report}");
+    assert_eq!(report["tag_check"]["entries"], serde_json::json!([]));
+    (report, human_check(root))
+}
+
+#[test]
+#[trace("FR-049-AC-3", "FR-049-AC-24")]
+fn it_impact_names_the_test_tags_that_were_not_read() {
+    let tagged = b"#[test]\n#[ix_trace_rs::trace(\"FR-900-AC-1\")]\nfn lamp_test() {}\n";
+    let (report, human) = beside(&project(""), "tests/lamp.rs", tagged);
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert!(
+        human.contains(
+            "Unread test tag: FR-900-AC-1 at tests/lamp.rs:2 in lamp_test: \
+             the test could be missing from the selection\n"
+        ),
+        "{human}"
+    );
+
+    // The module of `project` declares Rust forms only.
+    let test = b"def test_lamp():\n    pass\n";
+    let (report, human) = beside(&project(""), "tests/test_lamp.py", test);
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert!(
+        human.contains(
+            "Unread test tags: the traceability model declares no verifies tag form for python: \
+             tests in it could be missing from the selection\n"
+        ),
+        "{human}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-16", "FR-049-AC-24")]
+fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
+    let shell = "unchanged, and it names an id that the selection looks up: \
+                 impact analysis does not cover shell source";
+    let unread = "unchanged, and it names an id that the selection looks up: \
+                      impact analysis does not read this kind of source file";
+    let cases: [(&str, &[u8], &str); 9] = [
+        ("tests/lamp.sh", b"# FR-900-AC-1\n", shell),
+        ("tests/old.sh", b"# \xe9 FR-900-AC-1\n", shell),
+        ("tests/lamp.test.js", b"// FR-900-AC-1\n", unread),
+        ("tests/LampTest.java", b"// fr_900_ac_1\n", unread),
+        ("tests/run", b"#!/bin/sh\n# FR-900-AC-1\n", unread),
+        ("tests/lamp.bats", b"# FR-900-AC-1\n", unread),
+        ("tests/lamp.robot", b"[Tags]  FR-900-AC-1\n", unread),
+        ("tests/lamp.feature", b"@FR-900-AC-1\nFeature: x\n", unread),
+        ("tests/lamp.test.mts", b"// FR-900-AC-1\n", unread),
+    ];
+    for (path, contents, reason) in cases {
+        let (report, human) = beside(&project(""), path, contents);
+        assert_eq!(report["selection_complete"], false, "{path} {report}");
+        assert_eq!(
+            report["not_analysed"],
+            serde_json::json!([{"path": path, "reason": reason}]),
+            "{path}"
+        );
+        assert!(
+            human.contains(&format!("Not analysed {path}: {reason}\n")),
+            "{human}"
+        );
+    }
+
+    let others: [(&str, &[u8]); 2] = [
+        ("tests/old.sh", b"# \xe9 FR-900-AC-10\n"),
+        ("tests/rows.yaml", b"id: FR-900-AC-1\n"),
+    ];
+    for (path, contents) in others {
+        let (report, _) = beside(&project(""), path, contents);
+        assert_eq!(report["selection_complete"], true, "{path} {report}");
+        assert!(not_analysed(&report).is_empty(), "{path} {report}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-25")]
+fn it_impact_selects_the_tests_that_run_a_changed_fixture() {
+    let dir = project_of_every_language();
+    let source = "class TestLamp:\n    def setup_method(self):\n        self.n = V\n\n    \
+                  def test_level(self):\n        assert self.n\n\ndef test_other():\n    pass\n";
+    let path = "tests/test_lamp.py";
+    write(dir.path(), path, &source.replace('V', "1"));
+    commit(dir.path());
+    write(dir.path(), path, &source.replace('V', "2"));
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(shared_test_code(&report), ["TestLamp.test_level"]);
+    // Another class can run the fixture, which is no error of a tag.
+    assert_eq!(report["selection_complete"], false, "{report}");
+    let findings = report["findings"].as_array().expect("findings");
+    assert!(!findings.is_empty(), "{report}");
+    for finding in findings {
+        assert_eq!(finding["kind"], "shared_test_code_changed", "{report}");
+        assert_eq!(finding["symbol"], "TestLamp", "{report}");
+    }
+    assert_eq!(report["tag_check"]["entries"], serde_json::json!([]));
+    let human = human_check(dir.path());
+    let line = "Shared test code changed: tests/test_lamp.py#TestLamp: \
+                run the whole suite, tests that are not selected could use it\n";
+    assert_eq!(human.matches(line).count(), 1, "{human}");
+    assert!(human.contains("Tag check: no findings\n"), "{human}");
+}
+
+/// The tests that the report selects because shared test code changed.
+fn shared_test_code(report: &Value) -> Vec<&str> {
+    report["selected_tests"]
+        .as_array()
+        .expect("selected_tests")
+        .iter()
+        .filter(|test| test["reasons"][0]["kind"] == "shared_test_code")
+        .map(|test| test["name"].as_str().expect("name"))
+        .collect()
+}
+
+#[test]
+#[trace("FR-049-AC-25")]
+fn it_impact_is_complete_for_a_hook_of_a_block_that_shows_all_its_tests() {
+    let dir = project_of_every_language();
+    let source = "describe(\"lamp\", () => {\n  beforeEach(() => reset(V));\n\n  \
+                  it(\"has a level\", () => {});\n});\n";
+    let path = "tests/lamp.test.ts";
+    write(dir.path(), path, &source.replace('V', "1"));
+    commit(dir.path());
+    write(dir.path(), path, &source.replace('V', "2"));
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(shared_test_code(&report), ["has a level"], "{report}");
+    assert_eq!(report["selection_complete"], true, "{report}");
+    assert!(!human_check(dir.path()).contains("run the whole suite"));
+}
+
+#[test]
+#[trace("FR-049-AC-3", "FR-049-AC-25")]
+fn it_impact_shows_an_unmapped_line_inside_a_namespace() {
+    let dir = project_of_every_language();
+    let source = "namespace lamp {\nconstexpr int kLevel = V;\n// implements: FR-900-AC-1\n\
+                  int level() { return kLevel; }\n}\n";
+    let path = "src/lamp.cpp";
+    write(dir.path(), path, &source.replace('V', "1"));
+    commit(dir.path());
+    write(dir.path(), path, &source.replace('V', "2"));
+    commit(dir.path());
+
+    let (_, report) = gate(dir.path());
+
+    assert_eq!(report["selection_complete"], false, "{report}");
+    let line = serde_json::json!({"start": 2, "end": 2});
+    assert_eq!(
+        report["unmapped_changes"],
+        serde_json::json!([
+            {"path": path, "side": "base", "lines": line},
+            {"path": path, "side": "head", "lines": line},
+        ])
+    );
+    let human = human_check(dir.path());
+    assert!(
+        human.contains("Unmapped src/lamp.cpp Head lines 2-2\n"),
+        "{human}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-20", "FR-049-AC-26")]
+fn it_impact_gate_fails_when_a_deletion_leaves_a_file_it_cannot_read_in_full() {
+    let dir = project_of_every_language();
+    let path = "tests/lamp.cpp";
+    write(dir.path(), path, GOOGLE_TEST);
+    commit(dir.path());
+    let without_include = GOOGLE_TEST.replacen("#include <gtest/gtest.h>\n", "", 1);
+    write(dir.path(), path, &without_include);
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(statuses(&report, path), ["analyzed", "partly_analyzed"]);
+    let gaps = not_checked(&report);
+    assert_eq!(gaps.len(), 1, "{report}");
+    assert_eq!(gaps[0].0, path, "{report}");
+    assert!(!human_check(dir.path()).contains("no findings"));
 }

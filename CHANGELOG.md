@@ -13,6 +13,23 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 - The `quire selftest --run` record carries `expectedTests`, every test the
   binary ships, also when `--case` picks some (PLAT-2719, FR-047).
+- `quire impact` analyses TypeScript (`.ts`, `.tsx`), Python (`.py`), C and C++ as
+  well as Rust (PLAT-2528, FR-049). A change in one language selects the tests in
+  the others that verify the same id, and `--check-tags` reports a tag that names no
+  requirement in each of them. Such a change was only listed as not analysed before.
+- The JSON report has `changed_files`, with the language and the analysis status of
+  each changed source file on each side, and `tag_check.not_checked`, the changed
+  source that was not checked for requirement links, each with its reason. The human
+  report names the languages it analysed.
+- `quire impact` names each test tag it could not read for an id of the change, each
+  language whose test tags the module does not declare, and each unchanged source file
+  in a language it does not read that names such an id. The selection is then
+  incomplete. A change of a fixture, suite or hook selects the tests found to run it
+  (`shared_test_code`), and says to run the whole suite when others could use it.
+- `quire impact` counts more endings as source it does not read (FR-049 has the list):
+  test files such as `.bats`, `.robot` and `.feature`, C++ modules, `.h++` and `.inc`
+  among them. A changed one is listed as not analysed and fails
+  `--fail-on-tag-findings`.
 
 ### Changed
 
@@ -42,6 +59,29 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
     `unnamed-declaration` warning and is not listed, a pure virtual destructor
     is not listed, and operators and destructors inside a function body give a
     `definition-in-body` warning.
+- `quire impact` treats each edit of a file on its own. Before, everything between the
+  first and the last edit counted as changed, so that untouched functions were reported
+  as changed, selected tests and failed `--fail-on-tag-findings`. An added empty file and
+  a change of the file mode have no changed lines. `tag_check` has one `missing_link`
+  entry for each symbol.
+- The engine then moves to quire-rs `80511330`, which brings change impact analysis
+  beyond Rust, reads every table of a section, names repeated frontmatter keys
+  (PLAT-2873, PLAT-2901), names an unnamed typedef struct, union or enum after its
+  typedef (PLAT-2832) and gives the reason a clause does not apply (PLAT-2669).
+- **JSON output:** a selected test has a `filter_kind`. `filter` is for the runner of
+  the test's own language, and is absent when no filter selects the test. Disabled
+  GoogleTest tests and CppUTest tests have kinds of their own. A caller
+  search has a `status`: callers are followed in Rust source only.
+- The tag check says `not checked` for each changed source file it did not check, and
+  no longer says `no findings` beside one. `tag_check.coverage` names the languages of
+  the files that were checked.
+- **Exit code of `--fail-on-tag-findings` (minor):** it exits 1 for a changed file of
+  which only a part could be read, and for one in whose language the module declares
+  no form of a tag relation. It also fails for a changed Rust test with a tag that
+  names no requirement. It passes for a TypeScript, Python, C or C++ change whose tags
+  are right, which failed as not analysed before.
+- An unchanged file that is not UTF-8 makes the selection incomplete in every language
+  that impact analysis covers, not only in Rust.
 
 ### Fixed
 
@@ -72,6 +112,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   and `export-subst` no longer change them, and `tar` is no longer needed.
 - `quire impact` exits 3, not 4, for an unknown revision, two revisions naming
   one commit, or a `--repo` that is no Git repository.
+- `quire symbols` prints every diagnostic of its report on stderr in the human and TSV
+  forms too, including those that only binding finds (PLAT-2760, FR-019).
 
 ## [0.59.0] — 2026-12-22
 
