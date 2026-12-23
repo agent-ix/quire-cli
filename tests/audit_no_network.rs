@@ -11,7 +11,8 @@
 //! the file and binds to no symbol (agent-ix/quire-cli#43).
 //!
 //! `strace` is Linux-only. Every audit here fails if it is absent or does not
-//! trace: a run that observed nothing verifies nothing.
+//! trace: a run that observed nothing verifies nothing. The audit of every
+//! command also needs `engineering-assurance` on `PATH`, which `export` runs.
 
 #![cfg(target_os = "linux")]
 
@@ -37,6 +38,18 @@ fn require_strace() {
     assert!(
         available,
         "this network audit needs `strace` on PATH; install it, the audit cannot pass without it"
+    );
+}
+
+/// `export` converts through the real `engineering-assurance`.
+fn require_engineering_assurance() {
+    let available = Command::new("engineering-assurance")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    assert!(
+        available,
+        "the `export` happy path needs `engineering-assurance` on PATH; install it"
     );
 }
 
@@ -426,11 +439,13 @@ fn world() -> TempDir {
 }
 
 /// NFR-004-AC-2: every command, on a run that succeeds, makes no `socket()`
-/// call, and neither does a program it starts.
+/// call but a local (`AF_UNIX`) one, and neither does a program it starts.
+/// glibc opens such a socket to look up a user name, as `git` does.
 #[trace("NFR-004-AC-2", "NFR-004-M-2")]
 #[test]
 fn no_command_makes_a_socket_call() {
     require_strace();
+    require_engineering_assurance();
     let covered: Vec<&str> = HAPPY_PATHS.iter().map(|(command, _)| *command).collect();
     assert_eq!(
         common::commands(),
@@ -463,9 +478,13 @@ fn no_command_makes_a_socket_call() {
         );
         let trace = std::fs::read_to_string(&trace).expect("trace");
         assert_traced(&trace);
+        let network: Vec<&str> = trace
+            .lines()
+            .filter(|line| line.contains("socket(") && !line.contains("socket(AF_UNIX"))
+            .collect();
         assert!(
-            !trace.contains("socket("),
-            "`{command}` made a socket call:\n{trace}"
+            network.is_empty(),
+            "`{command}` made a network socket call: {network:#?}\n{trace}"
         );
     }
 }
