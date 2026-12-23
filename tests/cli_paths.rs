@@ -97,11 +97,11 @@ fn every_module_and_out_argument_refuses_a_parent_directory() {
         "schema FR --module ../m",
         "extract ../d.md --module ../m",
         "properties ../d.md --module ../m",
-        "coverage --scope . --module ../m",
-        "matrix --scope . --module ../m",
-        "symbols --scope . --module ../m",
-        "relations --scope . --module ../m",
-        "trace --id FR-001-AC-1 --scope . --module ../m",
+        "coverage --scope {w} --module ../m",
+        "matrix --scope {w} --module ../m",
+        "symbols --scope {w} --module ../m",
+        "relations --scope {w} --module ../m",
+        "trace --id FR-001-AC-1 --scope {w} --module ../m",
         "assurance --module ../m --expect-module a@1.0.0",
         "clauses evaluate --module ../m --authority a --set s --version 1",
         "publish-check --module ../m",
@@ -137,6 +137,30 @@ fn an_input_that_cannot_be_read_as_text_exits_three_in_every_command() {
     }
 }
 
+const GAP_MODULE: &str = r"name: m
+artifact_types:
+- name: TestMatrix
+traceability:
+  trace_targets:
+  - name: case
+    archetype: TestMatrix
+    section: Cases
+    id_column: ID
+  document_references:
+  - name: traces-to
+    archetype: TestMatrix
+    section: Cases
+    column: Traces To
+    row_id_column: ID
+    pattern: '(TC-\d+)'
+    targets: [case]
+  status:
+    column: Status
+    complete: [done]
+";
+const GAP_MATRIX: &str = "---\nid: TM-001\ntype: TestMatrix\n---\n## Cases\n\n\
+    | ID | Traces To | Status |\n|----|-----------|--------|\n| TC-001 | TC-001 | done |\n";
+
 #[trace("FR-007-AC-11")]
 #[test]
 fn a_finding_exits_one_in_every_command_that_reports_it() {
@@ -148,11 +172,16 @@ fn a_finding_exits_one_in_every_command_that_reports_it() {
         "---\nid: FR-002\ntype: FR\n---\nSee FR-001 here.\n",
     )
     .expect("document");
+    // A matrix row claiming `done` with no test behind it.
+    fs::create_dir_all(above.join("gap/spec")).expect("directory");
+    fs::create_dir_all(above.join("gap/m")).expect("directory");
+    fs::write(above.join("gap/m/manifest.yaml"), GAP_MODULE).expect("module");
+    fs::write(above.join("gap/spec/tests.md"), GAP_MATRIX).expect("matrix");
     for args in [
-        "coverage --scope .. --module {f}/assurance/module --strict",
-        "matrix --scope .. --module {f}/assurance/module --strict",
+        "coverage --scope {w}/gap --module {w}/gap/m --strict",
+        "matrix --scope {w} --module {f}/assurance/module --strict",
         "properties ../untyped.md --module {m}",
-        "fix --scope ..",
+        "fix --scope {w}",
     ] {
         let (code, stderr) = work.run(args, None);
         assert_eq!(code, Some(1), "{args}: {stderr}");
@@ -172,9 +201,9 @@ fn a_failed_output_write_exits_four_in_every_command_that_prints() {
         "extract {f}/extract-mod/sample.md --module {f}/extract-mod",
         "properties ../d.md --module {m} --json",
         "schema FR --module {m}",
-        "coverage --scope .. --module {f}/assurance/module",
-        "matrix --scope .. --module {f}/assurance/module",
-        "symbols --scope ..",
+        "coverage --scope {w} --module {f}/assurance/module",
+        "matrix --scope {w} --module {f}/assurance/module",
+        "symbols --scope {f}/assurance/scope --json",
         "assurance --scope {f}/assurance/scope --module {f}/assurance/module --expect-module assurance-fixture@1.2.3 --expect-schema assurance-fixture/FR --expect-schema assurance-fixture/NFR --expect-schema assurance-fixture/StR",
         "selftest --list",
     ] {
