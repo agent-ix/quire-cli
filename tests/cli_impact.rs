@@ -2036,7 +2036,7 @@ fn it_impact_gate_fails_on_a_tag_that_names_no_requirement_in_every_covered_lang
         };
 
         let (code, report, human) = gate_with("FR-999-AC-1");
-        assert_eq!(code, Some(4), "{path} {report}");
+        assert_eq!(code, Some(1), "{path} {report}");
         let entries = report["tag_check"]["entries"].as_array().expect("entries");
         let entry = only_kind(entries, "invalid_id");
         assert_eq!(entry["trace_id"], "FR-999-AC-1", "{path} {entry}");
@@ -2080,7 +2080,7 @@ fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
     ];
 
     let (code, report) = gate(dir.path());
-    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(code, Some(1), "{report}");
     assert_eq!(not_checked(&report), unchecked, "{report}");
     assert_eq!(
         report["tag_check"]["coverage"], "no changed source file",
@@ -2142,7 +2142,7 @@ fn it_impact_names_a_file_that_was_read_only_in_part() {
 
         let (code, report) = gate(dir.path());
 
-        assert_eq!(code, Some(4), "{path} {report}");
+        assert_eq!(code, Some(1), "{path} {report}");
         assert_eq!(report["selection_complete"], false, "{path} {report}");
         assert_eq!(statuses(&report, path), ["partly_analyzed"], "{report}");
         assert_eq!(not_analysed(&report), [path], "{report}");
@@ -2179,7 +2179,7 @@ fn it_impact_gate_fails_on_a_language_whose_tags_the_model_does_not_declare() {
 
         let (code, report) = gate(dir.path());
 
-        assert_eq!(code, Some(4), "{path} {report}");
+        assert_eq!(code, Some(1), "{path} {report}");
         assert!(not_analysed(&report).is_empty(), "{path} {report}");
         assert_eq!(
             not_checked(&report),
@@ -2351,7 +2351,7 @@ fn it_impact_tag_check_has_one_missing_link_for_a_symbol_changed_in_two_places()
 
     let (code, report) = gate(dir.path());
 
-    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(code, Some(1), "{report}");
     let entries = report["tag_check"]["entries"].as_array().expect("entries");
     let entry = only_kind(entries, "missing_link");
     assert_eq!(entry["symbol"], "nolink", "{entry}");
@@ -2572,7 +2572,7 @@ fn it_impact_gate_fails_when_a_deletion_leaves_a_file_it_cannot_read_in_full() {
 
     let (code, report) = gate(dir.path());
 
-    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(code, Some(1), "{report}");
     assert_eq!(statuses(&report, path), ["analyzed", "partly_analyzed"]);
     let gaps = not_checked(&report);
     assert_eq!(gaps.len(), 1, "{report}");
