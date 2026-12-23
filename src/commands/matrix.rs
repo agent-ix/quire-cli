@@ -10,6 +10,8 @@
 //! The rendering is a view, never an artifact: it goes to stdout and nowhere
 //! else. There is no output-path flag and no write anywhere under the scope.
 
+use std::collections::BTreeSet;
+
 use anyhow::Context;
 use clap::Parser;
 use ix_trace_rs::implements;
@@ -22,7 +24,7 @@ use serde::Serialize;
 use crate::commands::corpus_input::{parse_repo, Corpus, RepoArg};
 use crate::commands::coverage::{tsv_cell, Target};
 use crate::commands::matrix_design as design;
-use crate::commands::Ctx;
+use crate::commands::{unread, Ctx};
 
 #[derive(Debug, Parser)]
 pub struct Args {
@@ -164,7 +166,11 @@ fn compute_matrix(
     corpus: &Corpus,
     registry: &quire_rs::Registry,
     repo_identities: &[RepoArg],
-) -> anyhow::Result<(DesignMatrix, Vec<ParentedTargetGroupProjection>)> {
+) -> anyhow::Result<(
+    DesignMatrix,
+    Vec<ParentedTargetGroupProjection>,
+    BTreeSet<&'static str>,
+)> {
     let mut reports = Vec::with_capacity(corpus.members.len());
     for member in &corpus.members {
         let report = super::coverage::compute_report_over_for_matrix(
@@ -184,8 +190,10 @@ fn compute_matrix(
         .map(|(member, report)| RelationReportMember {
             root: &member.root,
             matrix: &report.coverage_matrix,
+            unread_sources: &report.unread_sources,
         })
         .collect();
+    let left_out = reports.iter().flat_map(unread::left_out).collect();
     let mut parented_target_groups = Vec::new();
     for (index, report) in reports.iter().enumerate() {
         let repo = if repo_identities.len() > 1 {
@@ -202,7 +210,7 @@ fn compute_matrix(
     }
     let matrix =
         design_matrix(&corpus.spec, registry, &inputs).map_err(|e| invalid_error!("{e}"))?;
-    Ok((matrix, parented_target_groups))
+    Ok((matrix, parented_target_groups, left_out))
 }
 
 #[implements("FR-043-AC-28", "FR-043-AC-29")]
@@ -261,6 +269,7 @@ fn compute_matrix(
 #[implements("FR-043-AC-9")]
 #[implements("FR-026-AC-15")]
 #[implements("FR-047-AC-3")]
+#[implements("FR-026-AC-18", "FR-007-AC-12")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let corpus = resolve_corpus(&args)?;
     let registry = super::coverage::load_registry_for_relations(
@@ -268,7 +277,9 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         &args.target.module,
         &corpus.members[0].root,
     )?;
-    let (matrix, parented_target_groups) = compute_matrix(ctx, &corpus, &registry, &args.repo)?;
+    let (matrix, parented_target_groups, left_out) =
+        compute_matrix(ctx, &corpus, &registry, &args.repo)?;
+    unread::emit(ctx, &matrix.unread_documents, &matrix.unread_sources);
     let view = View {
         design: registry
             .traceability()
@@ -325,6 +336,15 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         }
         if !gaps.is_empty() {
             reasons.push(format!("{} design gap(s)", gaps.len()));
+        }
+        if !left_out.is_empty() {
+            reasons.push(format!(
+                "matrix left input out: {}",
+                unread::describe(&left_out)
+            ));
+        }
+        if let Err(error) = matrix.require_all_read() {
+            reasons.push(error.to_string());
         }
     }
     if !reasons.is_empty() {

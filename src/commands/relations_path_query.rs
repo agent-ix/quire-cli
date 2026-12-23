@@ -364,11 +364,9 @@ fn read_corpus(
                 identity: Some(member.repo.clone()),
                 load: source.load,
             });
-            if source.partial {
-                Coverage::Partial
-            } else {
-                Coverage::Complete
-            }
+            // The engine lowers this to partial for each input that the load
+            // names as not read, and names its path.
+            Coverage::Complete
         } else {
             Coverage::Unavailable
         };

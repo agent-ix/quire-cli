@@ -159,6 +159,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[implements("FR-020-AC-10")]
 fn classify_assurance_error(error: quire_rs::assurance::AssuranceError) -> anyhow::Error {
     use quire_rs::assurance::AssuranceError;
     let outcome = match &error {
@@ -178,7 +179,9 @@ fn classify_assurance_error(error: quire_rs::assurance::AssuranceError) -> anyho
         | AssuranceError::UnsupportedFormatVersion { .. }
         | AssuranceError::SchemaViolation { .. }
         | AssuranceError::DuplicateModulePremise { .. }
-        | AssuranceError::DuplicateSchemaPremise { .. } => ix_cli_kit::exit::Outcome::Invalid,
+        | AssuranceError::DuplicateSchemaPremise { .. }
+        // FR-020-AC-10: the message names each input that was not read.
+        | AssuranceError::InputsUnread(_) => ix_cli_kit::exit::Outcome::Invalid,
         // Upstream is non-exhaustive: new unclassified failures fail internally.
         _ => ix_cli_kit::exit::Outcome::Internal,
     };
