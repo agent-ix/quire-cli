@@ -33,6 +33,7 @@ use std::path::Path;
 use anyhow::Context;
 use clap::Parser;
 use quire_cli::safety;
+use quire_rs::symbols::DiagnosticSeverity;
 
 use crate::commands::Ctx;
 
@@ -82,6 +83,7 @@ pub enum OutputFormat {
 #[implements("FR-019-AC-4")]
 #[implements("FR-019-AC-5")]
 #[implements("FR-019-AC-6")]
+#[implements("FR-019-AC-7")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let scope = safety::validate_dir_path("--scope", &args.scope)
         .with_context(|| format!("validating --scope '{}'", args.scope))?;
@@ -112,11 +114,6 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         &[Path::new(super::DOCUMENT_ROOT_DIR)],
         model.map(|m| &m.source_exclude).unwrap_or(&empty),
     );
-    // Diagnostics on stderr in every format. A file the extractor could not
-    // read is exactly the thing a symbol-table consumer must not silently miss:
-    // it looks identical to a file with no declarations in it.
-    super::emit_extraction_diagnostics(ctx, &extraction.diagnostics);
-
     let graph = match (model, registry.as_ref()) {
         (Some(m), Some(registry)) => {
             let mut graph = quire_rs::symbols::trace::bind(&extraction, m);
@@ -126,6 +123,13 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         _ => None,
     };
     let mut report = quire_rs::build_symbol_table(&extraction, graph.as_ref());
+    // Diagnostics on stderr in every format. A file the extractor could not
+    // read is exactly the thing a symbol-table consumer must not silently miss:
+    // it looks identical to a file with no declarations in it. The report's rows
+    // are printed, because binding adds some that the extraction does not have.
+    for (severity, message) in diagnostic_messages(&report) {
+        super::emit_source_diagnostic(ctx, severity, &message);
+    }
 
     if let Some(language) = &args.language {
         report.symbols.retain(|s| &s.language == language);
@@ -151,6 +155,17 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         ),
     }
     Ok(())
+}
+
+/// Each diagnostic of the report, as printed on stderr.
+#[implements("FR-019-AC-5", "FR-019-AC-7")]
+fn diagnostic_messages(
+    report: &quire_rs::SymbolTableReport,
+) -> impl Iterator<Item = (DiagnosticSeverity, String)> + '_ {
+    report
+        .diagnostics
+        .iter()
+        .map(|row| (row.severity, format!("{}: {}", row.path, row.reason)))
 }
 
 /// One record per line: path, line, symbol, kind, language, binds, ids.
@@ -222,4 +237,39 @@ fn emit_human(
         ));
     }
     ix_cli_kit::streams::Record::error("SymbolTable", &lines.join("\n")).emit(ctx.diagnostics);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ix_trace_rs::trace;
+
+    // A row that only binding finds, which `extraction.diagnostics` never holds.
+    #[test]
+    #[trace("FR-019-AC-7")]
+    fn a_row_that_only_the_report_holds_is_printed() {
+        let report: quire_rs::SymbolTableReport = serde_json::from_value(serde_json::json!({
+            "symbols": [],
+            "by_language": [],
+            "diagnostics": [
+                {"path": "src/a.c", "reason": "unreadable"},
+                {"path": "tests/lamp.c", "reason": "uncounted-test: tests/lamp.c:3",
+                 "severity": "warning"},
+            ],
+            "excluded_source_files": 0,
+            "files": 2,
+        }))
+        .expect("a symbol table report");
+        let messages: Vec<_> = diagnostic_messages(&report).collect();
+        assert_eq!(
+            messages,
+            [
+                (DiagnosticSeverity::Error, "src/a.c: unreadable".to_owned()),
+                (
+                    DiagnosticSeverity::Warning,
+                    "tests/lamp.c: uncounted-test: tests/lamp.c:3".to_owned()
+                ),
+            ]
+        );
+    }
 }

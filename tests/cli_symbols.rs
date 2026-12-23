@@ -261,3 +261,57 @@ fn it_135_a_language_filter_narrows_both_the_records_and_the_census() {
         out.stdout
     );
 }
+
+#[trace("FR-019-AC-7")]
+#[test]
+fn every_form_prints_each_diagnostic_of_the_report() {
+    // FR-019-AC-7.
+    // The runner of this Unity test is in another file, so the test and its tag
+    // count for nothing. A reader of any form has to be told.
+    let dir = TempDir::new().expect("tempdir");
+    let scope = tree(&dir);
+    let m = module(&dir);
+    let manifest = format!("{m}/manifest.yaml");
+    let declared = fs::read_to_string(&manifest).expect("read manifest");
+    fs::write(
+        &manifest,
+        format!(
+            "{declared}    - name: c-comment\n      language: c\n      syntax: comment\n      \
+             pattern: '//\\s*trace:\\s*(FR-[0-9]+-AC-[0-9]+)$'\n"
+        ),
+    )
+    .expect("write manifest");
+    fs::write(
+        dir.path().join("src/lamp.c"),
+        "#include \"unity.h\"\n// trace: FR-001-AC-1\nvoid test_lamp(void) {}\n",
+    )
+    .expect("write test");
+    fs::write(
+        dir.path().join("src/runner.c"),
+        "#include \"unity.h\"\nvoid test_lamp(void);\nint main(void) {\n  UNITY_BEGIN();\n  \
+         RUN_TEST(test_lamp);\n  return UNITY_END();\n}\n",
+    )
+    .expect("write runner");
+
+    let form = |format: &str| {
+        let out = run(&[
+            "symbols", "--scope", &scope, "--module", &m, "--format", format,
+        ]);
+        assert_eq!(out.code, Some(0), "stderr: {}", out.stderr);
+        out
+    };
+    let json = form("json");
+    let payload: serde_json::Value = serde_json::from_str(&json.stdout).expect("json");
+    let rows = payload["diagnostics"].as_array().expect("diagnostics");
+    assert!(!rows.is_empty(), "payload: {}", json.stdout);
+    for stderr in [json.stderr, form("tsv").stderr, form("human").stderr] {
+        for row in rows {
+            let path = row["path"].as_str().expect("path");
+            let reason = row["reason"].as_str().expect("reason");
+            assert!(
+                stderr.contains(&format!("{path}: {reason}")),
+                "{path}: {reason} is missing: {stderr}"
+            );
+        }
+    }
+}
