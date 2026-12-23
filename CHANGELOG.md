@@ -26,6 +26,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   in a language it does not read that names such an id. The selection is then
   incomplete. A change of a fixture, suite or hook selects the tests found to run it
   (`shared_test_code`), and says to run the whole suite when others could use it.
+- `quire impact` counts more endings as source it does not read (FR-049 has the list):
+  test files such as `.bats`, `.robot` and `.feature`, C++ modules, `.h++` and `.inc`
+  among them. A changed one is listed as not analysed and fails
+  `--fail-on-tag-findings`.
 
 ### Changed
 

@@ -34,7 +34,9 @@ const UNREAD_SOURCE: &[&str] = &[
     "f08", "sv", "svh", "v", "vhd", "vhdl", "s", "asm", "cu", "cl", "groovy", "gradle", "st",
     "scl", "pas", "vb", "fs", "fsi", "fsx", "clj", "cljs", "cljc", "lisp", "el", "scm", "rkt",
     "hx", "sml", "elm", "purs", "coffee", "cob", "cbl", "sol", "vala", "gd", "ino", "glsl", "hlsl",
-    "wgsl", "metal", "nix", "dfy", "agda", "idr", "thy", "tla",
+    "wgsl", "metal", "nix", "dfy", "agda", "idr", "thy", "tla", "h++", "txx", "inc", "ixx", "ccm",
+    "cxxm", "c++m", "cuh", "pxd", "pxi", "nu", "astro", "bats", "robot", "resource", "feature",
+    "story", "hurl", "slt", "phpt", "t", "test",
 ];
 
 const UNKNOWN_ENDING: &str = "its ending is not that of a known source language";
@@ -630,6 +632,9 @@ mod tests {
         assert!(source_file("app/MAIN.CXX"));
         assert!(!source_file("spec/functional/FR-049.md"));
         assert!(!source_file("Cargo.toml"));
+        for data in ["ci.yaml", "ci.yml", "a.json", "a.csv", "a.xml"] {
+            assert!(!source_file(data), "{data}");
+        }
         assert!(!source_file("Makefile"));
     }
 

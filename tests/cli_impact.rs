@@ -1231,10 +1231,55 @@ fn it_impact_of_a_subdirectory_is_that_of_the_top() {
 #[trace("FR-049-AC-10")]
 fn it_impact_gate_names_every_source_file_it_does_not_analyse() {
     for name in [
-        "n.cxx", "n.hh", "n.hxx", "n.lean", "n.pyi", "n.java", "n.sh", "n.qsl", "n.native",
-        "n.ipp", "n.inl", "n.tpp", "n.tcc", "n.c++", "n.cppm", "N.CXX", "n.adb", "n.ads", "n.f90",
-        "n.F", "n.sv", "n.svh", "n.v", "n.vhd", "n.vhdl", "n.S", "n.asm", "n.cu", "n.cl",
-        "n.groovy", "n.st", "n.scl",
+        "n.cxx",
+        "n.hh",
+        "n.hxx",
+        "n.lean",
+        "n.pyi",
+        "n.java",
+        "n.sh",
+        "n.qsl",
+        "n.native",
+        "n.ipp",
+        "n.inl",
+        "n.tpp",
+        "n.tcc",
+        "n.c++",
+        "n.cppm",
+        "N.CXX",
+        "n.adb",
+        "n.ads",
+        "n.f90",
+        "n.F",
+        "n.sv",
+        "n.svh",
+        "n.v",
+        "n.vhd",
+        "n.vhdl",
+        "n.S",
+        "n.asm",
+        "n.cu",
+        "n.cl",
+        "n.groovy",
+        "n.st",
+        "n.scl",
+        "n.mts",
+        "n.cts",
+        "n.bash",
+        "n.zsh",
+        "n.h++",
+        "n.ixx",
+        "n.inc",
+        "n.bats",
+        "n.robot",
+        "n.resource",
+        "n.feature",
+        "n.story",
+        "n.hurl",
+        "n.slt",
+        "n.phpt",
+        "n.t",
+        "n.test",
     ] {
         let dir = project("");
         commit(dir.path());
@@ -2385,12 +2430,16 @@ fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
                  impact analysis does not cover shell source";
     let unread = "unchanged, and it names an id that the selection looks up: \
                       impact analysis does not read this kind of source file";
-    let cases: [(&str, &[u8], &str); 5] = [
+    let cases: [(&str, &[u8], &str); 9] = [
         ("tests/lamp.sh", b"# FR-900-AC-1\n", shell),
         ("tests/old.sh", b"# \xe9 FR-900-AC-1\n", shell),
         ("tests/lamp.test.js", b"// FR-900-AC-1\n", unread),
         ("tests/LampTest.java", b"// fr_900_ac_1\n", unread),
         ("tests/run", b"#!/bin/sh\n# FR-900-AC-1\n", unread),
+        ("tests/lamp.bats", b"# FR-900-AC-1\n", unread),
+        ("tests/lamp.robot", b"[Tags]  FR-900-AC-1\n", unread),
+        ("tests/lamp.feature", b"@FR-900-AC-1\nFeature: x\n", unread),
+        ("tests/lamp.test.mts", b"// FR-900-AC-1\n", unread),
     ];
     for (path, contents, reason) in cases {
         let (report, human) = beside(&project(""), path, contents);
@@ -2406,9 +2455,15 @@ fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
         );
     }
 
-    let (report, _) = beside(&project(""), "tests/old.sh", b"# \xe9 FR-900-AC-10\n");
-    assert_eq!(report["selection_complete"], true, "{report}");
-    assert!(not_analysed(&report).is_empty(), "{report}");
+    let others: [(&str, &[u8]); 2] = [
+        ("tests/old.sh", b"# \xe9 FR-900-AC-10\n"),
+        ("tests/rows.yaml", b"id: FR-900-AC-1\n"),
+    ];
+    for (path, contents) in others {
+        let (report, _) = beside(&project(""), path, contents);
+        assert_eq!(report["selection_complete"], true, "{path} {report}");
+        assert!(not_analysed(&report).is_empty(), "{path} {report}");
+    }
 }
 
 #[test]
