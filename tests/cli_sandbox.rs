@@ -224,3 +224,27 @@ fn it_023_positional_stdin_bypasses_path_safety() {
     );
     assert!(out.stdout.is_empty(), "no stdout on success");
 }
+
+#[cfg(unix)]
+#[trace("FR-007-AC-2")]
+#[test]
+fn a_module_path_behind_a_folder_without_permission_exits_2() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let locked = dir.path().join("locked");
+    std::fs::create_dir_all(locked.join("module")).unwrap();
+    let permissions = |mode| {
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    permissions(0o000);
+    let out = quire()
+        .args(["schema", "FR", "--module"])
+        .arg(locked.join("module"))
+        .output()
+        .unwrap();
+    permissions(0o755);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("module"), "{stderr}");
+}
