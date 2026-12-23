@@ -48,7 +48,7 @@ fn dry_run_reports_and_exits_one() {
         .arg("fix")
         .arg(dir.path())
         .assert()
-        .failure()
+        .code(1)
         .stderr(
             predicate::str::contains("would-fix")
                 .and(predicate::str::contains("FR-008"))

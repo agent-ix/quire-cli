@@ -19,10 +19,10 @@ can branch on typed outcomes without parsing diagnostics.
 | Code | Meaning |
 | --- | --- |
 | 0 | Successful completion, including help and version requests. |
-| 1 | Partial result: a complete requested report was emitted, but strict coverage/matrix or property resolution found incomplete or failing records. |
+| 1 | A finding: the report is complete and holds incomplete or failing records, such as strict coverage or matrix gaps, an unresolved document in `properties`, a fixable reference in a `fix` dry run, or a link finding under `impact --fail-on-tag-findings`. |
 | 2 | Refusal: path traversal or an explicit domain policy prevented the operation. |
-| 3 | Invalid request: invalid argv, missing or incorrectly typed input paths, malformed input, unknown archetypes, unresolved selection, module load or structural validation failures, and a required external tool that is missing or not executable (`quire export`, [FR-033](./FR-033-export-errors.md)). |
-| 4 | Internal failure: unexpected implementation, serialization or output I/O failure, and a failure reported by an external tool that a subcommand runs (`quire export` converter or diagram failure, [FR-033](./FR-033-export-errors.md)). |
+| 3 | Invalid request: invalid argv, missing or incorrectly typed input paths, malformed input (input that cannot be read as text among it), unknown archetypes, unresolved selection, module load or structural validation failures, and a required external tool that is missing or not executable (`quire export`, [FR-033](./FR-033-export-errors.md)). |
+| 4 | Internal failure: unexpected implementation, serialization or output I/O failure, and a failure reported by an external tool that a subcommand runs (`quire export` converter or diagram failure, [FR-033](./FR-033-export-errors.md)). A finding never uses 4. |
 
 The CLI SHALL derive outcomes from typed errors and explicit domain verdicts,
 never diagnostic text. Input permission refusals SHALL use 2; missing input
@@ -45,6 +45,8 @@ SHALL remain unchanged. No compatibility mapping SHALL be provided.
 | FR-007-AC-7 | Strict coverage and matrix reports exit 1 for incomplete or failing records while emitting the complete requested payload. | Test |
 | FR-007-AC-8 | A failed output write exits 4; typed classification is independent of human diagnostic wording. | Test |
 | FR-007-AC-9 | A converter failure of `quire export` (including a failed Mermaid diagram render) exits 4 and a missing converter (including `mmdr`) exits 3, as FR-033 defines. | Test |
+| FR-007-AC-10 | A named input that is not UTF-8, or is a directory where a file is read, exits 3 in every command that takes it. | Test |
+| FR-007-AC-11 | A finding in a complete report exits 1: `coverage --strict`, `matrix --strict`, `properties`, a `fix` dry run and `impact --fail-on-tag-findings`. | Test |
 
 > CR-001 (2026-10-02, PLAT-111): Peter explicitly approved the shared
 > outcomes in this workspace. Domain policy remains downstream; this replaces

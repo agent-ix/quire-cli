@@ -20,7 +20,7 @@ use quire_cli::io;
 use quire_cli::safety;
 use quire_rs::{unlinked_references, Spec, UnlinkedFix, UnlinkedReason, UnlinkedReference};
 
-use super::Ctx;
+use super::{failure, Ctx};
 
 #[derive(Parser, Debug)]
 pub struct Args {
@@ -102,7 +102,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             }
         }
         if !auto.is_empty() {
-            invalid_request!(
+            partial_report!(
                 "{} unlinked reference(s) can be auto-fixed; re-run with --write",
                 auto.len()
             );
@@ -144,8 +144,9 @@ fn list(paths: &[PathBuf]) -> String {
 
 /// Splice one file's suggestions into it and return how many were applied.
 fn fix_file(path: &Path, mut fixes: Vec<&UnlinkedReference>) -> anyhow::Result<usize> {
-    let mut text =
-        std::fs::read_to_string(path).with_context(|| format!("reading '{}'", path.display()))?;
+    let mut text = std::fs::read_to_string(path)
+        .map_err(|error| failure::input(error.into()))
+        .with_context(|| format!("reading '{}'", path.display()))?;
     // Apply spans high-to-low so earlier offsets stay valid. Defensively
     // skip any fix whose span overlaps one already applied — overlapping
     // spans (e.g. two ids in one code span) would otherwise corrupt the

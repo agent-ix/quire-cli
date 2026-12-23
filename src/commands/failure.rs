@@ -57,7 +57,8 @@ pub(crate) fn input(error: anyhow::Error) -> anyhow::Error {
         .map_or(Outcome::Invalid, |source| match source.kind() {
             std::io::ErrorKind::NotFound
             | std::io::ErrorKind::InvalidInput
-            | std::io::ErrorKind::InvalidData => Outcome::Invalid,
+            | std::io::ErrorKind::InvalidData
+            | std::io::ErrorKind::IsADirectory => Outcome::Invalid,
             std::io::ErrorKind::PermissionDenied => Outcome::Refused,
             _ => Outcome::Internal,
         });
@@ -133,6 +134,7 @@ mod tests {
         for (kind, expected) in [
             (std::io::ErrorKind::NotFound, Outcome::Invalid),
             (std::io::ErrorKind::InvalidData, Outcome::Invalid),
+            (std::io::ErrorKind::IsADirectory, Outcome::Invalid),
             (std::io::ErrorKind::PermissionDenied, Outcome::Refused),
             (std::io::ErrorKind::Other, Outcome::Internal),
         ] {

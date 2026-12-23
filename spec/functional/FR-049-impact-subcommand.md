@@ -90,7 +90,7 @@ the selected tests or building the analyzed project.
 - While a changed source path or an unchanged Rust source file is not analysed,
   the CLI SHALL report the selection as incomplete.
 - If `--fail-on-tag-findings` is supplied and a changed source path is not
-  analysed, then the CLI SHALL return a nonzero status.
+  analysed, then the CLI SHALL exit 1.
 - When `--check-tags` is supplied, the CLI SHALL show missing, invalid,
   unavailable, and non-binding requirement links returned by the engine.
   These findings SHALL NOT produce a nonzero status unless
@@ -128,7 +128,7 @@ the selected tests or building the analyzed project.
 | FR-049-AC-7 | Given identical repository snapshots, revisions, options, and available specification artifacts, repeated invocations produce byte-identical JSON and stable result ordering without timestamps, temporary paths, or host-specific paths. | Test |
 | FR-049-AC-8 | Inspection of the CLI implementation confirms it reads local snapshots without network access or writes to the analyzed repository, delegates analysis to quire-rs FR-099, and never runs the analyzed project, its build, or its tests. | Inspection |
 | FR-049-AC-9 | Every path that differs between the two revisions is analysed, or appears in `not_analysed` (JSON) and on a `Not analysed` line (human) with its path and reason: a source file that is not UTF-8 in either revision, a file of an unsupported source language, a symbolic link, a submodule, a file that is not source, and both names of a rename, names with spaces, quotes and non-ASCII characters included. | Test |
-| FR-049-AC-10 | With `--fail-on-tag-findings`, a changed source file that was not analysed makes the command exit nonzero and `selection_complete` is false, also when there is no tag finding; a changed file that is not source does not. | Test |
+| FR-049-AC-10 | With `--fail-on-tag-findings`, a changed source file that was not analysed makes the command exit 1 and `selection_complete` is false, also when there is no tag finding; a changed file that is not source does not. | Test |
 | FR-049-AC-11 | `export-ignore` and `export-subst` attributes change neither the report nor the exit status. | Test |
 | FR-049-AC-12 | `--repo` naming a subdirectory of the repository gives the same report as `--repo` naming its top. | Test |
 | FR-049-AC-13 | An unknown revision, two revisions naming one commit, and a `--repo` that is no Git repository exit 3. | Test |

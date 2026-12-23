@@ -7,7 +7,7 @@
 //! deterministic JSON on stdout. There is no template-variable list:
 //! templates were removed with the render retirement.
 //!
-//! Unknown archetypes exit 1 with `UnknownArchetype` on stderr; stdout is
+//! Unknown archetypes exit 3 with `UnknownArchetype` on stderr; stdout is
 //! empty. All contract derivation lives in quire-rs (StR-004 thin boundary).
 
 use anyhow::Context;

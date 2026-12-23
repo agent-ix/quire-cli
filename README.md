@@ -74,9 +74,9 @@ Exit codes:
 | Code | Meaning |
 |------|---------|
 | 0 | success |
-| 1 | complete report with partial or strict-coverage failure |
+| 1 | a finding: a complete report with incomplete or failing records |
 | 2 | path, permission, or domain-policy refusal |
-| 3 | invalid arguments, malformed input, missing or wrongly typed paths |
+| 3 | invalid arguments, malformed or unreadable input, missing or wrongly typed paths |
 | 4 | internal, serialization, or output I/O failure |
 | 134 | panic, never expected |
 

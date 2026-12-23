@@ -174,7 +174,7 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     };
     let mut bytes = serde_json::to_vec_pretty(&record).context("encoding self-test run record")?;
     bytes.push(b'\n');
-    let should_write_stdout = destination.retain(&bytes).map_err(failure::input)?;
+    let should_write_stdout = destination.retain(&bytes)?;
     if should_write_stdout {
         ix_cli_kit::streams::write_primary_stdout(&bytes).context("writing run record")?;
     }

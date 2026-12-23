@@ -14,8 +14,22 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - The `quire selftest --run` record carries `expectedTests`, every test the
   binary ships, also when `--case` picks some (PLAT-2719, FR-047).
 
+### Changed
+
+- **Exit codes** (PLAT-2731, FR-007). A finding exits 1: `impact
+  --fail-on-tag-findings` (was 4) and a `fix` dry run with references to fix
+  (was 3). Input that cannot be read as text exits 3 in every command
+  (`properties` gave 4). A record `selftest --run` cannot write exits 4.
+- **Paths** (PLAT-2730, FR-005). A positional document and `--content` accept
+  `..` in every command, `validate` and `lint` included, which used to refuse
+  it. A script that relied on that refusal to filter foreign paths has to check
+  them itself. `--module` and `--out` still refuse `..`, and `selftest --out`
+  now does too.
+
 ### Fixed
 
+- The README's `assurance` example and three other statements match the program
+  (PLAT-2727).
 - `quire edit --out`, `quire fix --write` and `quire selftest --run --out`
   replace a file in one step, so a write that fails part way leaves the file as
   it was (PLAT-2560, FR-051). A directory that allows no new file now refuses the

@@ -290,10 +290,7 @@ pub(crate) fn run_with(ctx: &Ctx, args: Args, source: Source<'_>) -> anyhow::Res
     let mut criteria_candidate = 0usize;
     for input in inputs {
         let label = input.label();
-        let text = input
-            .read()
-            .map_err(super::failure::input)
-            .with_context(|| format!("reading '{label}'"))?;
+        let text = input.read().with_context(|| format!("reading '{label}'"))?;
         // Discriminator resolution (the one piece that must be code: a
         // schema can't select itself). Missing/unknown `type` is a
         // per-document validation failure surfaced as a `frontmatter`
@@ -909,6 +906,7 @@ impl DocumentInput {
             Self::Path(path) => std::fs::read_to_string(path).map_err(Into::into),
             Self::Text { text, .. } => Ok(text.clone()),
         }
+        .map_err(super::failure::input)
     }
 
     /// The scope-relative, `/`-separated path an `exclude:` glob is written

@@ -1126,7 +1126,7 @@ fn not_analysed(report: &Value) -> Vec<String> {
 }
 
 fn assert_finds_unlinked(code: Option<i32>, report: &Value) {
-    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(code, Some(1), "{report}");
     assert!(
         report["findings"].to_string().contains("nolink"),
         "{report}"
@@ -1162,7 +1162,7 @@ fn it_impact_gate_fails_on_a_source_file_that_is_not_utf8() {
 
         let (code, report) = gate(dir.path());
 
-        assert_eq!(code, Some(4), "bad_in_base={bad_in_base} {report}");
+        assert_eq!(code, Some(1), "bad_in_base={bad_in_base} {report}");
         assert_eq!(report["selection_complete"], false, "{report}");
         assert_eq!(not_analysed(&report), ["src/lib.rs"], "{report}");
         assert!(report["not_analysed"].to_string().contains("UTF-8"));
@@ -1211,7 +1211,7 @@ fn it_impact_gate_names_every_source_file_it_does_not_analyse() {
         write(dir.path(), &path, "x\n");
         commit(dir.path());
         let (code, report) = gate(dir.path());
-        assert_eq!(code, Some(4), "{name} {report}");
+        assert_eq!(code, Some(1), "{name} {report}");
         assert_eq!(report["selection_complete"], false, "{name} {report}");
         assert_eq!(not_analysed(&report), [path], "{report}");
     }
@@ -1286,7 +1286,7 @@ fn it_impact_names_symbolic_links_and_submodules() {
 
     let (code, report) = gate(dir.path());
 
-    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(code, Some(1), "{report}");
     assert_eq!(not_analysed(&report), ["src/link.rs", "vendor"], "{report}");
     let reasons = report["not_analysed"].to_string();
     assert!(reasons.contains("symbolic link"), "{reasons}");
@@ -1304,7 +1304,7 @@ fn it_impact_gate_fails_on_a_source_file_it_cannot_extract() {
 
     let (code, report) = gate(dir.path());
 
-    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(code, Some(1), "{report}");
     assert_eq!(not_analysed(&report), ["src/lib.rs"], "{report}");
     assert!(
         report["not_analysed"]
@@ -1355,7 +1355,7 @@ fn it_impact_gate_fails_on_a_changed_submodule_alone() {
 
     let (code, report) = gate(dir.path());
 
-    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(code, Some(1), "{report}");
     assert_eq!(report["selection_complete"], false, "{report}");
 }
 
