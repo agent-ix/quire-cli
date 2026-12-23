@@ -176,7 +176,7 @@ quire lookup spec/functional/FR-001.md --block-id blk-behavior
 Fetch only section body bytes:
 
 ```bash
-quire lookup spec/functional/FR-001.md --heading Acceptance --content
+quire lookup spec/functional/FR-001.md --heading "Acceptance Criteria" --content
 quire lookup spec/functional/FR-001.md --block-id blk-behavior --content
 ```
 
@@ -308,7 +308,8 @@ quire validate ./FR-001.md --module ./iso --archetype FR
 cat FR-001.md | quire validate - --module ./iso --archetype FR
 ```
 
-On success `validate` exits 0 with no output. On invalid input it exits 3 and writes
+On success `validate` exits 0 and writes nothing to stdout; notices, such as a
+module search path that does not exist, go to stderr. On invalid input it exits 3 and writes
 the line-numbered quire-rs diagnostics (naming the archetype, section/assert, and
 reason: `missing`/`empty`/`placeholder`/`assert`/`frontmatter`/`duplicate-heading`)
 to stderr — verbatim, the CLI adds no validation logic of its own.
@@ -435,12 +436,15 @@ python3 path/to/quick_validate.py skills/trace
 
 Path safety is part of the CLI contract:
 
-- `--module`, `--out`, `--content`, and positional document paths reject `..`
-  traversal where the command applies path safety.
+- A positional document and `--content` may hold `..`.
+- `--module` and `--out` reject `..`, and so do `--scope`, `--repo` roots, the
+  `fix` directory, `check-lock` lock files, `--path-query` and `--lean-traces`.
 - Symlink escapes are rejected.
 - A positional `-` reads from stdin by design (path-safety-exempt).
-- The CLI makes no network calls in normal operation; tests audit this with
-  `strace`.
+- The CLI opens no network connection itself; tests audit this with `strace`.
+  One command reaches the network through another program: when `validate` finds
+  no module installed, it runs `quoin module ensure-defaults`, which fetches the
+  default modules.
 
 ## Development
 
