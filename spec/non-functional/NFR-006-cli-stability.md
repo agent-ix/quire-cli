@@ -18,7 +18,7 @@ SHALL be considered the **public API** of this crate for SemVer purposes:
 - Removing a subcommand, renaming a required argument, changing an exit code's meaning, or making a previously-optional flag required: **MAJOR** version bump and a one-release deprecation cycle (warn-on-stderr in the prior release).
 - Adding a previously-undocumented optional flag, fixing bugs, internal refactors: **PATCH** bump.
 
-JSON output schemas for `parse`, `extract`, `relations`, `matrix` and `trace` follow the same rule; field additions are MINOR, field removals, renames or type changes are MAJOR.
+JSON output schemas for `parse`, `extract`, `relations`, `matrix`, `trace`, `coverage` and `properties` follow the same rule; field additions are MINOR, field removals, renames or type changes are MAJOR.
 
 ## Measurement and Evaluation
 
@@ -39,5 +39,5 @@ CI until a reviewer explicitly approves the updated snapshot.
 |----|----------|--------------|
 | NFR-006-AC-1 | A CHANGELOG entry documents every flag change, subcommand change, or exit-code change with the corresponding SemVer label | Inspection |
 | NFR-006-AC-2 | A snapshot test pins `quire --help` output; updates require explicit reviewer approval | Test |
-| NFR-006-AC-3 | For one corpus, the JSON of `relations --json`, `matrix --format json` and `trace --json` holds every field that releases 0.54.3 and 0.58.0 printed, with the same JSON type | Test |
-| NFR-006-AC-4 | Each usage command of the README runs as written against the program and gives the result the README states, and each flag of the README synopsis exists | Test |
+| NFR-006-AC-3 | For one corpus, the JSON of `relations --json`, `matrix --format json`, `trace --json`, `coverage --json` and `properties --json` holds every field that releases 0.54.3 and 0.58.0 printed, with the same JSON type | Test |
+| NFR-006-AC-4 | Each usage command of the README that needs no network and no module outside this repository runs as written against the program and gives the result the README states, and each flag of the README synopsis exists | Test |
