@@ -28,8 +28,10 @@ const NEW_BLOCK: &str = "## Behavior {#blk-behavior}\n\nNew behaviour.\n\n";
 
 #[derive(Clone, Copy)]
 enum Expect {
-    /// Needs something that is not in this repository.
-    NotRun(&'static str),
+    /// Over stand-in modules and repositories: "`semantic.record.steps` holds the
+    /// structured rows and `semantic.recordRelations` identifies each typed
+    /// receiver and its record path".
+    Semantic,
     /// The assurance example, run from the checkout root by its own test.
     Assurance,
     SelfTestList,
@@ -96,7 +98,7 @@ const COMMANDS: &[(&str, Expect)] = &[
     ("quire extract EX-001.md --module ./extract-mod | jq '.edges'", Expect::Edges),
     (
         "quire extract workflows/spec/PROCESS.md --semantic --module ./business-module --module ./process-module --repo example/workflows=./workflows --repo example/roles=./roles",
-        Expect::NotRun("the business and process modules"),
+        Expect::Semantic,
     ),
     (
         "quire assurance --scope tests/fixtures/assurance/scope --module tests/fixtures/assurance/module --expect-module assurance-fixture@1.2.3 --expect-schema assurance-fixture/FR --expect-schema assurance-fixture/NFR --expect-schema assurance-fixture/StR",
@@ -204,6 +206,16 @@ impl World {
                 &DOC.replace("FR-001", "FR-002"),
             );
         }
+        if command.contains("--semantic") {
+            common::semantic::write(
+                &work.join("workflows"),
+                &work.join("roles"),
+                &work.join("process-module"),
+                &work.join("business-module"),
+                &work.join("workflows/spec/PROCESS.md"),
+                "ix://example/roles/ROLE",
+            );
+        }
         common::passing_selftest_runners(&root.join("home/.cache"));
         write(&work.join("FR-001.md"), DOC);
         write(&work.join("doc.md"), DOC);
@@ -257,7 +269,17 @@ fn check(command: &str, expect: Expect, world: &World, output: &Output) {
         serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{command}: {e}: {stdout}{stderr}"))
     };
     match expect {
-        Expect::NotRun(_) | Expect::Assurance => unreachable!("not run here"),
+        Expect::Assurance => unreachable!("run by its own test"),
+        Expect::Semantic => {
+            let semantic = &json()["semantic"];
+            assert_eq!(
+                semantic["record"]["steps"][0]["name"], "accept_request",
+                "{command}: {stdout}"
+            );
+            let relation = &semantic["recordRelations"][0];
+            assert_eq!(relation["target"], "ix://example/roles/ROLE", "{stdout}");
+            assert_eq!(relation["validationPath"], "/record/steps/0/receiver");
+        }
         // `selftest-tests.txt` configures the list: one `<target> <test>` per line.
         Expect::SelfTestList => {
             let configured: Vec<&str> = include_str!("../selftest-tests.txt")
@@ -345,10 +367,6 @@ fn the_readme_usage_commands_run_as_written() {
         "the README's commands need `jq` on PATH"
     );
     for &(command, expect) in COMMANDS {
-        if let Expect::NotRun(needs) = expect {
-            eprintln!("not run, needs {needs}: {command}");
-            continue;
-        }
         if matches!(expect, Expect::Assurance) {
             continue;
         }
@@ -459,4 +477,91 @@ fn the_acceptance_lookup_example_finds_the_acceptance_criteria() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(String::from_utf8_lossy(&output.stdout).contains("FR-001-AC-1"));
+}
+
+const LEAN_ID: &str = "ix://example/rules/FR-001-AC-1";
+/// A module whose one trace target mints the criteria of an FR.
+const PROCESS_MODULE: &str = "name: process-module\nmanifest_version: 1.0.0\nversion: 0.0.1\n\
+    artifact_types:\n- name: FR\ntraceability:\n  trace_targets:\n  - name: acceptance-criterion\n\
+    \x20   archetype: FR\n    section: Acceptance Criteria\n    id_column: ID\n\
+    \x20 obligations:\n  - name: acceptance-criterion\n    target: acceptance-criterion\n\
+    \x20   statement_column: Criteria\n    method_column: Verification\n";
+
+fn git(directory: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(directory)
+        .args([
+            "-c",
+            "user.name=Quire",
+            "-c",
+            "user.email=quire@example.test",
+        ])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .expect("run git");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("git output")
+}
+
+// "Lean claims come only from an `ix-trace-lean` export of the Git `HEAD` of
+// `./rules`, passed with `--lean-traces`."
+#[trace("NFR-006-AC-4")]
+#[test]
+fn the_readme_lean_trace_example_names_the_theorem() {
+    let found: Vec<String> = readme_commands("## Commands", "## Install")
+        .into_iter()
+        .filter(|line| line.starts_with("quire trace --repo"))
+        .collect();
+    let written = "quire trace --repo example/rules=./rules --module /path/to/process-module \
+                   --lean-traces lean-bindings.json --id ix://example/rules/FR-001-AC-1";
+    assert_eq!(found, [written], "the README's Lean example changed");
+
+    let world = World::new(written);
+    let work = world.work();
+    let rules = work.join("rules");
+    write(&work.join("process-module/manifest.yaml"), PROCESS_MODULE);
+    write(
+        &rules.join("spec/FR-001.md"),
+        "---\nid: FR-001\ntype: FR\n---\n## Acceptance Criteria\n\n\
+         | ID | Criteria | Verification |\n|----|----------|--------------|\n\
+         | FR-001-AC-1 | It holds. | Proof |\n",
+    );
+    write(
+        &rules.join("Proof.lean"),
+        "namespace Demo\ntheorem holds : True := True.intro\nend Demo\n",
+    );
+    git(&rules, &["init", "-q", "--object-format=sha1"]);
+    git(&rules, &["add", "spec", "Proof.lean"]);
+    git(&rules, &["commit", "-qm", "rules"]);
+    let export = serde_json::json!({
+        "schema": "ix-trace-lean.bindings/v1",
+        "revision": git(&rules, &["rev-parse", "HEAD"]).trim(),
+        "toolchain": {"version": "4.36.0", "commit": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"},
+        "modules": [{
+            "module": "Proof",
+            "path": "Proof.lean",
+            "bindings": [{
+                "theorem": [{"kind": "string", "value": "Demo"}, {"kind": "string", "value": "holds"}],
+                "criterion_id": LEAN_ID,
+                "line": 2
+            }]
+        }]
+    });
+    write(&work.join("lean-bindings.json"), &export.to_string());
+
+    // The one placeholder of the example.
+    let command = written.replace("/path/to/process-module", "./process-module");
+    let output = world.run(&command);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{command}: {stderr}");
+    assert!(
+        stdout.contains("Proof.lean") && stdout.contains("holds"),
+        "{command}: {stdout}{stderr}"
+    );
 }

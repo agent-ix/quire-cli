@@ -7,6 +7,8 @@
 
 #![allow(dead_code)]
 
+pub mod semantic;
+
 use std::path::PathBuf;
 use std::process::Command;
 

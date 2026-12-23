@@ -256,6 +256,17 @@ fn validate_strict_names_a_document_with_broken_frontmatter() {
     assert_fails_naming(&run(dir.path(), VALIDATE), INVALID, &["extra.md"]);
 }
 
+// The link is followed or refused: either way the run fails on the document and
+// names it.
+#[trace("FR-007-AC-12")]
+#[test]
+fn validate_strict_reads_or_names_a_symlinked_document() {
+    let dir = case_corpus_with_open_row();
+    damage(dir.path(), "spec/extra.md", Damage::BrokenFrontmatter);
+    damage(dir.path(), "spec/extra.md", Damage::Symlink);
+    assert_fails_naming(&run(dir.path(), VALIDATE), INVALID, &["extra.md"]);
+}
+
 #[trace("FR-007-AC-12")]
 #[test]
 fn validate_okf_strict_names_a_document_with_broken_frontmatter() {
