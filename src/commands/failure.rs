@@ -2,7 +2,7 @@
 
 use ix_cli_kit::exit::Outcome;
 use ix_trace_rs::implements;
-use quire_cli::safety::PathError;
+use quire_cli::safety::{is_invalid_input, PathError};
 use quire_rs::path_query::{PathQueryError, PathQueryErrorCode};
 
 #[derive(Debug)]
@@ -54,14 +54,19 @@ pub(crate) fn input(error: anyhow::Error) -> anyhow::Error {
     let outcome = error
         .chain()
         .find_map(|cause| cause.downcast_ref::<std::io::Error>())
-        .map_or(Outcome::Invalid, |source| match source.kind() {
-            std::io::ErrorKind::NotFound
-            | std::io::ErrorKind::InvalidInput
-            | std::io::ErrorKind::InvalidData => Outcome::Invalid,
-            std::io::ErrorKind::PermissionDenied => Outcome::Refused,
-            _ => Outcome::Internal,
-        });
+        .map_or(Outcome::Invalid, io_outcome);
     classified(outcome, error)
+}
+
+/// The outcome of an I/O error met on a path the caller named.
+fn io_outcome(error: &std::io::Error) -> Outcome {
+    if is_invalid_input(error) {
+        Outcome::Invalid
+    } else if error.kind() == std::io::ErrorKind::PermissionDenied {
+        Outcome::Refused
+    } else {
+        Outcome::Internal
+    }
 }
 
 #[implements("FR-007-AC-2")]
@@ -92,13 +97,7 @@ pub(crate) fn outcome(error: &anyhow::Error) -> Outcome {
             return match path {
                 PathError::Traversal(_) => Outcome::Refused,
                 PathError::NotADirectory(_) | PathError::NotAFile(_) => Outcome::Invalid,
-                PathError::Io { source, .. } => match source.kind() {
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput => {
-                        Outcome::Invalid
-                    }
-                    std::io::ErrorKind::PermissionDenied => Outcome::Refused,
-                    _ => Outcome::Internal,
-                },
+                PathError::Io { source, .. } => io_outcome(source),
             };
         }
         if cause.is::<super::DocumentRootError>() {
@@ -133,6 +132,8 @@ mod tests {
         for (kind, expected) in [
             (std::io::ErrorKind::NotFound, Outcome::Invalid),
             (std::io::ErrorKind::InvalidData, Outcome::Invalid),
+            (std::io::ErrorKind::IsADirectory, Outcome::Invalid),
+            (std::io::ErrorKind::NotADirectory, Outcome::Invalid),
             (std::io::ErrorKind::PermissionDenied, Outcome::Refused),
             (std::io::ErrorKind::Other, Outcome::Internal),
         ] {

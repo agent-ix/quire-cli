@@ -1,11 +1,8 @@
 //! Path-safety guard (FR-005).
 //!
-//! Every CLI path argument must:
-//!
-//! 1. Contain no `..` segments literally (the sandbox is a process-
-//!    boundary contract; we don't allow callers to escape via
-//!    parent-directory traversal even if the resulting canonical path
-//!    would have been benign).
+//! 1. A document argument and `--content` may hold `..`: a document may lie
+//!    anywhere the user can read. Every other path argument, `--module` and
+//!    `--out` among them, must hold no `..` segment.
 //! 2. Refer to an existing file/directory for `--module` and
 //!    `--data` (a missing file is a user error, not a sandbox escape).
 //! 3. Canonicalize cleanly. Symlinks that resolve to a target outside
@@ -74,6 +71,13 @@ pub fn validate_module_path(raw: &str) -> Result<PathBuf, PathError> {
 /// Rejects `..` segments, canonicalizes, requires a directory.
 pub fn validate_dir_path(argument: &str, raw: &str) -> Result<PathBuf, PathError> {
     reject_dotdot(argument, raw)?;
+    validate_document_dir(argument, raw)
+}
+
+/// Validate a positional directory of documents: it may hold `..`.
+///
+/// Canonicalizes, requires a directory.
+pub fn validate_document_dir(argument: &str, raw: &str) -> Result<PathBuf, PathError> {
     let p = Path::new(raw);
     let canonical = p.canonicalize().map_err(|e| map_io(argument, raw, e))?;
     if !canonical.is_dir() {
@@ -87,6 +91,13 @@ pub fn validate_dir_path(argument: &str, raw: &str) -> Result<PathBuf, PathError
 /// (stdin) bypasses this guard and is the caller's responsibility.
 pub fn validate_input_path(argument: &str, raw: &str) -> Result<PathBuf, PathError> {
     reject_dotdot(argument, raw)?;
+    validate_document_path(argument, raw)
+}
+
+/// Validate a positional document: it may hold `..`.
+///
+/// Canonicalizes, requires a regular file.
+pub fn validate_document_path(argument: &str, raw: &str) -> Result<PathBuf, PathError> {
     let p = Path::new(raw);
     let canonical = p.canonicalize().map_err(|e| map_io(argument, raw, e))?;
     if !canonical.is_file() {
@@ -101,11 +112,16 @@ pub fn validate_data_path(raw: &str) -> Result<PathBuf, PathError> {
     validate_input_path("--data", raw)
 }
 
+/// The `..` rule of `--out`, for a command that creates missing directories.
+pub fn reject_out_traversal(raw: &str) -> Result<(), PathError> {
+    reject_dotdot("--out", raw)
+}
+
 /// Validate a `--out <path>` argument. The file may not exist yet; we
 /// only enforce that the parent directory is real and that the path
 /// has no `..` segments.
 pub fn validate_out_path(raw: &str) -> Result<PathBuf, PathError> {
-    reject_dotdot("--out", raw)?;
+    reject_out_traversal(raw)?;
     let p = Path::new(raw);
     if let Some(parent) = p.parent() {
         if !parent.as_os_str().is_empty() {
@@ -122,31 +138,37 @@ pub fn validate_out_path(raw: &str) -> Result<PathBuf, PathError> {
     Ok(p.to_path_buf())
 }
 
+/// Whether an I/O error says the named input itself cannot be read: it is the
+/// caller's request that is invalid, not the program that failed.
+pub fn is_invalid_input(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+
+    matches!(
+        error.kind(),
+        ErrorKind::NotFound
+            | ErrorKind::InvalidInput
+            | ErrorKind::InvalidData
+            | ErrorKind::InvalidFilename
+            | ErrorKind::IsADirectory
+            | ErrorKind::NotADirectory
+    ) || error.raw_os_error() == Some(SYMLINK_LOOP)
+}
+
 fn map_io(argument: &str, raw: &str, err: std::io::Error) -> PathError {
-    // Symlink loops surface as `FilesystemLoop` from `canonicalize` —
-    // treat as a traversal refusal so the symlink-escape path is
-    // distinguishable from missing-file user errors.
-    if err.raw_os_error() == Some(libc_eloop()) {
-        return PathError::Traversal(Diagnostic::PathTraversal {
-            argument: argument.to_string(),
-            path: PathBuf::from(raw),
-            reason: PathTraversalReason::SymlinkEscape,
-        });
-    }
     PathError::Io {
         argument: format!("{argument} '{raw}'"),
         source: err,
     }
 }
 
+// `ErrorKind::FilesystemLoop` is not stable, so the OS code is compared:
+// `ELOOP`, or `ERROR_CANT_RESOLVE_FILENAME` on Windows.
 #[cfg(target_os = "linux")]
-fn libc_eloop() -> i32 {
-    40
-}
-#[cfg(not(target_os = "linux"))]
-fn libc_eloop() -> i32 {
-    62
-}
+const SYMLINK_LOOP: i32 = 40;
+#[cfg(windows)]
+const SYMLINK_LOOP: i32 = 1921;
+#[cfg(not(any(target_os = "linux", windows)))]
+const SYMLINK_LOOP: i32 = 62;
 
 #[cfg(test)]
 mod tests {

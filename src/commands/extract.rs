@@ -93,7 +93,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         None => match quire_rs::concept_type(&parsed) {
             Some(name) => name.to_string(),
             // Surface the missing discriminator in the same `frontmatter`
-            // diagnostic vocabulary `validate` uses, then exit 1.
+            // diagnostic vocabulary `validate` uses, then exit 3.
             None => {
                 ix_cli_kit::streams::Record::error(
                     "ValidationError",

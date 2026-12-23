@@ -29,9 +29,9 @@ fn it_005_module_dotdot_rejected() {
         .stderr(predicate::str::contains("PathTraversal"));
 }
 
-// FR-005-AC-3, FR-012: the `--out` write-target path-safety survives
+// FR-005-AC-8, FR-012: the `--out` write-target path-safety survives
 // on `edit`. A `..` out path is rejected before any write.
-#[trace("FR-005-AC-3")]
+#[trace("FR-005-AC-8")]
 #[test]
 fn it_022_out_dotdot_rejected() {
     quire()

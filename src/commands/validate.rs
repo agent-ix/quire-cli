@@ -183,7 +183,7 @@ pub(crate) fn apply_severity_overrides(
 #[implements("FR-004-AC-6")]
 #[implements("FR-004-AC-7")]
 #[implements("FR-004-AC-8")]
-#[implements("FR-005-AC-2")]
+#[implements("FR-005-AC-7")]
 #[implements("FR-007-AC-3")]
 #[implements("FR-010-AC-1")]
 #[implements("FR-010-AC-2")]
@@ -290,10 +290,7 @@ pub(crate) fn run_with(ctx: &Ctx, args: Args, source: Source<'_>) -> anyhow::Res
     let mut criteria_candidate = 0usize;
     for input in inputs {
         let label = input.label();
-        let text = input
-            .read()
-            .map_err(super::failure::input)
-            .with_context(|| format!("reading '{label}'"))?;
+        let text = input.read().with_context(|| format!("reading '{label}'"))?;
         // Discriminator resolution (the one piece that must be code: a
         // schema can't select itself). Missing/unknown `type` is a
         // per-document validation failure surfaced as a `frontmatter`
@@ -522,7 +519,7 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
     let mut warnings = 0usize;
     for (document_root, reference_root) in roots {
         let document_root =
-            safety::validate_dir_path("bundle", &document_root.display().to_string())
+            safety::validate_document_dir("bundle", &document_root.display().to_string())
                 .with_context(|| format!("validating bundle root '{}'", document_root.display()))?;
         let mut spec = quire_rs::Spec::from_repo(layout.load(&document_root));
         // quire-rs FR-076: declaring the bundle's own repo identity (the
@@ -909,6 +906,7 @@ impl DocumentInput {
             Self::Path(path) => std::fs::read_to_string(path).map_err(Into::into),
             Self::Text { text, .. } => Ok(text.clone()),
         }
+        .map_err(super::failure::input)
     }
 
     /// The scope-relative, `/`-separated path an `exclude:` glob is written
@@ -960,7 +958,7 @@ pub(crate) fn expand_documents(
                 if !path.is_file() {
                     continue;
                 }
-                let path = safety::validate_input_path("document", &path.display().to_string())
+                let path = safety::validate_document_path("document", &path.display().to_string())
                     .with_context(|| format!("validating document '{}'", path.display()))?;
                 if seen.insert(path.clone()) {
                     inputs.push(DocumentInput::Path(path));
@@ -974,7 +972,7 @@ pub(crate) fn expand_documents(
         }
 
         let path = scoped_path(scope, raw);
-        let path = safety::validate_input_path("document", &path.display().to_string())
+        let path = safety::validate_document_path("document", &path.display().to_string())
             .with_context(|| format!("validating document '{}'", path.display()))?;
         if seen.insert(path.clone()) {
             inputs.push(DocumentInput::Path(path));

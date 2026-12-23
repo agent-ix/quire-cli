@@ -29,8 +29,7 @@ If the setup checks leave a reproducible Agent IX quire-cli bug that blocks prog
 ## Commands
 
 ```bash
-quire assurance --scope <DIR> --module <PATH> --repository <IDENTITY> \
-  --revision <FULL_SHA> --expect-module <NAME@VERSION> \
+quire assurance --scope <DIR> --module <PATH> --expect-module <NAME@VERSION> \
   [--expect-schema <MODULE/ARCHETYPE>]...
 quire check-lock <Cargo.lock>...
 quire parse <DOC|->
@@ -75,9 +74,9 @@ Exit codes:
 | Code | Meaning |
 |------|---------|
 | 0 | success |
-| 1 | complete report with partial or strict-coverage failure |
+| 1 | a finding: a complete report with incomplete or failing records |
 | 2 | path, permission, or domain-policy refusal |
-| 3 | invalid arguments, malformed input, missing or wrongly typed paths |
+| 3 | invalid arguments, malformed or unreadable input, missing or wrongly typed paths |
 | 4 | internal, serialization, or output I/O failure |
 | 134 | panic, never expected |
 
@@ -177,7 +176,7 @@ quire lookup spec/functional/FR-001.md --block-id blk-behavior
 Fetch only section body bytes:
 
 ```bash
-quire lookup spec/functional/FR-001.md --heading Acceptance --content
+quire lookup spec/functional/FR-001.md --heading "Acceptance Criteria" --content
 quire lookup spec/functional/FR-001.md --block-id blk-behavior --content
 ```
 
@@ -254,24 +253,35 @@ and bundle checks.
 
 ### Export Source-Grounded Assurance Facts
 
-Emit quire-rs's closed `quire-assurance` v1 envelope over a bounded repository:
+Emit quire-rs's closed `quire-assurance` v1 envelope over a bounded repository.
+This example runs from the root of a checkout of this repository, over its small
+sample module and project:
 
 ```bash
 quire assurance \
-  --scope . \
-  --module ./.ix/modules/spec-artifacts-process \
-  --repository agent-ix/example \
-  --revision 0123456789abcdef0123456789abcdef01234567 \
-  --expect-module spec-artifacts-process@0.1.0 \
-  --expect-schema spec-artifacts-process/FR
+  --scope tests/fixtures/assurance/scope \
+  --module tests/fixtures/assurance/module \
+  --expect-module assurance-fixture@1.2.3 \
+  --expect-schema assurance-fixture/FR \
+  --expect-schema assurance-fixture/NFR \
+  --expect-schema assurance-fixture/StR
 ```
+
+For your own project, pass its root to `--scope`, your module directory to
+`--module`, that module's `name@version` to `--expect-module`, and one
+`--expect-schema` for each of its archetypes.
 
 Documents come only from `<scope>/spec`; source symbols come from `<scope>`
 with `spec/` and module-declared source exclusions omitted. The module path,
-repository identity, full revision, module version, and complete active-schema
-set are explicit. A missing, extra, or mismatched premise exits non-zero
-before stdout. A successful corpus may contain empty arrays; an unreadable
-document remains explicit as an `unknown` observation with a reason.
+module version, and complete active-schema set are explicit. A missing, extra,
+or mismatched premise exits non-zero before stdout.
+
+The output holds the format name and version, the modules with their schemas,
+the artifacts, obligations, symbols, relations, relation kinds and relation
+observations. It records no repository identity, revision or digest, so keep
+the commit you exported from with the file. A successful corpus may contain
+empty arrays; an unreadable document remains explicit as an `unknown`
+observation with a reason.
 
 The command performs static parsing and extraction only. It invokes no Git,
 test, proof, solver, package manager, consumer, or network operation, adds no
@@ -298,7 +308,8 @@ quire validate ./FR-001.md --module ./iso --archetype FR
 cat FR-001.md | quire validate - --module ./iso --archetype FR
 ```
 
-On success `validate` exits 0 with no output. On invalid input it exits 3 and writes
+On success `validate` exits 0 and writes nothing to stdout; notices, such as a
+module search path that does not exist, go to stderr. On invalid input it exits 3 and writes
 the line-numbered quire-rs diagnostics (naming the archetype, section/assert, and
 reason: `missing`/`empty`/`placeholder`/`assert`/`frontmatter`/`duplicate-heading`)
 to stderr — verbatim, the CLI adds no validation logic of its own.
@@ -425,12 +436,15 @@ python3 path/to/quick_validate.py skills/trace
 
 Path safety is part of the CLI contract:
 
-- `--module`, `--out`, `--content`, and positional document paths reject `..`
-  traversal where the command applies path safety.
+- A positional document and `--content` may hold `..`.
+- `--module` and `--out` reject `..`, and so do `--scope`, `--repo` roots, the
+  `fix` directory, `check-lock` lock files, `--path-query` and `--lean-traces`.
 - Symlink escapes are rejected.
 - A positional `-` reads from stdin by design (path-safety-exempt).
-- The CLI makes no network calls in normal operation; tests audit this with
-  `strace`.
+- The CLI opens no network connection itself; tests audit this with `strace`.
+  One command reaches the network through another program: when `validate` finds
+  no module installed, it runs `quoin module ensure-defaults`, which fetches the
+  default modules.
 
 ## Development
 

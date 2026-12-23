@@ -234,12 +234,12 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     }
     if args.fail_on_tag_findings {
         if tag_findings {
-            return Err(anyhow!("requirement link findings were reported"));
+            partial_report!("requirement link findings were reported");
         }
         if not_analysed.iter().any(|gap| gap.changed_source) {
-            return Err(anyhow!(
+            partial_report!(
                 "changed source was not analysed, so its requirement links were not checked"
-            ));
+            );
         }
     }
     Ok(())

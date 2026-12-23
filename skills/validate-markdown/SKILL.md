@@ -16,7 +16,7 @@ Use this skill to check structure and schema. Do not turn this into domain revie
 `quire validate` is markdown-only: it structurally checks an authored artifact
 (`body_extraction` asserts + frontmatter schema + per-level heading uniqueness).
 `--module` is required so the archetype can be resolved. On success it exits 0
-with no output; on failure it exits 1 with line-numbered diagnostics on stderr.
+with no output; on failure it exits 3 with line-numbered diagnostics on stderr.
 
 ```bash
 quire validate path/to/artifact.md --module path/to/module

@@ -20,6 +20,7 @@ use ix_trace_rs::implements;
 use serde::Serialize;
 
 use crate::commands::{failure, Ctx};
+use quire_cli::{io, safety};
 
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long output is still read after the runner and its group are gone.
@@ -72,6 +73,8 @@ struct RunRecord {
     architecture: &'static str,
     suite: &'static str,
     timestamp: String,
+    /// Every shipped test, so a reader can tell that a result is missing.
+    expected_tests: Vec<&'static str>,
     results: Vec<CaseResult>,
     anomaly_set: DocumentSet,
     validation_inputs: DocumentSet,
@@ -121,12 +124,16 @@ enum Destination {
 
 #[implements("FR-047-AC-1", "FR-047-AC-2", "FR-047-AC-3")]
 #[implements("FR-047-AC-6", "FR-047-AC-8", "FR-047-AC-13")]
+#[implements("FR-047-AC-15")]
 pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if args.list {
         return list_cases();
     }
     if !args.run {
         bail!("choose either --list or --run");
+    }
+    if let Some(out) = &args.out {
+        safety::reject_out_traversal(&out.to_string_lossy())?;
     }
     let selected = select_cases(SELF_TEST_CASES, &args.case).map_err(failure::invalid)?;
     ensure_supported_platform(std::env::consts::OS)?;
@@ -161,12 +168,13 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         architecture: std::env::consts::ARCH,
         suite: "SELFTEST",
         timestamp,
+        expected_tests: SELF_TEST_CASES.iter().map(|case| case.id).collect(),
         results,
         retained_location: location,
     };
     let mut bytes = serde_json::to_vec_pretty(&record).context("encoding self-test run record")?;
     bytes.push(b'\n');
-    let should_write_stdout = destination.retain(&bytes).map_err(failure::input)?;
+    let should_write_stdout = destination.retain(&bytes)?;
     if should_write_stdout {
         ix_cli_kit::streams::write_primary_stdout(&bytes).context("writing run record")?;
     }
@@ -246,7 +254,7 @@ impl Destination {
     fn retain(&self, bytes: &[u8]) -> anyhow::Result<bool> {
         match self {
             Self::Explicit(path) => {
-                fs::write(path, bytes)
+                io::write_file(path, bytes)
                     .with_context(|| format!("writing self-test result to {}", path.display()))?;
                 Ok(false)
             }
@@ -257,11 +265,11 @@ impl Destination {
                 fs::create_dir_all(parent).with_context(|| {
                     format!("creating self-test evidence directory {}", parent.display())
                 })?;
-                fs::write(canonical, bytes).with_context(|| {
+                io::write_file(canonical, bytes).with_context(|| {
                     format!("retaining self-test result at {}", canonical.display())
                 })?;
                 if let Some(output) = output {
-                    fs::write(output, bytes).with_context(|| {
+                    io::write_file(output, bytes).with_context(|| {
                         format!("writing self-test result to {}", output.display())
                     })?;
                     Ok(false)

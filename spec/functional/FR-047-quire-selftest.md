@@ -91,6 +91,10 @@ run record.
 
 - The record SHALL be written in the form of Quoin FR-236, with each result's
   id, status, criteria, detail and captured standard error.
+- The record SHALL carry `expectedTests`, the test ids that
+  `quire selftest --list` prints, each once, each spelled as in `results[].id`.
+  The list SHALL come from the shipped list of tests, not from the results, and
+  SHALL be complete also when `--case` selects some of the tests.
 - With a repository evidence store (`spec/evidence/`), the command SHALL retain
   the record under it and, without `--out`, also write it to standard output.
   With `--out <file>`, it SHALL write the record to that file and none to
@@ -128,6 +132,7 @@ run record.
 | FR-047-AC-12 | On macOS, Windows or another operating system, `quire selftest --run` fails with `unsupported-platform` before starting a test. | Test |
 | FR-047-AC-13 | Every retained run identifies its tool as `quire-cli` and carries `validationInputs` with `provided: true` and the exact intended-use and feature-risk-rating Markdown documents, in path order under `quire-cli/spec/validation/`, without assigning or changing a rating. | Test |
 | FR-047-AC-14 | The retained `toolVersion` has no surrounding whitespace, and the anomaly-set `producerVersion` equals it. | Test |
+| FR-047-AC-15 | The record's `expectedTests` holds every test id of `quire selftest --list` once and in that order, including an id that has no result because `--case` did not select it. | Test |
 
 ## Dependencies
 

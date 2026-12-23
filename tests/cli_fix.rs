@@ -44,16 +44,11 @@ fn dry_run_reports_and_exits_one() {
     ]);
     let before = fs::read_to_string(dir.path().join("functional/FR-001-foo.md")).unwrap();
 
-    quire()
-        .arg("fix")
-        .arg(dir.path())
-        .assert()
-        .failure()
-        .stderr(
-            predicate::str::contains("would-fix")
-                .and(predicate::str::contains("FR-008"))
-                .and(predicate::str::contains("[FR-008](./FR-008-byte.md)")),
-        );
+    quire().arg("fix").arg(dir.path()).assert().code(1).stderr(
+        predicate::str::contains("would-fix")
+            .and(predicate::str::contains("FR-008"))
+            .and(predicate::str::contains("[FR-008](./FR-008-byte.md)")),
+    );
 
     // Untouched in dry-run.
     let after = fs::read_to_string(dir.path().join("functional/FR-001-foo.md")).unwrap();

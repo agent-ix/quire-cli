@@ -41,7 +41,7 @@ Validate against a specific archetype (when it cannot be inferred from frontmatt
 quire validate path/to/artifact.md --module path/to/module --archetype FR
 ```
 
-`quire validate` exits 0 with no stdout on success, and exits 1 with diagnostics on stderr on failure. It writes nothing to stdout.
+`quire validate` exits 0 with no stdout on success, and exits 3 with diagnostics on stderr on failure. It writes nothing to stdout.
 
 ## Error Handling
 

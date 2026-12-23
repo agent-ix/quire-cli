@@ -47,7 +47,8 @@ the loaded `Spec` corpus alone (id index + path→id), with no archetype registr
 4. **Apply (`--write`)** — for every `AutoFix`, splice `suggested_link` over the
    finding's `byte_span` using the quire-rs byte-exact writeback primitives
    ([FR-008](./FR-008-json-output-encoding.md)), applying a file's spans in descending start order so earlier offsets
-   stay valid, and rewrite each touched file in place. Any fix whose span
+   stay valid, and replace each touched file as
+   [FR-051](./FR-051-replacing-a-customer-file.md) states. Any fix whose span
    **overlaps** one already applied is **skipped** (defensive guard — the engine
    does not emit overlapping fixes, but applying two splices to the same region
    would corrupt the file). `WarnOnly` findings are left untouched (the engine

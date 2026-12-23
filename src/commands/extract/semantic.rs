@@ -21,7 +21,7 @@ pub(super) fn extract(
     archetype: &CompiledArchetype,
     text: &str,
 ) -> anyhow::Result<SemanticExtraction> {
-    let path = quire_cli::safety::validate_input_path("document", &args.doc)?;
+    let path = quire_cli::safety::validate_document_path("document", &args.doc)?;
     let corpus = Corpus::from_repos(&args.repo)?;
     let mut owners = Vec::new();
     for (index, member) in corpus.members.iter().enumerate() {

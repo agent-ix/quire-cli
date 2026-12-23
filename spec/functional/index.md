@@ -55,3 +55,4 @@ description: "Index of artifacts in this directory."
 * [FR-048: Document private vulnerability reporting for quire-cli](./FR-048-vulnerability-reporting-policy.md)
 * [FR-049: quire impact subcommand](./FR-049-impact-subcommand.md)
 * [FR-050: quire relations path query mode](./FR-050-relations-path-query-mode.md)
+* [FR-051: Replacing a file without losing it](./FR-051-replacing-a-customer-file.md)

@@ -286,6 +286,38 @@ mod runners {
             .is_some_and(|detail| detail.contains("1 failed")));
     }
 
+    #[trace("FR-047-AC-15")]
+    #[test]
+    fn the_record_lists_every_shipped_test_also_when_a_case_selects_one() {
+        let ids = configured()
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect::<Vec<_>>();
+        let mut unique = ids.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), ids.len(), "an id is listed twice");
+
+        let install = Install::with_body(PASS);
+        for selection in [&[][..], &["--case", ids[1]][..]] {
+            let mut args = vec!["--out", "run.json"];
+            args.extend_from_slice(selection);
+            let output = install.run(&args);
+            assert!(output.status.success(), "{}", stderr(&output));
+
+            let record = install.record();
+            assert_eq!(record["schemaVersion"], 1);
+            assert_eq!(record["expectedTests"], serde_json::json!(ids), "{args:?}");
+            let ran = if selection.is_empty() {
+                ids.clone()
+            } else {
+                vec![ids[1]]
+            };
+            let ran = ran.into_iter().map(|id| (id, "pass")).collect::<Vec<_>>();
+            assert_eq!(results(&record), ran);
+        }
+    }
+
     #[trace("FR-047-AC-8")]
     #[test]
     fn without_a_destination_no_test_starts() {

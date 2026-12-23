@@ -8,7 +8,7 @@
 //!
 //! Findings are emitted on stderr (`LintWarning` / `LintError` per the
 //! owning rule's severity). Exit 0 when there are no findings or only
-//! warnings; exit 1 when any `error`-severity finding fires. NEVER
+//! warnings; exit 3 when any `error`-severity finding fires. NEVER
 //! writes stdout. All rule evaluation lives in quire-rs (StR-004 thin
 //! boundary).
 
@@ -48,7 +48,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let registry = super::load_module_registry(ctx, &module)?;
 
     if args.document != "-" {
-        safety::validate_input_path("document", &args.document)
+        safety::validate_document_path("document", &args.document)
             .with_context(|| format!("validating document '{}'", args.document))?;
     }
     let text = io::read_text(&args.document)

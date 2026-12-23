@@ -20,19 +20,30 @@ relationships:
 
 ## Description
 
-Before any I/O, the CLI SHALL canonicalize and validate every user-supplied
-filesystem path argument, rejecting `..` segments and symlink escapes from the
-`--module` root, so that a malicious or malformed path argument cannot escape the
-intended module root. The behavioral surface is specified below.
+Before any I/O, the CLI SHALL validate every user-supplied filesystem path
+argument, so that a `--module` or `--out` argument cannot escape through `..`
+or a symbolic link.
 
 ## Behavior
 
-Before any I/O, the CLI SHALL canonicalize and validate every filesystem path argument:
+Before any I/O:
 
-1. **Reject `..`** literal segments in any user-supplied path argument (`--module`, positional `<DOC>`, and `edit`'s `--out`/`--in-place` target).
-2. **Reject paths that, after `std::fs::canonicalize`, escape the parent of the user-supplied `--module` root.** (Specifically: document and write-target paths MAY be anywhere on the filesystem the invoking user can read/write; `--module` is canonicalized once and the engine operates only on paths within it.)
-3. **Reject symlinks under `--module`** that resolve outside the canonicalized module root. The Registry loader SHALL refuse to follow such links.
-4. Path traversal refusals exit 2; missing or wrongly typed paths exit 3 with a `PathSafetyViolation` diagnostic on stderr identifying the offending argument and the violated rule. No partial I/O is performed; no module load is attempted.
+1. A positional document and `edit`'s `--content` accept `..` segments in every
+   command that takes them: a document may lie anywhere the invoking user can
+   read. A positional directory of documents that `validate` reads is a
+   document argument too.
+2. **Reject `..`** literal segments in `--module` and `--out`. The other path
+   options that are not documents (`--scope`, a `--repo` root, the `fix`
+   directory, a `check-lock` lock file, `--path-query`, `--lean-traces`) reject
+   them too.
+3. **Reject paths that, after `std::fs::canonicalize`, escape the parent of the
+   user-supplied `--module` root.** `--module` is canonicalized once and the
+   engine operates only on paths within it.
+4. **Reject symlinks under `--module`** that resolve outside the canonicalized
+   module root. The Registry loader SHALL refuse to follow such links.
+5. Path traversal refusals exit 2; missing or wrongly typed paths exit 3. The
+   diagnostic on stderr names the offending argument. No partial I/O is
+   performed; no module load is attempted.
 
 The check SHALL run **before** any file is opened.
 
@@ -40,12 +51,14 @@ The check SHALL run **before** any file is opened.
 
 | ID | Criteria | Verification |
 |----|----------|--------------|
-| FR-005-AC-1 | `quire validate doc.md --module ../escape` exits 1 with `PathSafetyViolation` naming `--module` | Test |
-| FR-005-AC-2 | `quire validate ../../etc/passwd --module $ISO` exits 1 with `PathSafetyViolation` naming the positional document argument | Test |
-| FR-005-AC-3 | (RETIRED) `quire render FR --module $ISO --data ctx.json --out ../escape.md` exits 1 with `PathSafetyViolation` naming `--out`. The `--out` rule survives on `edit`'s write target (see [FR-012](./FR-012-edit-subcommand.md)) | Test |
+| FR-005-AC-1 | `quire validate doc.md --module ../escape` exits 2 with a diagnostic naming `--module` | Test |
+| FR-005-AC-2 | Withdrawn: a `..` segment in a positional document is no longer refused; see FR-005-AC-7 (id not reused). | Withdrawn |
+| FR-005-AC-3 | Withdrawn: `quire render` was removed; the `--out` rule is FR-005-AC-8 (id not reused). | Withdrawn |
 | FR-005-AC-4 | A symlink inside the module root pointing to `/etc/passwd` is refused at module load time with a `PathSafetyViolation`; the offending symlink's relative path is reported | Test |
 | FR-005-AC-5 | A positional `-` (stdin) is never subject to path-safety checks; it cannot escape the filesystem | Test |
 | FR-005-AC-6 | `quire trace --repo ORG/REPO=DIR --module ../escape` rejects the explicit module path before probing or reading `DIR/spec`, including when `DIR/spec` is absent. | Test |
+| FR-005-AC-7 | A positional document or `--content` holding `..` is read by `parse`, `lookup`, `edit`, `extract`, `validate`, `lint` and `properties` | Test |
+| FR-005-AC-8 | `--module` and `--out` holding `..` exit 2 in every command that takes them, and nothing is written | Test |
 
 ## Dependencies
 

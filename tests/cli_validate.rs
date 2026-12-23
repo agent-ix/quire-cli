@@ -478,26 +478,8 @@ fn it_057_no_type_names_archetype() {
         );
 }
 
-// FR-005-AC-2, FR-004-AC-7: a `..` document path exits 1 with a
-// PathTraversal naming the positional `document` arg.
-#[trace("FR-005-AC-2", "FR-004-AC-7")]
-#[test]
-fn it_055_dotdot_document_path_rejected() {
-    quire()
-        .arg("validate")
-        .arg("../../etc/passwd")
-        .arg("--module")
-        .arg(validate_module())
-        .assert()
-        .failure()
-        .code(2)
-        .stderr(
-            predicate::str::contains("PathTraversal").and(predicate::str::contains("document")),
-        );
-}
-
 // FR-004-AC-7: the path-safety diagnostic names the offending
-// arg label — `document` for the positional, `--module` for the module.
+// arg label, here `--module`.
 #[trace("FR-004-AC-7")]
 #[test]
 fn it_058_path_safety_diagnostic_names_arg_label() {

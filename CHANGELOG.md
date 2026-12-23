@@ -9,8 +9,24 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The `quire selftest --run` record carries `expectedTests`, every test the
+  binary ships, also when `--case` picks some (PLAT-2719, FR-047).
+
 ### Changed
 
+- **Exit codes** (PLAT-2731, FR-007). A finding exits 1: `impact
+  --fail-on-tag-findings` (was 4) and a `fix` dry run with references to fix
+  (was 3). A named input that cannot be read as text, whose path runs
+  through a file, that is a symbolic link loop (`validate` gave 2) or whose
+  name is too long exits 3 in every command (`properties` gave 4). A record
+  `selftest --run` cannot write exits 4.
+- **Paths** (PLAT-2730, FR-005). A positional document and `--content` accept
+  `..` in every command, `validate` and `lint` included, which used to refuse
+  it. A script that relied on that refusal to filter foreign paths has to check
+  them itself. `--module` and `--out` still refuse `..`, and `selftest --out`
+  now does too.
 - The engine moves from quire-rs v0.73.1 to its main (`419fa77b`), which changes
   what `symbols`, `coverage`, `trace`, `matrix`, `relations` and `assurance`
   report for C and C++ sources (PLAT-2770).
@@ -29,6 +45,15 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### Fixed
 
+- The README's `assurance` example and three other statements match the program
+  (PLAT-2727).
+- `quire edit --out`, `quire fix --write` and `quire selftest --run --out`
+  replace a file in one step, so a write that fails part way leaves the file as
+  it was (PLAT-2560, FR-051). A directory that allows no new file now refuses the
+  write. `fix --write` names the files it wrote and did not write. The file is
+  now a new one, so another hard link to it keeps the earlier content.
+  Writing in place could lose a document in 0.54.3, 0.58.0 and 0.59.0, the
+  versions it was run on.
 - `quire impact` lists every changed path it does not analyse, with the reason
   (`not_analysed` in JSON, `Not analysed` lines in the human report), and reports
   the selection as incomplete while changed source is among them.
