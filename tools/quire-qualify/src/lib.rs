@@ -6,6 +6,7 @@
 pub mod benchmark;
 pub mod coverage;
 mod error;
+pub mod real_tools;
 pub mod source;
 pub mod unsafe_comments;
 mod walk;

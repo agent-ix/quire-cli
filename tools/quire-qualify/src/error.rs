@@ -1,6 +1,7 @@
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::process::ExitStatus;
 
 use thiserror::Error;
 
@@ -129,4 +130,31 @@ pub enum Error {
         unreviewed: Vec<String>,
         stale: Vec<String>,
     },
+    #[error("live-tool test {test} has no criterion id")]
+    UntracedLiveTest { test: String },
+    #[error("live-tool tests are missing or ignored: {tests:?}")]
+    MissingLiveTests { tests: Vec<String> },
+    #[error("parse package manifest {path}: {source}")]
+    ParseManifest {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
+    },
+    #[error("encode the run record: {source}")]
+    EncodeRecord {
+        #[source]
+        source: serde_json::Error,
+    },
+    #[error("start {program}: {source}")]
+    StartProgram {
+        program: String,
+        #[source]
+        source: io::Error,
+    },
+    #[error("quoin evidence record ended with {status}")]
+    RecordRefused { status: ExitStatus },
+    #[error(
+        "{failed} of {total} real-tool tests did not pass; no passing live-tool run is claimed"
+    )]
+    LiveTestsFailed { failed: usize, total: usize },
 }

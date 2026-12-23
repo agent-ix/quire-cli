@@ -1922,6 +1922,7 @@ dependencies = [
  "syn 2.0.117",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
