@@ -13,10 +13,11 @@ relationships:
 
 ## Description
 
-A `quire` command that writes a file the caller owns SHALL leave that file
-holding either its earlier content or the complete new content, whatever stops
-the write. This covers `quire edit --out`, `quire fix --write` and
-`quire selftest --run --out`.
+The CLI SHALL leave a file it replaces for the caller holding either its earlier
+content or the complete new content.
+
+This covers `quire edit --out`, `quire fix --write` and
+`quire selftest --run --out`, whatever stops the write.
 
 ## Behavior
 
@@ -25,7 +26,7 @@ the write. This covers `quire edit --out`, `quire fix --write` and
    SHALL NOT truncate or write the target in place, and a failure SHALL NOT
    make it fall back to doing so.
 2. A target that exists keeps its permission mode. A target that does not exist
-   is created with the mode any new file gets from the process.
+   is created with mode 0666 less the umask.
 3. A target that is a symbolic link stays a link, and the file it names receives
    the content.
 4. A target the caller may not write is refused and left unchanged.
@@ -48,7 +49,7 @@ These rules hold on Linux, macOS and Windows.
 |----|----------|--------------|
 | FR-051-AC-1 | `quire edit <doc> --out <doc>` whose write fails part way leaves `<doc>` byte-identical, adds no file to its directory and exits non-zero | Test |
 | FR-051-AC-2 | `quire fix <DIR> --write` whose write fails part way leaves the document byte-identical, adds no file to its directory and exits non-zero | Test |
-| FR-051-AC-3 | A replaced file keeps its permission mode, and a new `--out` file gets the mode a new file gets from the process | Test |
+| FR-051-AC-3 | A replaced file keeps its permission mode, and a new `--out` file gets mode 0666 less the umask | Test |
 | FR-051-AC-4 | An `--out` that is a symbolic link stays a link and the file it names holds the new content | Test |
 | FR-051-AC-5 | A target without write permission is refused: it is unchanged and the exit code is non-zero | Test |
 | FR-051-AC-6 | A writable target in a directory that allows no new file is left unchanged, and the command exits non-zero with a diagnostic that names the directory | Test |
