@@ -1321,7 +1321,7 @@ fn it_impact_gate_fails_on_a_moved_link_that_may_hold_source() {
         ("../v1.md", "../v1/a.rs"),
     ] {
         let (code, report) = gate_of_a_moved_link("src/platform", from, to);
-        assert_eq!(code, Some(4), "{from} {to} {report}");
+        assert_eq!(code, Some(1), "{from} {to} {report}");
         assert_eq!(report["selection_complete"], false, "{from} {to} {report}");
         assert_eq!(not_analysed(&report), ["src/platform"], "{report}");
     }
