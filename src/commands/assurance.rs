@@ -10,7 +10,8 @@ use std::str::FromStr;
 
 use anyhow::Context;
 use clap::Parser;
-use quire_cli::{io, safety};
+use quire_cli::diagnostics::emit_quire_diagnostics;
+use quire_cli::safety;
 use quire_rs::assurance::{AssuranceModulePremise, AssuranceSchemaPremise};
 use quire_rs::symbols::trace::SymbolGraph;
 use quire_rs::{
@@ -110,7 +111,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let spec_root = safety::validate_dir_path("document root", &spec_root.display().to_string())
         .with_context(|| format!("validating document root '{}'", spec_root.display()))?;
     let spec = Spec::from_path(&spec_root);
-    io::emit_quire_diagnostics(ctx.diagnostics, spec.diagnostics());
+    emit_quire_diagnostics(ctx.diagnostics, spec.diagnostics());
 
     let empty_excludes = Vec::new();
     let model = registry.traceability();

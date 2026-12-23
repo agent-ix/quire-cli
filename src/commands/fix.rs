@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use clap::Parser;
 
+use quire_cli::diagnostics::{Class, Condition, Finding};
 use quire_cli::io;
 use quire_cli::safety;
 use quire_rs::{unlinked_references, Spec, UnlinkedFix, UnlinkedReason, UnlinkedReference};
@@ -68,14 +69,18 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     // --write, never applied, never affect the exit code.
     for f in &findings {
         if let UnlinkedFix::WarnOnly { reason } = &f.fix {
-            let why = match reason {
-                UnlinkedReason::Unresolved => {
-                    "unresolved — if cross-repo, add an ix:// reference manually"
-                }
-                UnlinkedReason::Ambiguous => "ambiguous — resolves to more than one artifact",
+            let (code, why) = match reason {
+                UnlinkedReason::Unresolved => (
+                    Condition::UnresolvedReference,
+                    "unresolved — if cross-repo, add an ix:// reference manually",
+                ),
+                UnlinkedReason::Ambiguous => (
+                    Condition::AmbiguousReference,
+                    "ambiguous — resolves to more than one artifact",
+                ),
             };
-            ix_cli_kit::streams::Record::warning(
-                "ValidationWarning",
+            Finding::warning(
+                Class::ValidationWarning.code(code.as_str()),
                 &format!("{}: {} ({why})", f.path.display(), f.token),
             )
             .emit(ctx.diagnostics);
@@ -90,8 +95,8 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if !args.write {
         for f in &auto {
             if let UnlinkedFix::AutoFix { suggested_link } = &f.fix {
-                ix_cli_kit::streams::Record::error(
-                    "UnlinkedReference",
+                Finding::error(
+                    Condition::UnlinkedReference,
                     &format!(
                         "would-fix: {}: {} -> {suggested_link}",
                         f.path.display(),
@@ -125,8 +130,8 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
                 list(&paths[index..])
             )
         })?;
-        ix_cli_kit::streams::Record::error(
-            "Fixed",
+        Finding::error(
+            Condition::Fixed,
             &format!("fixed {applied} reference(s) in {}", path.display()),
         )
         .emit(ctx.diagnostics);

@@ -73,7 +73,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use ix_cli_kit::streams::Diagnostics;
 use ix_trace_rs::implements;
-use quire_cli::io::emit_quire_diagnostics;
+use quire_cli::diagnostics::{emit_quire_diagnostics, Condition, Finding};
 use quire_rs::Registry;
 
 /// Cross-command context plumbed in from global flags.
@@ -98,10 +98,10 @@ pub enum DocumentRootError {
 }
 
 impl DocumentRootError {
-    /// Stable machine token for `--diagnostics json`.
-    pub fn kind(&self) -> &'static str {
+    /// The condition a diagnostic record reports.
+    pub fn condition(&self) -> Condition {
         match self {
-            Self::Missing { .. } => "MissingDocumentRoot",
+            Self::Missing { .. } => Condition::MissingDocumentRoot,
         }
     }
 }
@@ -154,12 +154,8 @@ pub fn emit_extraction_diagnostics(ctx: &Ctx, diagnostics: &[quire_rs::symbols::
     for d in diagnostics {
         let message = format!("{}: {}", d.path, d.reason);
         match d.severity {
-            DiagnosticSeverity::Warning => {
-                ix_cli_kit::streams::Record::warning("SymbolExtraction", &message)
-            }
-            DiagnosticSeverity::Error => {
-                ix_cli_kit::streams::Record::error("SymbolExtraction", &message)
-            }
+            DiagnosticSeverity::Warning => Finding::warning(Condition::SymbolExtraction, &message),
+            DiagnosticSeverity::Error => Finding::error(Condition::SymbolExtraction, &message),
         }
         .emit(ctx.diagnostics);
     }
@@ -222,7 +218,7 @@ fn report_module_set_load(
     // The engine's manifest marker also covers declaration drops. Those come
     // from loaded modules and are handled by the callers that consume them.
     for failure in failures.filter(|f| f.archetype == "<manifest>" && f.declaration.is_none()) {
-        ix_cli_kit::streams::Record::error("ModuleLoadFailure", &module_load_message(failure))
+        Finding::error(Condition::ModuleLoadFailure, &module_load_message(failure))
             .emit(ctx.diagnostics);
     }
     if let Some(failure) = fatal {

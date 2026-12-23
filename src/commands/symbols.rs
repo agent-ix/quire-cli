@@ -32,6 +32,7 @@ use std::path::Path;
 
 use anyhow::Context;
 use clap::Parser;
+use quire_cli::diagnostics::{Condition, Finding};
 use quire_cli::safety;
 
 use crate::commands::Ctx;
@@ -221,5 +222,5 @@ fn emit_human(
             ignored_source_files
         ));
     }
-    ix_cli_kit::streams::Record::error("SymbolTable", &lines.join("\n")).emit(ctx.diagnostics);
+    Finding::error(Condition::SymbolTable, &lines.join("\n")).emit(ctx.diagnostics);
 }

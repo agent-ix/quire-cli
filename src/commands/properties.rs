@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use clap::Parser;
-use quire_cli::io;
+use quire_cli::diagnostics::emit_quire_diagnostics;
 use quire_cli::safety;
 use quire_rs::{AcClassification, Extraction, PropertySpan, Registry};
 use serde_json::{json, Value};
@@ -358,6 +358,6 @@ fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Result<Registr
     }
     let _: PathBuf = scope.to_path_buf();
     let registry = Registry::from_env().context("loading modules")?;
-    io::emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
+    emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
     Ok(registry)
 }

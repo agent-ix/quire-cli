@@ -18,7 +18,8 @@ use clap::Parser;
 use ix_trace_rs::implements;
 use serde::Serialize;
 
-use quire_cli::io::{self, emit_quire_diagnostics};
+use quire_cli::diagnostics::{emit_quire_diagnostics, Class, Finding};
+use quire_cli::io;
 use quire_rs::{harvest_edges, LoadedDocument};
 
 use super::Ctx;
@@ -95,8 +96,8 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             // Surface the missing discriminator in the same `frontmatter`
             // diagnostic vocabulary `validate` uses, then exit 3.
             None => {
-                ix_cli_kit::streams::Record::error(
-                    "ValidationError",
+                Finding::error(
+                    Class::ValidationError.code(quire_rs::ValidationReason::Frontmatter.as_str()),
                     &format!(
                         "{}: required 'type' is missing from frontmatter \
                          (add `type:`, or pass --archetype <NAME>) [frontmatter]",

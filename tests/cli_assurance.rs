@@ -387,7 +387,7 @@ fn it_141_empty_unknown_and_unavailable_are_three_distinct_outcomes() {
         .all(|relation| relation["kind"] != "verifies" && relation["kind"] != "implements"));
 }
 
-#[trace("FR-020-AC-5")]
+#[trace("FR-020-AC-5", "FR-006-AC-8")]
 #[test]
 fn it_142_diagnostics_stay_on_stderr_in_human_and_json_modes() {
     let fixture = fixture(true);
@@ -407,7 +407,7 @@ fn it_142_diagnostics_stay_on_stderr_in_human_and_json_modes() {
     assert!(json.status.success());
     for line in String::from_utf8_lossy(&json.stderr).lines() {
         let diagnostic: Value = serde_json::from_str(line).expect("diagnostic JSON line");
-        assert_eq!(diagnostic["severity"], "error");
+        assert_eq!(diagnostic["severity"], "warning", "{diagnostic}");
     }
     assert_eq!(
         serde_json::from_slice::<Value>(&human.stdout).expect("human payload"),

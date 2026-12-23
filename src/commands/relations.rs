@@ -12,6 +12,7 @@ use ix_trace_rs::implements;
 use std::path::PathBuf;
 
 use clap::Parser;
+use quire_cli::diagnostics::{Condition, Finding};
 use quire_cli::safety;
 use quire_rs::traceability::{DeclarationKind, RelationDirection};
 use quire_rs::{
@@ -364,7 +365,7 @@ fn emit_dropped_relation_errors(ctx: &Ctx, report: &RelationReport) {
             "error: dropped relation {} from module {}: {}",
             error.item, error.module, error.reason
         );
-        ix_cli_kit::streams::Record::error("DroppedRelation", &message).emit(ctx.diagnostics);
+        Finding::error(Condition::DroppedRelation, &message).emit(ctx.diagnostics);
     }
 }
 

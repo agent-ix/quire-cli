@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use clap::Parser;
 use ix_trace_rs::implements;
+use quire_cli::diagnostics::{Class, Condition, Finding};
 use quire_cli::safety;
 use quire_rs::grammar::{GrammarSeverityLevel, GrammarSeverityMap};
 use quire_rs::symbols::trace::SymbolGraph;
@@ -436,8 +437,8 @@ fn project_by_severity(
 ) -> quire_rs::CoverageReport {
     let note = |check: &str, n: usize| {
         if n > 0 {
-            ix_cli_kit::streams::Record::error(
-                "CoverageProjection",
+            Finding::error(
+                Condition::CoverageProjection,
                 &format!("{n} coverage:{check} finding(s) suppressed by severity `off`"),
             )
             .emit(ctx.diagnostics);
@@ -678,6 +679,19 @@ fn finding_identity(
     }
 }
 
+/// The declaration and the row a coverage record is about.
+#[implements("FR-006-AC-10")]
+fn row_fields<'a>(
+    reference: &'a str,
+    row_id: Option<&'a str>,
+) -> ix_cli_kit::streams::DiagnosticFields<'a> {
+    ix_cli_kit::streams::DiagnosticFields {
+        declaration: Some(reference),
+        row_id,
+        ..Default::default()
+    }
+}
+
 /// The binding census, one line per language — context, not a finding (#66).
 ///
 /// A pure function so it can be asserted. `emit_human` writes to two streams
@@ -811,10 +825,14 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
             Some(path) => format!(" ({path})"),
             None => String::new(),
         };
-        ix_cli_kit::streams::Record::error(
-            "CoverageDiagnostic",
+        Finding::error(
+            Class::CoverageDiagnostic.code(&d.reason),
             &format!("[{}] {}{locus}", d.reason, d.message),
         )
+        .with_fields(ix_cli_kit::streams::DiagnosticFields {
+            declaration: Some(d.declaration.as_str()).filter(|name| !name.is_empty()),
+            ..Default::default()
+        })
         .emit(ctx.diagnostics);
     }
     // Suspicions keep their advisory framing (FR-064): a suspicion is a thing
@@ -822,8 +840,8 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
     // evidence is not decoration — one a reader cannot check in a glance is one
     // they learn to scroll past.
     for s in &report.suspicions {
-        ix_cli_kit::streams::Record::error(
-            "Suspicion",
+        Finding::error(
+            Class::Suspicion.code(&s.kind),
             &format!(
                 "[{}] {} in {}:{} — {} ({})",
                 s.kind, s.symbol, s.path, s.line, s.message, s.evidence
@@ -839,18 +857,20 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
     // matching no declared row, and its `trace_id` already prints.
     for r in &report.unbacked_rows {
         let (lead, kind) = finding_identity(r.row_id.as_deref(), r.line, &r.reference, &r.document);
-        ix_cli_kit::streams::Record::error(
-            "UnbackedRow",
+        Finding::error(
+            Condition::UnbackedRow,
             &format!("{lead} has no backing symbol{kind}"),
         )
+        .with_fields(row_fields(&r.reference, r.row_id.as_deref()))
         .emit(ctx.diagnostics);
     }
     for l in &report.status_lies {
         let (lead, kind) = finding_identity(l.row_id.as_deref(), l.line, &l.reference, &l.document);
-        ix_cli_kit::streams::Record::error(
-            "StatusLie",
+        Finding::error(
+            Condition::StatusLie,
             &format!("{lead} claims `{}` but is not backed{kind}", l.status),
         )
+        .with_fields(row_fields(&l.reference, l.row_id.as_deref()))
         .emit(ctx.diagnostics);
     }
     // FR-017-AC-17 (#51): rendered like every other row-id-carrying kind. It
@@ -859,13 +879,14 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
     // carries is one nobody reads (the CR-083 argument, unchanged).
     for n in &report.no_symbol_rows {
         let (lead, kind) = finding_identity(n.row_id.as_deref(), n.line, &n.reference, &n.document);
-        ix_cli_kit::streams::Record::error(
-            "NoSymbolRow",
+        Finding::error(
+            Condition::NoSymbolRow,
             &format!(
                 "{lead} is verified by `{}`, which mints no source symbol{kind}",
                 n.test_type
             ),
         )
+        .with_fields(row_fields(&n.reference, n.row_id.as_deref()))
         .emit(ctx.diagnostics);
     }
     // CR-083. Rendered rather than left to `--json`, because a finding only the
@@ -873,18 +894,19 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
     // class reports is a value the engine had an opinion about and never said.
     for s in &report.undeclared_statuses {
         let (lead, kind) = finding_identity(s.row_id.as_deref(), s.line, &s.reference, &s.document);
-        ix_cli_kit::streams::Record::error(
-            "UndeclaredStatus",
+        Finding::error(
+            Condition::UndeclaredStatus,
             &format!(
                 "{lead} has status `{}`, which the declared vocabulary classes as nothing{kind}",
                 s.status
             ),
         )
+        .with_fields(row_fields(&s.reference, s.row_id.as_deref()))
         .emit(ctx.diagnostics);
     }
     for u in &report.untracked_symbols {
-        ix_cli_kit::streams::Record::error(
-            "UntrackedSymbol",
+        Finding::error(
+            Condition::UntrackedSymbol,
             &format!(
                 "{} in {} traces to `{}`, which matches no declared row",
                 u.symbol, u.path, u.trace_id

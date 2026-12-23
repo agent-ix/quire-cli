@@ -13,6 +13,12 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 - The `quire selftest --run` record carries `expectedTests`, every test the
   binary ships, also when `--case` picks some (PLAT-2719, FR-047).
+- **JSON output, MINOR** (NFR-006): every JSON diagnostic record has a `code`, the
+  stable name of its condition (PLAT-2193). FR-006 lists the codes this CLI defines;
+  the others are the engine's. The record of a failed path query has `severity` and
+  `message` too.
+- A JSON validation record has `archetype`, `declaration` and `row_id` where they are
+  known, for one document and for a bundle (PLAT-1368, FR-006-AC-10).
 
 ### Changed
 
@@ -25,6 +31,18 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   it. A script that relied on that refusal to filter foreign paths has to check
   them itself. `--module` and `--out` still refuse `..`, and `selftest --out`
   now does too.
+- **Diagnostic lines, MINOR**: an advisory diagnostic has severity `warning` in JSON and
+  starts with `warning: ` in the human form (PLAT-2193, FR-006-AC-8). Engine diagnostics
+  such as `semantic.unused-import` and `DanglingReference`, `warning` lint findings, and
+  the suspicions and engine diagnostics of `coverage` were marked as errors or had no
+  mark. A script or a test that matches the start of such a line has to accept the
+  prefix; `--diagnostics json` with `code` is the stable form. Exit statuses are
+  unchanged.
+- **Validation, MINOR**: a line with a pipe directly under a table, but without the
+  leading pipe that the header row has, fails `validate` with `row-without-pipe` and its
+  line (PLAT-2192, quire-rs FR-032-AC-16). That row and every row after it were not
+  read. `coverage --strict` and `matrix --strict` exit 1 for it (FR-017-AC-27,
+  FR-026-AC-18). A list item, a heading or a quote there only ends the table.
 
 ### Fixed
 
@@ -48,6 +66,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   and `export-subst` no longer change them, and `tar` is no longer needed.
 - `quire impact` exits 3, not 4, for an unknown revision, two revisions naming
   one commit, or a `--repo` that is no Git repository.
+- **Exit status, PATCH** (NFR-006): a failed write to stdout or stderr always exits 4
+  (PLAT-2340, FR-007-AC-12). The meaning of 4 is unchanged, and FR-007 named this case
+  before. With both streams full, `quire validate` aborted with status 134.
+- A list item directly under a table, such as `- [[note|alias]]`, is no longer read as
+  a row of it (PLAT-2192, quire-rs FR-010-AC-12).
 
 ## [0.59.0] — 2026-12-22
 

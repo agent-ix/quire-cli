@@ -14,8 +14,10 @@
 
 use anyhow::Context;
 use clap::Parser;
+use ix_cli_kit::streams::DiagnosticsFormat;
 use ix_trace_rs::implements;
 
+use quire_cli::diagnostics::{Class, Finding};
 use quire_cli::io;
 use quire_cli::safety;
 use quire_rs::LintSeverity;
@@ -42,6 +44,7 @@ pub struct Args {
 #[implements("FR-013-AC-3")]
 #[implements("FR-013-AC-4")]
 #[implements("FR-013-AC-5")]
+#[implements("FR-006-AC-8")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let module = safety::validate_module_path(&args.module)
         .with_context(|| format!("validating --module '{}'", args.module))?;
@@ -67,31 +70,32 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let mut errors = 0usize;
     for finding in &findings {
-        let kind = match finding.severity {
-            LintSeverity::Warning => "LintWarning",
-            LintSeverity::Error => {
-                errors += 1;
-                "LintError"
+        let severity = finding.severity.as_str();
+        let detail = format!("{}: {}", finding.rule, finding.message);
+        match (finding.severity, ctx.diagnostics.format) {
+            // The human form of a warning already starts with `warning: `.
+            (LintSeverity::Warning, DiagnosticsFormat::Human) => {
+                Finding::warning(Class::LintWarning.code(&finding.rule), &detail)
+                    .emit(ctx.diagnostics);
+            }
+            (LintSeverity::Warning, DiagnosticsFormat::Json) => {
+                Finding::warning(
+                    Class::LintWarning.code(&finding.rule),
+                    &format!("{severity}: {detail}"),
+                )
+                .emit(ctx.diagnostics);
             }
             // Treat an upstream severity added in a future engine release as
             // an error until the CLI defines an explicit projection for it.
             _ => {
                 errors += 1;
-                "LintError"
+                Finding::error(
+                    Class::LintError.code(&finding.rule),
+                    &format!("{severity}: {detail}"),
+                )
+                .emit(ctx.diagnostics);
             }
-        };
-        // Severity rides in the message so the human format (which
-        // drops `kind`) still shows it; JSON carries both.
-        ix_cli_kit::streams::Record::error(
-            kind,
-            &format!(
-                "{}: {}: {}",
-                finding.severity.as_str(),
-                finding.rule,
-                finding.message
-            ),
-        )
-        .emit(ctx.diagnostics);
+        }
     }
 
     if errors > 0 {

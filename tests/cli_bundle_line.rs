@@ -237,7 +237,7 @@ fn it264_bridged_document_error_shows_its_line() {
 }
 
 // FR-014-AC-15: a finding with no line renders exactly as before, in
-// human and JSON form (no `line` key).
+// human and JSON form (no `line`, `path` or `reason` key).
 #[trace("FR-014-AC-15")]
 #[test]
 fn it265_unlocated_finding_renders_exactly_as_before() {
@@ -256,6 +256,9 @@ fn it265_unlocated_finding_renders_exactly_as_before() {
         *found[0],
         serde_json::json!({
             "kind": "ValidationError",
+            "code": "missing",
+            "archetype": "FR",
+            "declaration": "specification",
             "message": want,
             "severity": "error",
         })

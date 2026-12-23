@@ -13,6 +13,7 @@
 use anyhow::Context;
 use clap::Parser;
 use ix_trace_rs::implements;
+use quire_cli::diagnostics::{Class, Condition, Finding};
 use quire_cli::safety;
 use quire_rs::corpus::{DesignMatrix, DroppedRelation};
 use quire_rs::coverage::{CoverageMatrixBinder, CoverageMatrixStatus, ParentedTargetGroup};
@@ -125,12 +126,13 @@ fn emit_report_diagnostics(ctx: &Ctx, report: &CoverageReport) {
             (None, _) => "scope".to_string(),
         };
         let message = format!("[{}] {} ({locus})", diagnostic.reason, diagnostic.message);
-        ix_cli_kit::streams::Record::warning("MatrixDiagnostic", &message)
+        Finding::warning(Class::MatrixDiagnostic.code(&diagnostic.reason), &message)
             .with_fields(ix_cli_kit::streams::DiagnosticFields {
                 reason: Some(&diagnostic.reason),
                 path: diagnostic.path.as_deref(),
                 line: diagnostic.line,
                 change_target: Some(&diagnostic.declaration),
+                declaration: Some(diagnostic.declaration.as_str()).filter(|name| !name.is_empty()),
                 ..Default::default()
             })
             .emit(ctx.diagnostics);
@@ -141,7 +143,7 @@ fn emit_report_diagnostics(ctx: &Ctx, report: &CoverageReport) {
              write it in the module's declared marker form",
             tag.path, tag.line, tag.trace_id, tag.symbol,
         );
-        ix_cli_kit::streams::Record::warning("UnmatchedTraceTag", &message)
+        Finding::warning(Condition::UnmatchedTraceTag, &message)
             .with_fields(ix_cli_kit::streams::DiagnosticFields {
                 reason: Some("unmatched-trace-tag"),
                 path: Some(&tag.path),
@@ -309,7 +311,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     }
     if args.strict {
         for gap in &gaps {
-            ix_cli_kit::streams::Record::error("DesignGap", gap).emit(ctx.diagnostics);
+            Finding::error(Condition::DesignGap, gap).emit(ctx.diagnostics);
         }
         match verdict {
             Verdict::Pass => {}
@@ -345,7 +347,7 @@ enum ErrorFormat {
 fn emit_matrix_errors(ctx: &Ctx, errors: &[DroppedRelation], format: ErrorFormat) {
     for error in errors {
         let message = matrix_error_line(error, format);
-        ix_cli_kit::streams::Record::error("DroppedRelation", &message).emit(ctx.diagnostics);
+        Finding::error(Condition::DroppedRelation, &message).emit(ctx.diagnostics);
     }
 }
 

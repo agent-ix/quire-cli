@@ -11,7 +11,8 @@ use quire_rs::{check_publishable, RestrictedClauseSet};
 use serde_json::json;
 
 use crate::commands::Ctx;
-use quire_cli::{engine, io, safety};
+use quire_cli::diagnostics::emit_quire_diagnostics;
+use quire_cli::{engine, safety};
 
 #[derive(Debug, Parser)]
 pub struct Args {
@@ -58,7 +59,7 @@ fn load_verdict(ctx: &Ctx, raw: &str) -> anyhow::Result<Vec<RestrictedClauseSet>
     let module = safety::validate_module_path(raw)
         .with_context(|| format!("validating --module {raw:?}"))?;
     let outcome = quire_rs::loader::load_single_module(&module);
-    io::emit_quire_diagnostics(ctx.diagnostics, &outcome.diagnostics);
+    emit_quire_diagnostics(ctx.diagnostics, &outcome.diagnostics);
     if let Some(failure) = outcome.manifest_errors.first() {
         invalid_request!(
             "module load failed: {} ({})",

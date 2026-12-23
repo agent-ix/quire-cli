@@ -57,6 +57,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use serde::Serialize;
 
+use quire_cli::diagnostics::{Condition, Finding};
 use quire_cli::safety;
 use quire_rs::symbols::lean_bindings::LeanManifest;
 use quire_rs::symbols::trace::{
@@ -419,8 +420,8 @@ fn load_lean_manifest(ctx: &Ctx, scope: &Path, raw: &str) -> Result<Option<LeanM
     let path = match safety::validate_input_path("--lean-traces", raw) {
         Ok(path) => path,
         Err(safety::PathError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
-            ix_cli_kit::streams::Record::warning(
-                "LeanTraceManifestMissing",
+            Finding::warning(
+                Condition::LeanTraceManifestMissing,
                 &format!("--lean-traces '{raw}' is missing; continuing without Lean claims"),
             )
             .emit(ctx.diagnostics);
@@ -927,8 +928,8 @@ fn emit_human(ctx: &Ctx, report: &TraceReport) -> anyhow::Result<()> {
     }
 
     if report.citations_excluded_by_path_filter > 0 {
-        ix_cli_kit::streams::Record::error(
-            "TraceCitationsExcluded",
+        Finding::error(
+            Condition::TraceCitationsExcluded,
             &format!(
                 "{} citation(s) dropped by --exclude-path",
                 report.citations_excluded_by_path_filter
@@ -938,8 +939,8 @@ fn emit_human(ctx: &Ctx, report: &TraceReport) -> anyhow::Result<()> {
     }
 
     if has_line_heuristic_record(report) {
-        ix_cli_kit::streams::Record::error(
-            "TraceConfidence",
+        Finding::error(
+            Condition::TraceConfidence,
             "this result set includes line_heuristic record(s): matched by a \
              pre-structural line/indentation scanner, not a parsed syntax tree — \
              treat with the same caution as a grep hit, not as AST-grounded evidence",

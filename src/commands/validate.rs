@@ -23,6 +23,7 @@ use clap::Parser;
 use glob::glob;
 
 use ix_trace_rs::implements;
+use quire_cli::diagnostics::{emit_quire_diagnostics, Class, Condition, Finding};
 use quire_cli::io;
 use quire_cli::safety;
 use quire_rs::{BundlePosture, BundleReport, Registry, ValidationReason, ValidationResult};
@@ -580,7 +581,7 @@ fn okf_verdict(args: &Args, errors: usize, warnings: usize) -> anyhow::Result<()
 /// Surface a [`BundleReport`] on stderr: warnings first (non-fatal),
 /// then errors, both in the shared `quire_rs` diagnostic shape.
 ///
-/// Warnings go through [`ix_cli_kit::streams::Record::warning`]. They
+/// Warnings go through [`Finding::warning`]. They
 /// used to take the error path, which hardcodes `"severity": "error"` in
 /// the JSON shape — so every non-fatal bundle warning was emitted as an
 /// error while the exit code correctly said otherwise, and a machine
@@ -589,19 +590,22 @@ fn okf_verdict(args: &Args, errors: usize, warnings: usize) -> anyhow::Result<()
 /// (upstream agent-ix/quire-rs#110).
 #[implements("FR-014-AC-16")]
 #[implements("FR-014-AC-14")]
+#[implements("FR-006-AC-10")]
 fn surface_bundle(ctx: &Ctx, report: &BundleReport) {
     for w in &report.warnings {
         let message = bundle_message(w);
         let path = w.path.display().to_string();
-        ix_cli_kit::streams::Record::warning("ValidationWarning", &message)
+        Finding::warning(Class::ValidationWarning.code(&w.code), &message)
             .with_fields(bundle_fields(w, &path))
+            .about(&w.source)
             .emit(ctx.diagnostics);
     }
     for e in &report.errors {
         let message = bundle_message(e);
         let path = e.path.display().to_string();
-        ix_cli_kit::streams::Record::error("ValidationError", &message)
+        Finding::error(Class::ValidationError.code(&e.code), &message)
             .with_fields(bundle_fields(e, &path))
+            .about(&e.source)
             .emit(ctx.diagnostics);
     }
 }
@@ -728,8 +732,7 @@ fn load_explicit_modules(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Regist
                     message: failure.message,
                 };
                 let message = format!("loading module set: {error}");
-                ix_cli_kit::streams::Record::error("ModuleLoadFailure", &message)
-                    .emit(ctx.diagnostics);
+                Finding::error(Condition::ModuleLoadFailure, &message).emit(ctx.diagnostics);
             }
         }
     }
@@ -752,7 +755,7 @@ pub(crate) fn load_scoped_with_defaults(ctx: &Ctx, scope: &Path) -> anyhow::Resu
         installed = true;
         registry = load_scoped_registry(scope)?;
     }
-    io::emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
+    emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
     if registry.module_names().count() == 0 {
         if let Some(f) = registry.failures().first() {
             invalid_request!("module load failed: {} ({})", f.reason, f.path.display());
@@ -789,8 +792,8 @@ fn load_scoped_registry(scope: &Path) -> anyhow::Result<Registry> {
 /// stdout is captured (never forwarded) to preserve the stdout-silent contract.
 #[implements("FR-004-AC-14")]
 fn lazy_init_default_modules(ctx: &Ctx) -> bool {
-    ix_cli_kit::streams::Record::error(
-        "Diagnostic",
+    Finding::error(
+        Class::Diagnostic.code(Condition::DefaultModuleInstall.as_str()),
         "no spec modules found; installing the default set via `quoin module ensure-defaults`",
     )
     .emit(ctx.diagnostics);
@@ -822,7 +825,11 @@ fn lazy_init_default_modules(ctx: &Ctx) -> bool {
         ))
     });
     if let Err(message) = result {
-        ix_cli_kit::streams::Record::error("Diagnostic", &message).emit(ctx.diagnostics);
+        Finding::error(
+            Class::Diagnostic.code(Condition::DefaultModuleInstallFailure.as_str()),
+            &message,
+        )
+        .emit(ctx.diagnostics);
         return false;
     }
     true
@@ -1089,8 +1096,9 @@ pub(crate) fn archetype_from_frontmatter(text: &str) -> Option<String> {
 /// `frontmatter`, so callers see one consistent diagnostic vocabulary.
 pub(crate) fn emit_frontmatter_failure(ctx: &Ctx, label: &str, message: &str) {
     let subject = format!("document frontmatter for {label}");
+    let reason = ValidationReason::Frontmatter.as_str();
     let fields = ix_cli_kit::streams::DiagnosticFields {
-        reason: Some("frontmatter"),
+        reason: Some(reason),
         path: Some(label),
         subject: Some(&subject),
         change_target: Some(label),
@@ -1099,8 +1107,8 @@ pub(crate) fn emit_frontmatter_failure(ctx: &Ctx, label: &str, message: &str) {
         ),
         ..Default::default()
     };
-    ix_cli_kit::streams::Record::error(
-        "ValidationError",
+    Finding::error(
+        Class::ValidationError.code(reason),
         &format!("{label}: {message} [frontmatter]"),
     )
     .with_fields(fields)
@@ -1118,6 +1126,7 @@ struct SurfaceOutcome {
 /// JSON severity). Errors are exit-failing; warnings are advisory and
 /// printed regardless of validity (FR-004-AC-10/AC-12). Returns which
 /// severities appeared so the caller can compute the exit code.
+#[implements("FR-006-AC-10")]
 fn surface_result(ctx: &Ctx, label: &str, result: &ValidationResult) -> SurfaceOutcome {
     for error in &result.errors {
         let line = line_prefix(error.line);
@@ -1135,9 +1144,11 @@ fn surface_result(ctx: &Ctx, label: &str, result: &ValidationResult) -> SurfaceO
             subject: Some(&subject),
             change_target: Some(&change_target),
             remedy: Some(validation_remedy(error.reason)),
+            ..Default::default()
         };
-        ix_cli_kit::streams::Record::error("ValidationError", &message)
+        Finding::error(Class::ValidationError.code(&error.code), &message)
             .with_fields(fields)
+            .about(&error.source)
             .emit(ctx.diagnostics);
     }
     for warning in &result.warnings {
@@ -1156,9 +1167,11 @@ fn surface_result(ctx: &Ctx, label: &str, result: &ValidationResult) -> SurfaceO
             subject: Some(&subject),
             change_target: Some(&change_target),
             remedy: Some(validation_remedy(warning.reason)),
+            ..Default::default()
         };
-        ix_cli_kit::streams::Record::warning("ValidationWarning", &message)
+        Finding::warning(Class::ValidationWarning.code(&warning.code), &message)
             .with_fields(fields)
+            .about(&warning.source)
             .emit(ctx.diagnostics);
     }
     SurfaceOutcome {

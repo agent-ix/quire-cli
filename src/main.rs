@@ -12,6 +12,7 @@ use ix_trace_rs::implements;
 
 use ix_cli_kit::exit::Outcome;
 use ix_cli_kit::streams::{ColorChoice, Diagnostics, DiagnosticsFormat};
+use quire_cli::diagnostics::{Class, Finding, Name};
 use quire_rs::path_query::PathQueryError;
 
 mod commands;
@@ -108,9 +109,9 @@ fn main() {
                 Outcome::Ok
             };
             if error.print().is_err() {
-                std::process::exit(i32::from(Outcome::Internal.code()));
+                exit(Outcome::Internal);
             }
-            std::process::exit(i32::from(outcome.code()));
+            exit(outcome);
         }
     };
     let ctx = commands::Ctx {
@@ -143,11 +144,11 @@ fn main() {
         Command::Update(a) => commands::update::run(&ctx, a),
     };
     match result {
-        Ok(()) => std::process::exit(i32::from(Outcome::Ok.code())),
+        Ok(()) => exit(Outcome::Ok),
         Err(e) => {
             let outcome = commands::failure::outcome(&e);
             if e.is::<commands::failure::ReportedPartial>() {
-                std::process::exit(i32::from(outcome.code()));
+                exit(outcome);
             }
             if let Some(error) = e.downcast_ref::<PathQueryError>() {
                 let outcome = if emit_path_query_error(&ctx, error).is_ok() {
@@ -155,7 +156,7 @@ fn main() {
                 } else {
                     Outcome::Internal
                 };
-                std::process::exit(i32::from(outcome.code()));
+                exit(outcome);
             }
             // Emit the chain as a single human-readable line (or JSON
             // line) — every command translates upstream errors into
@@ -168,14 +169,27 @@ fn main() {
             // branch on, and it was a formatted `bail!` string, which is
             // why the tests covering it could only assert
             // `contains("spec")` (agent-ix/quire-rs#113).
-            let kind = e
+            let name = e
                 .downcast_ref::<commands::DocumentRootError>()
-                .map(|d| d.kind())
-                .unwrap_or("QuireError");
-            ix_cli_kit::streams::Record::error(kind, &msg).emit(ctx.diagnostics);
-            std::process::exit(i32::from(outcome.code()));
+                .map_or(Class::QuireError.code(outcome.as_str()), |root| {
+                    Name::from(root.condition())
+                });
+            Finding::error(name, &msg).emit(ctx.diagnostics);
+            exit(outcome);
         }
     }
+}
+
+/// End the process with `outcome`, or with `internal` when a write to stdout or
+/// stderr failed: the caller did not get the output that `outcome` describes.
+#[implements("FR-007-AC-8")]
+#[implements("FR-007-AC-12")]
+fn exit(outcome: Outcome) -> ! {
+    let outcome = match ix_cli_kit::streams::output_failure() {
+        Some(_) => Outcome::Internal,
+        None => outcome,
+    };
+    std::process::exit(i32::from(outcome.code()))
 }
 
 #[implements("FR-006-AC-3")]
@@ -189,7 +203,7 @@ fn emit_path_query_error(ctx: &commands::Ctx, error: &PathQueryError) -> anyhow:
             ix_cli_kit::streams::write_result(&mut stderr, &message)?;
         }
         DiagnosticsFormat::Human => {
-            ix_cli_kit::streams::Record::error("PathQueryError", &diagnostic.to_string())
+            Finding::error(&diagnostic, &diagnostic.to_string())
                 .write(ctx.diagnostics, &mut stderr)?;
         }
     }

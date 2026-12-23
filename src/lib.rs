@@ -4,6 +4,7 @@
 //! so integration tests can import the path-safety guards and I/O
 //! helpers without going through the process boundary.
 
+pub mod diagnostics;
 pub mod engine;
 pub mod io;
 pub mod safety;

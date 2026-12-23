@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use ix_trace_rs::implements;
+use quire_cli::diagnostics::{Finding, Name};
 use quire_rs::semantic::{
     BundleIndex, ConstructReferences, ImportedArtifact, RelationVocabulary, RequiredSections,
     SemanticContext, SemanticSeverity,
@@ -137,10 +138,10 @@ pub(super) fn extract(
         let record = match diagnostic.severity {
             SemanticSeverity::Error => {
                 errors = true;
-                ix_cli_kit::streams::Record::error(&diagnostic.code, &message)
+                Finding::error(Name::semantic(diagnostic), &message)
             }
             SemanticSeverity::Advisory | SemanticSeverity::Warning => {
-                ix_cli_kit::streams::Record::warning(&diagnostic.code, &message)
+                Finding::warning(Name::semantic(diagnostic), &message)
             }
         };
         record.emit(ctx.diagnostics);

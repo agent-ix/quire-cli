@@ -15,7 +15,8 @@ use quire_rs::{
 };
 
 use crate::commands::Ctx;
-use quire_cli::{engine, io, safety};
+use quire_cli::diagnostics::emit_quire_diagnostics;
+use quire_cli::{engine, safety};
 
 #[derive(Debug, Parser)]
 pub struct Args {
@@ -163,7 +164,7 @@ fn load_registry(ctx: &Ctx, raw_modules: &[String]) -> anyhow::Result<Registry> 
     let registry = Registry::load_module_set_strict(&roots)
         .map_err(super::failure::invalid)
         .context("loading clause-set module set")?;
-    io::emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
+    emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
     if let Some(failure) = registry.failures().first() {
         invalid_request!(
             "module load failed: {} ({})",

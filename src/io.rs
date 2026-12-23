@@ -4,7 +4,6 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use ix_cli_kit::streams::{Diagnostics, Record};
 use ix_trace_rs::implements;
 
 /// Read a `--data` argument: a filesystem path or `-` for stdin.
@@ -148,22 +147,6 @@ fn unchanged(path: &Path, step: &str, error: io::Error) -> io::Error {
         error.kind(),
         format!("'{}' is unchanged: {step}: {error}", path.display()),
     )
-}
-
-/// Emit engine diagnostics through the shared record renderer.
-pub fn emit_quire_diagnostics<'a, I>(out: Diagnostics, iter: I)
-where
-    I: IntoIterator<Item = &'a quire_rs::Diagnostic>,
-{
-    for diagnostic in iter {
-        let json = diagnostic.to_json();
-        let kind = json
-            .get("kind")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("Diagnostic");
-        let message = diagnostic.to_string();
-        Record::error(kind, &message).emit(out);
-    }
 }
 
 #[cfg(test)]
