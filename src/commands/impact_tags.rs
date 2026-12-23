@@ -10,7 +10,7 @@ use quire_rs::impact::{ImpactFinding, ImpactReport, RevisionSide};
 use serde_json::{json, Value};
 
 /// What the tag check covers, shown so a clean result is not read as wider than it is.
-pub const COVERAGE: &str = "Rust sources only; changes to other languages are reported as unsupported findings and are not tag-checked";
+pub const COVERAGE: &str = "Rust sources only; changes to other languages are listed as not analysed and are not tag-checked";
 
 /// The distinct kinds of requirement-link finding, in the order they are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

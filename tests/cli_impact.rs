@@ -152,8 +152,8 @@ fn run(repo: &Repo, format: &str, extra: &[&str]) -> std::process::Output {
     command.output().expect("run quire impact")
 }
 
-/// A directory that goes first on `PATH` and stands in for `git` or `tar`
-/// while `quire impact` materializes its snapshots.
+/// A directory that goes first on `PATH` and stands in for `git` while
+/// `quire impact` materializes its snapshots.
 #[cfg(unix)]
 struct Shims(TempDir);
 
@@ -179,8 +179,8 @@ impl Shims {
         fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).expect("chmod shim");
     }
 
-    /// A `git` that runs the real one, then for `git archive` runs `after`.
-    fn add_git(&self, after: &str) {
+    /// A `git` that runs the real one, except that `subcommand` runs `instead`.
+    fn add_git(&self, subcommand: &str, instead: &str) {
         let real = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
             .map(|directory| directory.join("git"))
             .find(|candidate| candidate.is_file())
@@ -190,9 +190,8 @@ impl Shims {
             "git",
             &format!(
                 "for argument in \"$@\"; do\n\
-                 if [ \"$argument\" = archive ]; then\n\
-                 '{real}' \"$@\" || exit\n\
-                 {after}\n\
+                 if [ \"$argument\" = {subcommand} ]; then\n\
+                 {instead}\n\
                  fi\n\
                  done\n\
                  exec '{real}' \"$@\"\n"
@@ -217,52 +216,13 @@ impl Shims {
     }
 }
 
-/// Bytes after the end-of-archive marker, far more than the pipes buffer:
-/// `tar -x` exits successfully while they are still being written to it.
-#[cfg(unix)]
-const TRAILING_PADDING: &str = "exec head -c 4194304 /dev/zero";
-
-#[cfg(unix)]
-#[test]
-#[trace("FR-049-AC-1")]
-#[trace("FR-049-AC-6")]
-fn it_impact_succeeds_when_tar_exits_before_reading_the_archive_padding() {
-    let repo = repository(false);
-    let shims = Shims::new();
-    shims.add_git(TRAILING_PADDING);
-
-    let output = shims.run(
-        &repo,
-        &[
-            "--dependency-move",
-            repo.dir.path().to_str().unwrap(),
-            &repo.base,
-            &repo.head,
-        ],
-    );
-
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
-    assert!(report["selected_tests"]
-        .to_string()
-        .contains("selected_impact_test"));
-    // An upstream snapshot that failed to materialize has no changes.
-    let upstream = report["dependency_moves"][0]["upstream_changes"].to_string();
-    assert!(upstream.contains("src/lib.rs"), "{upstream}");
-}
-
 #[cfg(unix)]
 #[test]
 #[trace("FR-049-AC-3")]
-fn it_impact_reports_the_status_and_stderr_of_a_failed_tar() {
+fn it_impact_reports_the_status_and_stderr_of_a_failed_git_cat_file() {
     let repo = repository(false);
     let shims = Shims::new();
-    shims.add_git(TRAILING_PADDING);
-    shims.add("tar", "echo 'shim tar cannot extract' >&2\nexit 7\n");
+    shims.add_git("cat-file", "echo 'shim git cat-file failed' >&2\nexit 9");
 
     let output = shims.run(&repo, &[]);
 
@@ -270,34 +230,10 @@ fn it_impact_reports_the_status_and_stderr_of_a_failed_tar() {
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
     for expected in [
-        "tar -x",
-        &repo.base,
-        "exit status: 7",
-        "shim tar cannot extract",
-    ] {
-        assert!(stderr.contains(expected), "missing {expected}: {stderr}");
-    }
-    assert!(!stderr.contains("Broken pipe"), "{stderr}");
-}
-
-#[cfg(unix)]
-#[test]
-#[trace("FR-049-AC-3")]
-fn it_impact_reports_a_git_archive_that_fails_after_writing_its_archive() {
-    let repo = repository(false);
-    let shims = Shims::new();
-    shims.add_git("echo 'shim git archive failed' >&2\nexit 9");
-
-    let output = shims.run(&repo, &[]);
-
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    for expected in [
-        "git archive",
+        "git cat-file",
         &repo.base,
         "exit status: 9",
-        "shim git archive failed",
+        "shim git cat-file failed",
     ] {
         assert!(stderr.contains(expected), "missing {expected}: {stderr}");
     }
@@ -1127,4 +1063,660 @@ fn it_impact_dependency_move_human_marks_an_unavailable_upstream_not_as_no_impac
         "{human}"
     );
     assert!(!human.contains("Selected test filter="), "{human}");
+}
+
+const UNLINKED: &str = "pub fn nolink() { let _v = 2; }\n";
+const LINKED: &str = "#[implements(\"FR-900-AC-1\")]\npub fn target() { let _v = 1; }\n";
+
+/// A committed project with one linked Rust function under `prefix`.
+fn project(prefix: &str) -> TempDir {
+    let dir = TempDir::new().expect("temporary repository");
+    let root = dir.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["config", "user.name", "Impact test"]);
+    git(
+        root,
+        &["config", "user.email", "impact-test@example.invalid"],
+    );
+    write(root, &format!("{prefix}manifest.yaml"), module_manifest());
+    write(
+        root,
+        &format!("{prefix}spec/FR-900.md"),
+        "---\nid: FR-900\ntitle: x\n---\n\n## Acceptance Criteria\n\n| ID | Criterion |\n| --- | --- |\n| FR-900-AC-1 | x |\n",
+    );
+    write(root, &format!("{prefix}src/lib.rs"), LINKED);
+    dir
+}
+
+fn commit(root: &Path) -> String {
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "--allow-empty", "-m", "c"]);
+    git(root, &["rev-parse", "HEAD"])
+}
+
+fn append(root: &Path, relative: &str, bytes: &[u8]) {
+    let mut contents = fs::read(root.join(relative)).unwrap_or_default();
+    contents.extend_from_slice(bytes);
+    fs::write(root.join(relative), contents).expect("append to fixture file");
+}
+
+/// `quire impact` of the last commit with the tag gate on.
+fn gate(repo: &Path) -> (Option<i32>, Value) {
+    let output = quire()
+        .args(["impact", "--base", "HEAD~1", "--head", "HEAD"])
+        .args(["--check-tags", "--fail-on-tag-findings", "--format", "json"])
+        .arg("--repo")
+        .arg(repo)
+        .output()
+        .expect("run quire impact");
+    let report = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+    (output.status.code(), report)
+}
+
+fn not_analysed(report: &Value) -> Vec<String> {
+    report["not_analysed"]
+        .as_array()
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|entry| entry["path"].as_str().expect("path").to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn assert_finds_unlinked(code: Option<i32>, report: &Value) {
+    assert_eq!(code, Some(4), "{report}");
+    assert!(
+        report["findings"].to_string().contains("nolink"),
+        "{report}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_gate_fails_on_an_unlinked_function() {
+    let dir = project("");
+    commit(dir.path());
+    append(dir.path(), "src/lib.rs", UNLINKED.as_bytes());
+    commit(dir.path());
+    let (code, report) = gate(dir.path());
+    assert_finds_unlinked(code, &report);
+}
+
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_source_file_that_is_not_utf8() {
+    for bad_in_base in [true, false] {
+        let dir = project("");
+        if bad_in_base {
+            append(dir.path(), "src/lib.rs", b"// \xe9\n");
+        }
+        commit(dir.path());
+        append(dir.path(), "src/lib.rs", UNLINKED.as_bytes());
+        if !bad_in_base {
+            append(dir.path(), "src/lib.rs", b"// \xe9\n");
+        }
+        commit(dir.path());
+
+        let (code, report) = gate(dir.path());
+
+        assert_eq!(code, Some(4), "bad_in_base={bad_in_base} {report}");
+        assert_eq!(report["selection_complete"], false, "{report}");
+        assert_eq!(not_analysed(&report), ["src/lib.rs"], "{report}");
+        assert!(report["not_analysed"].to_string().contains("UTF-8"));
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-11")]
+fn it_impact_ignores_export_attributes() {
+    let report_under = |attributes: &str| {
+        let dir = project("");
+        write(dir.path(), ".gitattributes", attributes);
+        append(dir.path(), "src/lib.rs", b"// $Format:%H$\n");
+        commit(dir.path());
+        append(dir.path(), "src/lib.rs", UNLINKED.as_bytes());
+        commit(dir.path());
+        let (code, report) = gate(dir.path());
+        assert_finds_unlinked(code, &report);
+        assert!(not_analysed(&report).is_empty(), "{report}");
+        ["changed_symbols", "unmapped_changes"].map(|key| report[key].clone())
+    };
+    let plain = report_under("");
+    for attributes in ["src export-ignore\n", "src/lib.rs export-subst\n"] {
+        assert_eq!(report_under(attributes), plain, "{attributes}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-12")]
+fn it_impact_of_a_subdirectory_is_that_of_the_top() {
+    let dir = project("svc/");
+    write(dir.path(), "manifest.yaml", module_manifest());
+    commit(dir.path());
+    append(dir.path(), "svc/src/lib.rs", UNLINKED.as_bytes());
+    commit(dir.path());
+    let top = gate(dir.path());
+    assert_finds_unlinked(top.0, &top.1);
+    assert_eq!(gate(&dir.path().join("svc")), top);
+}
+
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_names_every_source_file_it_does_not_analyse() {
+    for name in [
+        "n.cxx", "n.hh", "n.hxx", "n.lean", "n.pyi", "n.java", "n.py", "n.sh", "n.qsl", "n.native",
+        "n.ipp", "n.inl", "n.tpp", "n.tcc", "n.c++", "n.cppm", "N.CXX", "n.adb", "n.ads", "n.f90",
+        "n.F", "n.sv", "n.svh", "n.v", "n.vhd", "n.vhdl", "n.S", "n.asm", "n.cu", "n.cl",
+        "n.groovy", "n.st", "n.scl",
+    ] {
+        let dir = project("");
+        commit(dir.path());
+        let path = format!("src/{name}");
+        write(dir.path(), &path, "x\n");
+        commit(dir.path());
+        let (code, report) = gate(dir.path());
+        assert_eq!(code, Some(4), "{name} {report}");
+        assert_eq!(report["selection_complete"], false, "{name} {report}");
+        assert_eq!(not_analysed(&report), [path], "{report}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_passes_over_named_files_that_are_not_source() {
+    let dir = project("");
+    commit(dir.path());
+    let names = ["a \"quoted\" name.md", "caf\u{e9}.txt", "with space.toml"];
+    for name in names {
+        write(dir.path(), name, "x\n");
+    }
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(not_analysed(&report), names, "{report}");
+
+    let human = quire()
+        .args(["impact", "--base", "HEAD~1", "--head", "HEAD", "--repo"])
+        .arg(dir.path())
+        .output()
+        .expect("run quire impact");
+    let human = String::from_utf8_lossy(&human.stdout);
+    for name in names {
+        assert!(human.contains(&format!("Not analysed {name}: ")), "{human}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-9")]
+fn it_impact_gate_checks_both_sides_of_a_rename() {
+    let dir = project("");
+    append(dir.path(), "src/lib.rs", UNLINKED.as_bytes());
+    commit(dir.path());
+    fs::rename(
+        dir.path().join("src/lib.rs"),
+        dir.path().join("src/a b \u{e9}.rs"),
+    )
+    .expect("rename");
+    commit(dir.path());
+    let (code, report) = gate(dir.path());
+    assert_finds_unlinked(code, &report);
+    let changed = report["changed_symbols"].to_string();
+    assert!(changed.contains("src/lib.rs"), "{changed}");
+    assert!(changed.contains("src/a b \u{e9}.rs"), "{changed}");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-10")]
+fn it_impact_names_symbolic_links_and_submodules() {
+    let dir = project("");
+    let base = commit(dir.path());
+    std::os::unix::fs::symlink("lib.rs", dir.path().join("src/link.rs")).expect("link");
+    git(
+        dir.path(),
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{base},vendor"),
+        ],
+    );
+    git(dir.path(), &["add", "src/link.rs"]);
+    git(dir.path(), &["commit", "-q", "-m", "link and submodule"]);
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(not_analysed(&report), ["src/link.rs", "vendor"], "{report}");
+    let reasons = report["not_analysed"].to_string();
+    assert!(reasons.contains("symbolic link"), "{reasons}");
+    assert!(reasons.contains("submodule"), "{reasons}");
+}
+
+/// The gate over a commit that only points the link `link` somewhere else.
+#[cfg(unix)]
+fn gate_of_a_moved_link(link: &str, from: &str, to: &str) -> (Option<i32>, Value) {
+    let dir = project("");
+    for file in ["v1/a.rs", "v2/a.rs", "v1.md", "v2.md"] {
+        write(dir.path(), file, "\n");
+    }
+    std::os::unix::fs::symlink(from, dir.path().join(link)).expect("link");
+    commit(dir.path());
+    fs::remove_file(dir.path().join(link)).expect("unlink");
+    std::os::unix::fs::symlink(to, dir.path().join(link)).expect("relink");
+    commit(dir.path());
+    gate(dir.path())
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_moved_link_that_may_hold_source() {
+    for (from, to) in [
+        ("../v1", "../v2"),
+        ("../v1.md", "../v2"),
+        ("../v1.md", "../gone"),
+        ("../v1.md", "../../outside.md"),
+        ("../v1.md", "../v1/a.rs"),
+    ] {
+        let (code, report) = gate_of_a_moved_link("src/platform", from, to);
+        assert_eq!(code, Some(4), "{from} {to} {report}");
+        assert_eq!(report["selection_complete"], false, "{from} {to} {report}");
+        assert_eq!(not_analysed(&report), ["src/platform"], "{report}");
+    }
+    let (code, report) = gate_of_a_moved_link("src/platform", "../v1.md", "../v2.md");
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(not_analysed(&report), ["src/platform"], "{report}");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-15")]
+fn it_impact_analyses_a_file_with_a_backslash_in_its_name() {
+    let dir = project("");
+    commit(dir.path());
+    write(dir.path(), "src/a\\b.rs", UNLINKED);
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_finds_unlinked(code, &report);
+    assert!(not_analysed(&report).is_empty(), "{report}");
+    let changed = report["changed_symbols"].to_string();
+    assert!(changed.contains("src/a\\\\b.rs"), "{changed}");
+}
+
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_source_file_it_cannot_extract() {
+    let dir = project("");
+    commit(dir.path());
+    append(dir.path(), "src/lib.rs", b"pub fn broken( {\n");
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(not_analysed(&report), ["src/lib.rs"], "{report}");
+    assert!(
+        report["not_analysed"]
+            .to_string()
+            .contains("extraction failed in the head revision"),
+        "{report}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-3")]
+#[trace("FR-049-AC-16")]
+fn it_impact_names_an_unchanged_file_it_cannot_read() {
+    let dir = project("");
+    fs::create_dir_all(dir.path().join("tests")).expect("directory");
+    write(dir.path(), "tests/old.rs", "");
+    append(dir.path(), "tests/old.rs", b"// \xe9\n");
+    commit(dir.path());
+    append(dir.path(), "notes.txt", b"x\n");
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert_eq!(
+        not_analysed(&report),
+        ["notes.txt", "tests/old.rs"],
+        "{report}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_changed_submodule_alone() {
+    let dir = project("");
+    let base = commit(dir.path());
+    git(
+        dir.path(),
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{base},vendor"),
+        ],
+    );
+    git(dir.path(), &["commit", "-q", "-m", "submodule"]);
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+}
+
+#[test]
+#[trace("FR-049-AC-13")]
+fn it_impact_invalid_input_exits_three() {
+    let dir = project("");
+    commit(dir.path());
+    commit(dir.path());
+    let not_a_repository = TempDir::new().expect("directory");
+    for (repo, base, head) in [
+        (dir.path(), "nope", "HEAD"),
+        (dir.path(), "HEAD", "HEAD"),
+        (not_a_repository.path(), "HEAD~1", "HEAD"),
+        (&dir.path().join("absent"), "HEAD~1", "HEAD"),
+    ] {
+        let output = quire()
+            .args(["impact", "--base", base, "--head", head, "--repo"])
+            .arg(repo)
+            .env("GIT_CEILING_DIRECTORIES", std::env::temp_dir())
+            .output()
+            .expect("run quire impact");
+        assert_eq!(output.status.code(), Some(3), "{base} {head} {repo:?}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-14")]
+fn it_impact_names_an_upstream_file_it_cannot_read() {
+    let repo = repository(false);
+    let upstream = project("");
+    let old = commit(upstream.path());
+    append(upstream.path(), "src/lib.rs", b"// \xe9\n");
+    write(upstream.path(), "notes.md", "");
+    append(upstream.path(), "notes.md", b"\xe9\n");
+    let new = commit(upstream.path());
+
+    let output = run(
+        &repo,
+        "json",
+        &[
+            "--dependency-move",
+            upstream.path().to_str().unwrap(),
+            &old,
+            &new,
+        ],
+    );
+
+    assert!(output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
+    let movement = &report["dependency_moves"][0];
+    assert_eq!(
+        not_analysed(movement),
+        ["notes.md", "src/lib.rs"],
+        "{movement}"
+    );
+    assert_eq!(movement["unresolved"], true, "{movement}");
+    let changes = movement["upstream_changes"].to_string();
+    assert!(!changes.contains("src/lib.rs"), "{changes}");
+
+    let human = run(
+        &repo,
+        "human",
+        &[
+            "--dependency-move",
+            upstream.path().to_str().unwrap(),
+            &old,
+            &new,
+        ],
+    );
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(
+        human.contains("Not analysed upstream src/lib.rs: "),
+        "{human}"
+    );
+}
+
+#[test]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_script_without_an_ending() {
+    let dir = project("");
+    commit(dir.path());
+    write(dir.path(), "tools/deploy", "#!/bin/sh\nexit 0\n");
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert_eq!(not_analysed(&report), ["tools/deploy"], "{report}");
+}
+
+#[test]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_passes_over_files_of_no_known_source_language() {
+    let dir = project("");
+    commit(dir.path());
+    let names = ["CMakeLists.txt", "LICENSE", "Makefile"];
+    for name in names {
+        write(dir.path(), name, "x\n");
+    }
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(not_analysed(&report), names, "{report}");
+    for entry in report["not_analysed"].as_array().expect("entries") {
+        assert_eq!(
+            entry["reason"], "its ending is not that of a known source language",
+            "{report}"
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn bad_name() -> std::path::PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    Path::new("src").join(std::ffi::OsStr::from_bytes(b"a\xff.rs"))
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[trace("FR-049-AC-9")]
+#[trace("FR-049-AC-10")]
+fn it_impact_gate_fails_on_a_changed_file_whose_name_is_not_utf8() {
+    let dir = project("");
+    commit(dir.path());
+    fs::write(dir.path().join(bad_name()), UNLINKED).expect("write");
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(4), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert_eq!(not_analysed(&report), ["src/a\u{fffd}.rs"], "{report}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[trace("FR-049-AC-16")]
+fn it_impact_names_an_unchanged_file_whose_name_is_not_utf8() {
+    let dir = project("");
+    fs::write(dir.path().join(bad_name()), UNLINKED).expect("write");
+    commit(dir.path());
+    append(dir.path(), "notes.txt", b"x\n");
+    commit(dir.path());
+
+    let (code, report) = gate(dir.path());
+
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert_eq!(
+        not_analysed(&report),
+        ["notes.txt", "src/a\u{fffd}.rs"],
+        "{report}"
+    );
+}
+
+/// The dependency move from `old` to `new` of the upstream folder `upstream`.
+fn movement(upstream: &Path, old: &str, new: &str) -> Value {
+    let repo = repository(false);
+    let output = run(
+        &repo,
+        "json",
+        &["--dependency-move", upstream.to_str().unwrap(), old, new],
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
+    report["dependency_moves"][0].clone()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[trace("FR-049-AC-14")]
+fn it_impact_names_an_upstream_link_and_name_it_does_not_analyse() {
+    let upstream = project("");
+    let root = upstream.path();
+    write(root, "schemas/v1.json", "{}\n");
+    write(root, "schemas/v2.json", "{}\n");
+    std::os::unix::fs::symlink("v1.json", root.join("schemas/current.json")).expect("link");
+    let old = commit(root);
+    fs::remove_file(root.join("schemas/current.json")).expect("unlink");
+    std::os::unix::fs::symlink("v2.json", root.join("schemas/current.json")).expect("relink");
+    fs::write(root.join(bad_name()), UNLINKED).expect("write");
+    let new = commit(root);
+
+    let movement = movement(root, &old, &new);
+
+    assert_eq!(
+        not_analysed(&movement),
+        ["schemas/current.json", "src/a\u{fffd}.rs"],
+        "{movement}"
+    );
+    assert_eq!(movement["unresolved"], true, "{movement}");
+}
+
+#[test]
+#[trace("FR-049-AC-14")]
+fn it_impact_leaves_an_unchanged_upstream_file_out_of_the_move() {
+    let upstream = project("");
+    let root = upstream.path();
+    write(root, "tests/old.rs", "");
+    append(root, "tests/old.rs", b"// \xe9\n");
+    let old = commit(root);
+    append(root, "src/lib.rs", UNLINKED.as_bytes());
+    let new = commit(root);
+
+    let movement = movement(root, &old, &new);
+
+    assert!(not_analysed(&movement).is_empty(), "{movement}");
+}
+
+#[test]
+#[trace("FR-049-AC-17")]
+fn it_impact_reads_the_named_crate_folder_as_the_upstream_package() {
+    let upstream = project("");
+    let root = upstream.path();
+    write(root, "Cargo.toml", "[package]\nname = \"bar\"\n");
+    write(root, "crates/foo/Cargo.toml", "[package]\nname = \"foo\"\n");
+    write(root, "crates/foo/src/lib.rs", "pub fn foo_api() {}\n");
+    let old = commit(root);
+    write(
+        root,
+        "crates/foo/src/lib.rs",
+        "pub fn foo_api() { let _v = 1; }\n",
+    );
+    append(root, "src/lib.rs", UNLINKED.as_bytes());
+    let new = commit(root);
+
+    let movement = movement(&root.join("crates/foo"), &old, &new);
+
+    assert_eq!(movement["dependency"], "foo", "{movement}");
+    let changed: Vec<&str> = movement["upstream_changes"]
+        .as_array()
+        .expect("changes")
+        .iter()
+        .map(|change| change["path"].as_str().expect("path"))
+        .collect();
+    assert_eq!(changed, ["src/lib.rs"], "{movement}");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-13")]
+fn it_impact_refuses_a_repository_it_may_not_read_with_two() {
+    use std::os::unix::fs::PermissionsExt;
+    let outer = TempDir::new().expect("directory");
+    let repo = outer.path().join("repo");
+    fs::create_dir(&repo).expect("repository folder");
+    let mode = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("permissions");
+    };
+    for locked in [repo.as_path(), outer.path()] {
+        mode(locked, 0o000);
+        let output = quire()
+            .args(["impact", "--base", "HEAD~1", "--head", "HEAD", "--repo"])
+            .arg(&repo)
+            .output()
+            .expect("run quire impact");
+        mode(locked, 0o700);
+        assert_eq!(output.status.code(), Some(2), "{locked:?}");
+    }
+}
+
+#[test]
+#[trace("FR-049-AC-13")]
+fn it_impact_refuses_an_invalid_tree_entry_with_three() {
+    let dir = project("");
+    let root = dir.path();
+    commit(root);
+    let blob = git(root, &["rev-parse", "HEAD:src/lib.rs"]);
+    let entries = format!(
+        "{}\n100644 blob {blob}\t.git\n",
+        git(root, &["ls-tree", "HEAD"])
+    );
+    let mut child = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .arg("mktree")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("git mktree");
+    std::io::Write::write_all(&mut child.stdin.take().expect("stdin"), entries.as_bytes())
+        .expect("write entries");
+    let tree = child.wait_with_output().expect("git mktree");
+    let tree = String::from_utf8(tree.stdout).expect("tree id");
+    let commit_id = git(
+        root,
+        &["commit-tree", tree.trim(), "-p", "HEAD", "-m", "bad"],
+    );
+
+    let output = quire()
+        .args(["impact", "--base", "HEAD", "--head", &commit_id, "--repo"])
+        .arg(root)
+        .output()
+        .expect("run quire impact");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(stderr.contains(".git"), "{stderr}");
 }

@@ -248,11 +248,7 @@ impl ObjectReader<'_> {
                     .into(),
                 );
             }
-            let mut parts = child.components();
-            if !matches!(
-                (parts.next(), parts.next()),
-                (Some(Component::Normal(part)), None) if part == OsStr::new(name)
-            ) {
+            if !plain_component(name) {
                 if name != "." {
                     invalid_request!(
                         "invalid Git tree entry '{name}' in '{}'",
@@ -358,4 +354,13 @@ fn is_excluded(
         .chain(rules().map(|rules| rules.gitignore.matched(path, is_tree)))
         .find(|matched| !matched.is_none())
         .map_or(hidden, |matched| matched.is_ignore())
+}
+
+/// Whether `name` is one plain path component, neither a root nor a step.
+pub(super) fn plain_component(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(part)), None) if part == OsStr::new(name)
+    )
 }
