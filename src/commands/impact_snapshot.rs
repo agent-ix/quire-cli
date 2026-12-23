@@ -228,10 +228,12 @@ pub fn upstream_gaps(base: &mut Revision, head: &mut Revision) -> Vec<NotAnalyse
     let Difference { not_analysed, .. } = difference(base, head);
     let gaps: Vec<NotAnalysed> = not_analysed
         .into_iter()
-        .filter(|gap| {
-            gap.changed_source
-                || (gap.reason != "not a source file"
-                    && (gap.path.ends_with(".json") || gap.path.ends_with(".md")))
+        .filter_map(|mut gap| {
+            if !gap.changed_source {
+                // The move analysis reads JSON and Markdown too.
+                gap.reason = unread(&gap.path, base, head)?;
+            }
+            Some(gap)
         })
         .collect();
     let unreadable: Vec<String> = base

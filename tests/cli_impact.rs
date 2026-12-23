@@ -1388,6 +1388,8 @@ fn it_impact_names_an_upstream_file_it_cannot_read() {
     let upstream = project("");
     let old = commit(upstream.path());
     append(upstream.path(), "src/lib.rs", b"// \xe9\n");
+    write(upstream.path(), "notes.md", "");
+    append(upstream.path(), "notes.md", b"\xe9\n");
     let new = commit(upstream.path());
 
     let output = run(
@@ -1404,5 +1406,28 @@ fn it_impact_names_an_upstream_file_it_cannot_read() {
     assert!(output.status.success());
     let report: Value = serde_json::from_slice(&output.stdout).expect("impact JSON");
     let movement = &report["dependency_moves"][0];
-    assert_eq!(not_analysed(movement), ["src/lib.rs"], "{movement}");
+    assert_eq!(
+        not_analysed(movement),
+        ["notes.md", "src/lib.rs"],
+        "{movement}"
+    );
+    assert_eq!(movement["unresolved"], true, "{movement}");
+    let changes = movement["upstream_changes"].to_string();
+    assert!(!changes.contains("src/lib.rs"), "{changes}");
+
+    let human = run(
+        &repo,
+        "human",
+        &[
+            "--dependency-move",
+            upstream.path().to_str().unwrap(),
+            &old,
+            &new,
+        ],
+    );
+    let human = String::from_utf8_lossy(&human.stdout);
+    assert!(
+        human.contains("Not analysed upstream src/lib.rs: "),
+        "{human}"
+    );
 }
