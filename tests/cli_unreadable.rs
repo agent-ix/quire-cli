@@ -229,7 +229,7 @@ fn relations_strict_passes_clean_and_names_an_unverified_row() {
     assert_fails_naming(&run(open.path(), RELATIONS), &["C-002"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 fn validate_strict_names_a_document_that_is_not_utf8() {
     let dir = case_corpus_with_open_row();
@@ -238,7 +238,7 @@ fn validate_strict_names_a_document_that_is_not_utf8() {
     assert_fails_naming(&run(dir.path(), VALIDATE), &["extra.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 fn validate_strict_names_a_document_without_read_permission() {
     let dir = case_corpus_with_open_row();
@@ -246,7 +246,7 @@ fn validate_strict_names_a_document_without_read_permission() {
     assert_fails_naming(&run(dir.path(), VALIDATE), &["extra.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 fn validate_strict_names_a_document_with_broken_frontmatter() {
     let dir = case_corpus_with_open_row();
@@ -254,7 +254,7 @@ fn validate_strict_names_a_document_with_broken_frontmatter() {
     assert_fails_naming(&run(dir.path(), VALIDATE), &["extra.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 fn validate_okf_strict_names_a_document_with_broken_frontmatter() {
     let dir = case_corpus_with_open_row();
@@ -271,28 +271,28 @@ fn coverage_names_the_damaged_document(how: Damage) {
     assert_fails_naming(&run(dir.path(), COVERAGE), &["extra.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: coverage --strict drops a document that is not UTF-8"]
 fn coverage_strict_names_a_document_that_is_not_utf8() {
     coverage_names_the_damaged_document(Damage::NotUtf8);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: coverage --strict drops an unreadable document"]
 fn coverage_strict_names_a_document_without_read_permission() {
     coverage_names_the_damaged_document(Damage::Mode000);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: coverage --strict drops a document with broken frontmatter"]
 fn coverage_strict_names_a_document_with_broken_frontmatter() {
     coverage_names_the_damaged_document(Damage::BrokenFrontmatter);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: coverage --strict drops a symlinked document"]
 fn coverage_strict_reads_or_names_a_symlinked_document() {
@@ -307,28 +307,28 @@ fn matrix_names_the_damaged_document(how: Damage, names: &[&str]) {
     assert_fails_naming(&run(dir.path(), MATRIX), names);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: matrix --strict drops a document that is not UTF-8"]
 fn matrix_strict_names_a_document_that_is_not_utf8() {
     matrix_names_the_damaged_document(Damage::NotUtf8, &["R-002.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: matrix --strict drops an unreadable document"]
 fn matrix_strict_names_a_document_without_read_permission() {
     matrix_names_the_damaged_document(Damage::Mode000, &["R-002.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: matrix --strict drops a document with broken frontmatter"]
 fn matrix_strict_names_a_document_with_broken_frontmatter() {
     matrix_names_the_damaged_document(Damage::BrokenFrontmatter, &["R-002.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: matrix --strict drops a symlinked document"]
 fn matrix_strict_reads_or_names_a_symlinked_document() {
@@ -345,28 +345,28 @@ fn relations_names_the_damaged_documents(how: Damage, names: &[&str]) {
     assert_fails_naming(&run(dir.path(), RELATIONS), names);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: relations --strict drops documents that are not UTF-8"]
 fn relations_strict_names_a_document_that_is_not_utf8() {
     relations_names_the_damaged_documents(Damage::NotUtf8, &["R-002.md", "C-002.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: relations --strict drops unreadable documents"]
 fn relations_strict_names_a_document_without_read_permission() {
     relations_names_the_damaged_documents(Damage::Mode000, &["R-002.md", "C-002.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: relations --strict drops documents with broken frontmatter"]
 fn relations_strict_names_a_document_with_broken_frontmatter() {
     relations_names_the_damaged_documents(Damage::BrokenFrontmatter, &["R-002.md", "C-002.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: relations --strict drops symlinked documents"]
 fn relations_strict_reads_or_names_a_symlinked_document() {
@@ -375,7 +375,7 @@ fn relations_strict_reads_or_names_a_symlinked_document() {
 
 // `validate --okf`.
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: validate --okf --strict is silent on a document that is not UTF-8"]
 fn validate_okf_strict_names_a_document_that_is_not_utf8() {
@@ -384,7 +384,7 @@ fn validate_okf_strict_names_a_document_that_is_not_utf8() {
     assert_fails_naming(&run(dir.path(), OKF), &["extra.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: validate --okf --strict is silent on an unreadable document"]
 fn validate_okf_strict_names_a_document_without_read_permission() {
@@ -407,7 +407,7 @@ fn validate_okf_strict_names_an_untyped_document() {
     assert_fails_naming(&run(untyped_corpus().path(), OKF), &["extra.md"]);
 }
 
-#[trace("FR-007-AC-10")]
+#[trace("FR-007-AC-12")]
 #[test]
 #[ignore = "PLAT-2550: validate --okf --strict drops a symlinked document"]
 fn validate_okf_strict_reads_or_names_a_symlinked_document() {
