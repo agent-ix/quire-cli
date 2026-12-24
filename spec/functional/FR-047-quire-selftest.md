@@ -136,6 +136,7 @@ run record.
 | FR-047-AC-13 | Every retained run identifies its tool as `quire-cli` and carries `validationInputs` with `provided: true` and the exact intended-use and feature-risk-rating Markdown documents, in path order under `quire-cli/spec/validation/`, without assigning or changing a rating. | Test |
 | FR-047-AC-14 | The retained `toolVersion` has no surrounding whitespace, and the anomaly-set `producerVersion` equals it. | Test |
 | FR-047-AC-15 | The record's `expectedTests` holds every test id of `quire selftest --list` once and in that order, including an id that has no result because `--case` did not select it. | Test |
+| FR-047-AC-16 | Given a build of this source, `make verify-selftest-container` runs `quire selftest --run` in a container with no network that holds the program and its runner files and requires every shipped test to pass; it then repeats the run with one fault seeded in the program and requires the run to fail with the test of the faulted behaviour recorded `fail`. It verifies a source build, not a release. | Demonstration |
 
 ## Dependencies
 
