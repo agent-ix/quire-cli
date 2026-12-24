@@ -9,6 +9,12 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.59.0] — 2026-12-24
+
+An entry that changes a flag, a subcommand or an exit code ends with its SemVer
+label (NFR-006). The `(major)` changes ship in a minor version because the
+version is still 0.x, and no earlier release warned about them.
+
 ### Go source and change impact (quire-rs `93d069f7`)
 
 - `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.go` files, and the
@@ -20,13 +26,13 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   says why. The revision snapshots hold the `go.mod` files of the repository.
 - A `.go` file with a syntax error is not read and is named as not read, so
   `coverage --strict` now exits 1 on it, where the file was ignored before.
-  That holds for Go 1.26 `new(value)` and Go 1.27 generic methods too.
+  That holds for Go 1.26 `new(value)` and Go 1.27 generic methods too. (minor)
 
 ### Tool evidence kit
 
 - `quire selftest --run --kit <path>` writes one Markdown document about the
   installed release: intended use, a result for each claimed function, a fault
-  check for each, anomaly documents and limits (FR-053).
+  check for each, anomaly documents and limits (FR-053). (minor)
 - The shipped tests now include eight fault checks, which need `/bin/sh`, `cat`,
   `chmod`, `head` and `sed`.
 
@@ -42,7 +48,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   (FR-017-AC-34). Valid Java 25 with a statement before `super(...)` is also not
   read: it is reported as a syntax error, and `coverage --strict` exits 1. A
   module `source_exclude` glob is the way out for `coverage`, `trace` and
-  `matrix`; `impact` does not apply it.
+  `matrix`; `impact` does not apply it. (minor)
 - The same engine revision reads a TypeScript interface with an optional
   property named `abstract`, and treats as unread a TypeScript file with an
   error in an `enum` or `interface` declared inside a function.
@@ -52,7 +58,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - `validate` and `coverage` no longer report `archetype-matches-nothing` for a
   corpus that holds no requirement or test document, so `validate --okf --strict`
   over such records exits 0 (PLAT-3039). An archetype that no loaded module
-  declares is still reported.
+  declares is still reported. (patch)
 - `Float32` and `Float64` are kernel scalar types and take a unit (PLAT-3040).
 
 ### C# source (quire-rs `f2f2a7da`)
@@ -63,7 +69,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   `dotnet_test_filter`, the value of `dotnet test --filter`, and no longer lists
   a changed `.cs` file as a language it does not cover.
 - `coverage --strict` now exits 1 on a `.cs` file that is not read whole, where
-  the file was ignored before (FR-017-AC-33).
+  the file was ignored before (FR-017-AC-33). (minor)
 
 ### JavaScript, `.mts` and `.cts` source (quire-rs `34619ce3`)
 
@@ -75,7 +81,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   strict run over such a tree now fails.
   A module `source_exclude` glob is the way out for `coverage`, `trace` and
   `matrix`; `impact` does not apply it, so a changed minified file is still
-  listed as not analysed.
+  listed as not analysed. (minor)
 
 ### Trace output identifies the traced content
 
@@ -87,11 +93,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 - `matrix` has a new status, `inspection-record`, for an untagged criterion that a
   `Pass` row of an `Inspections` document names and no `Fail` row does. It is not
-  backing: `--strict` fails and counts these (FR-026-AC-19).
+  backing: `--strict` fails and counts these (FR-026-AC-19). (minor)
 - Frontmatter `1:` beside `1.0:` is now a repeated key (FR-004-AC-31).
 - A frontmatter key whose text does not fit its tag, such as `!!int x:`, now makes
   the frontmatter unreadable: `validate` fails, and `coverage` names the file as not
-  read, failing under `--strict` (FR-004-AC-31).
+  read, failing under `--strict` (FR-004-AC-31). (patch)
 - `validate` findings change: an EARS statement wrapped over several lines is read
   as one, and an `-ing` word between em dashes no longer opens the oracle span.
 - A reference that names a metric row, such as `NFR-001-M-1`, is no longer
@@ -106,18 +112,18 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   kind, reference kind and document, with a count, the first one and a
   total. `--all-diagnostics` prints a line each, as before. JSON and TSV output,
   `--diagnostics-format json` and exit codes are unchanged (FR-017-AC-29 to
-  AC-31).
+  AC-31). (minor: new flag)
 
 ### Module manifests that are not files (quire-rs `423bdbee`)
 
 - A module in a search root whose `manifest.yaml` is a directory, a pipe, or a
   link to a directory or to nothing was skipped. The command now fails and names
-  it (FR-004-AC-30).
+  it (FR-004-AC-30). (patch)
 - `properties` exits 3, not 4, when a discovered module's manifest cannot be
-  read, as `validate` and `coverage` do.
+  read, as `validate` and `coverage` do. (major)
 - `coverage`, `matrix`, `relations` and `properties` with a bad module root
   (`manifest.yaml` is a directory) beside a good one now exit 3; `validate` keeps
-  FR-004-AC-26.
+  FR-004-AC-26. (patch)
 - A refused `$ref` under a module's schema base is quoted as the module wrote it.
 
 ### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
@@ -144,11 +150,12 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - A `--scope` whose `manifest.yaml` was a directory, a pipe, or a link to a
   directory or to nothing was passed over without a word, and discovered
   modules were used in its place. It is now that one module, and the command
-  says it failed to load (PLAT-2562, FR-004-AC-29).
+  says it failed to load (PLAT-2562, FR-004-AC-29). (patch)
 
 ### Input that was not read
 
-A strict run can fail now that passed before: read the files it names.
+A strict run can fail now that passed before: read the files it names. These
+are exit-code changes (minor: exit 1 keeps its meaning).
 
 - **Unread documents passed `--strict`** (PLAT-2550, shown on 0.54.3, a 0.58.0
   build and 0.59.0; other releases were not run). `coverage`, `matrix` and
@@ -184,7 +191,7 @@ binds), so coverage and matrix numbers can change.
   SPARK sources (`.ads`, `.adb`) and the tags in the comment block above a declaration,
   under a module that declares `ada` tag forms (PLAT-2672, FR-017). An Ada file that is
   not read whole is named as unread. `impact` does not analyse Ada and lists a changed
-  Ada file as `uncovered_language`.
+  Ada file as `uncovered_language`. (minor)
 - The engine moves to quire-rs `f997a612`, which also reads C and C++ files that have a
   macro name in a class head, in a class body or among the specifiers of a declaration,
   so coverage and matrix numbers for those trees can change, and refuses a module
@@ -207,7 +214,27 @@ binds), so coverage and matrix numbers can change.
 - `quire impact` counts more endings as source it does not read (FR-049 has the list):
   test files such as `.bats`, `.robot` and `.feature`, C++ modules, `.h++` and `.inc`
   among them. A changed one is listed as not analysed and fails
-  `--fail-on-tag-findings`.
+  `--fail-on-tag-findings`. (minor)
+- C (`.c`, `.h`) and C++ (`.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`) files
+  are now read as source (PLAT-1562). `quire symbols` lists their symbols, and
+  `coverage`, `trace` and `assurance` read their trace tags. A module declares
+  the tag forms for `c` or `cpp`, each with `syntax: comment`.
+- A C function counts as a test when the file itself includes `unity.h` and
+  `RUN_TEST` names the function directly in the body of `main` in the same file,
+  between `UNITY_BEGIN()` and `UNITY_END()`. A runner in another file, or a
+  `RUN_TEST` in a helper or a nested block, does not count.
+- A C++ test counts when the file itself includes `gtest/gtest.h` (`TEST`,
+  `TEST_F`, `TEST_P`, `TYPED_TEST`, `TYPED_TEST_P`) or
+  `CppUTest/TestHarness.h` (`TEST`, `IGNORE_TEST`). An include through another
+  header, `gmock/gmock.h` included, does not count, and neither does a test
+  inside an `#if` or `#ifdef`. Such a test body gives an `uncounted-test`
+  warning with its file, line and cause. There is no such warning for a Unity
+  test.
+- A data-schema member can be marked `x-quire-property-field-reference`
+  (PLAT-1445). With `true`, a present value must be a string naming a row of the
+  same record's `## Properties`; with `"list"`, that row must also hold a list.
+  `quire validate` reports a failure as `semantic.record-invalid`. A module
+  without a `semantic` block has no record, so its values are not checked.
 
 ### Changed
 
@@ -216,12 +243,12 @@ binds), so coverage and matrix numbers can change.
   (was 3). A named input that cannot be read as text, whose path runs
   through a file, that is a symbolic link loop (`validate` gave 2) or whose
   name is too long exits 3 in every command (`properties` gave 4). A record
-  `selftest --run` cannot write exits 4.
+  `selftest --run` cannot write exits 4. (major)
 - **Paths** (PLAT-2730, FR-005). A positional document and `--content` accept
   `..` in every command, `validate` and `lint` included, which used to refuse
   it. A script that relied on that refusal to filter foreign paths has to check
   them itself. `--module` and `--out` still refuse `..`, and `selftest --out`
-  now does too.
+  now does too. (major: `selftest --out` now refuses a path it accepted)
 - The engine moves from quire-rs v0.73.1 to its main (`419fa77b`), which changes
   what `symbols`, `coverage`, `trace`, `matrix`, `relations` and `assurance`
   report for C and C++ sources (PLAT-2770).
@@ -249,7 +276,7 @@ binds), so coverage and matrix numbers can change.
 - **JSON output:** a selected test has a `filter_kind`. `filter` is for the runner of
   the test's own language, and is absent when no filter selects the test. Disabled
   GoogleTest tests and CppUTest tests have kinds of their own. A caller
-  search has a `status`: callers are followed in Rust source only.
+  search has a `status`: callers are followed in Rust and Go source only.
 - The tag check says `not checked` for each changed source file it did not check, and
   no longer says `no findings` beside one. `tag_check.coverage` names the languages of
   the files that were checked.
@@ -260,6 +287,23 @@ binds), so coverage and matrix numbers can change.
   are right, which failed as not analysed before.
 - An unchanged file that is not UTF-8 makes the selection incomplete in every language
   that impact analysis covers, not only in Rust.
+
+- The engine is quire-rs 0.73.1 at `93d069f7`, with its `c-symbols`,
+  `cpp-symbols`, `ada-symbols`, `csharp-symbols`, `java-symbols` and `go-symbols`
+  features.
+- A tree that holds C or C++ files can give different results than under 0.58.0,
+  which ignored them: more symbols and tags, and new warnings. Where the
+  specification declares trace rows and the only tests are C or C++ tests that
+  bind no trace id, `coverage` now reports `hollow-denominator`, and
+  `coverage --strict` fails.
+- `quire validate` reports a finding on a nested frontmatter member at that
+  member's own line, not at the line of its top-level key.
+- A module that already used the name `x-quire-property-field-reference` can
+  now fail to load. A mark that cannot be checked is refused: a value other than
+  `true` or `"list"`, a mark in a schema position the check does not read, or a
+  schema document that holds the name and uses a reference or identifier
+  construct the loader cannot follow. A document that validated before can now
+  report a marked value that names no suitable row.
 
 ### Fixed
 
@@ -289,77 +333,25 @@ binds), so coverage and matrix numbers can change.
 - `quire impact` reads revisions from Git's trees and blobs, so `export-ignore`
   and `export-subst` no longer change them, and `tar` is no longer needed.
 - `quire impact` exits 3, not 4, for an unknown revision, two revisions naming
-  one commit, or a `--repo` that is no Git repository.
+  one commit, or a `--repo` that is no Git repository. (major)
 - `quire symbols` prints every diagnostic of its report on stderr in the human and TSV
   forms too, including those that only binding finds (PLAT-2760, FR-019).
-
-## [0.59.0] — 2026-12-22
-
-### Added
-
-- C (`.c`, `.h`) and C++ (`.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`) files
-  are now read as source (PLAT-1562). `quire symbols` lists their symbols, and
-  `coverage`, `trace` and `assurance` read their trace tags. A module declares
-  the tag forms for `c` or `cpp`, each with `syntax: comment`.
-- A C function counts as a test when the file itself includes `unity.h` and
-  `RUN_TEST` names the function directly in the body of `main` in the same file,
-  between `UNITY_BEGIN()` and `UNITY_END()`. A runner in another file, or a
-  `RUN_TEST` in a helper or a nested block, does not count.
-- A C++ test counts when the file itself includes `gtest/gtest.h` (`TEST`,
-  `TEST_F`, `TEST_P`, `TYPED_TEST`, `TYPED_TEST_P`) or
-  `CppUTest/TestHarness.h` (`TEST`, `IGNORE_TEST`). An include through another
-  header, `gmock/gmock.h` included, does not count, and neither does a test
-  inside an `#if` or `#ifdef`. Such a test body gives an `uncounted-test`
-  warning with its file, line and cause. There is no such warning for a Unity
-  test.
-- A data-schema member can be marked `x-quire-property-field-reference`
-  (PLAT-1445). With `true`, a present value must be a string naming a row of the
-  same record's `## Properties`; with `"list"`, that row must also hold a list.
-  `quire validate` reports a failure as `semantic.record-invalid`. A module
-  without a `semantic` block has no record, so its values are not checked.
-
-### Changed
-
-- Adopt quire-rs 0.73.1 (tag `v0.73.1`), with its `c-symbols` and `cpp-symbols`
-  features.
-- A tree that holds C or C++ files can give different results than under 0.58.0,
-  which ignored them: more symbols and tags, and new warnings. Where the
-  specification declares trace rows and the only tests are C or C++ tests that
-  bind no trace id, `coverage` now reports `hollow-denominator`, and
-  `coverage --strict` fails.
-- `quire validate` reports a finding on a nested frontmatter member at that
-  member's own line, not at the line of its top-level key.
-- A module that already used the name `x-quire-property-field-reference` can
-  now fail to load. A mark that cannot be checked is refused: a value other than
-  `true` or `"list"`, a mark in a schema position the check does not read, or a
-  schema document that holds the name and uses a reference or identifier
-  construct the loader cannot follow. A document that validated before can now
-  report a marked value that names no suitable row.
 
 ### Known limits
 
 For C and C++:
 
-- A requirement can still look tested or implemented when it is not, in these
-  forms:
-  - Code inside `#if 0` counts as code, as disabled code does in every language
-    that Quire reads.
-  - At file level, a macro call that looks like a definition, such as
-    `DEFINE(*check_led)(int x) { }`, or an unfinished macro followed by
-    `foreach(x, xs) { }`, can be read as a function.
-  - An `implements` comment above a pure virtual destructor
-    (`virtual ~Lamp() = 0;`) counts.
+- A requirement can still look tested or implemented when it is not. Code under a
+  conditional other than a literal `#if 0` or `#if 1` counts as code. At file
+  level, `DEFINE(*check_led())(int x) { }`, or a guard macro before a call with a
+  block, can be read as a function (FR-051-AC-67 of `quire-rs`).
 - Many files cannot be read in full, mostly because of macros that the grammar
-  does not know, such as an export macro before the return type. In ten open
-  source trees that was 1304 of 3391 files. A file can also be unreadable where
-  a conditional splits a brace; the usual `extern "C"` guard is read. Each such
-  file is reported on stderr by name and gives no symbols, so check the warnings
-  before you rely on a coverage figure. The report alone does not fail
-  `coverage --strict`, which still exits 0 when nothing else is wrong.
+  does not know, such as an export macro before the return type. A file can also
+  be unreadable where a conditional splits a brace; the usual `extern "C"` guard
+  is read. Each such file is reported on stderr by name, and `coverage --strict`
+  exits 1 on it.
 - A definition whose own name cannot be read is left out with an
   `unnamed-declaration` warning.
-- A file named `.h` is always read as C, also when it holds C++, so a C++ class
-  there is reported and its members are not listed.
 
 ## [0.58.0] — 2026-12-20
 
