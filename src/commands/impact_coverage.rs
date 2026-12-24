@@ -115,6 +115,7 @@ pub fn runner_filter(filter: &TestFilter) -> String {
             format!("arguments of its CppUTest program: {arguments}")
         }
         TestFilter::DotnetTestFilter(filter) => format!("dotnet test --filter: {filter}"),
+        TestFilter::JavaMethod(filter) => format!("Maven Surefire -Dtest='{filter}'"),
         TestFilter::Inexpressible => "no filter selects this test: run the whole file".to_owned(),
     }
 }

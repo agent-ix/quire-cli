@@ -26,16 +26,16 @@ const SUBMODULE: &str = "160000";
 /// Extensions of source languages the engine does not read, as FR-049 lists
 /// them.
 const UNREAD_SOURCE: &[&str] = &[
-    "ipp", "inl", "tpp", "tcc", "c++", "cppm", "go", "java", "pyi", "pyw", "pyx", "rb", "swift",
-    "kt", "kts", "scala", "bash", "zsh", "ksh", "csh", "fish", "ps1", "psm1", "bat", "cmd", "php",
-    "pl", "pm", "tcl", "awk", "lua", "hs", "ml", "mli", "ex", "exs", "erl", "hrl", "zig", "nim",
-    "cr", "d", "m", "mm", "dart", "jl", "r", "sql", "proto", "vue", "svelte", "adb", "ads", "f",
-    "for", "ftn", "fpp", "f77", "f90", "f95", "f03", "f08", "sv", "svh", "v", "vhd", "vhdl", "s",
-    "asm", "cu", "cl", "groovy", "gradle", "st", "scl", "pas", "vb", "fs", "fsi", "fsx", "clj",
-    "cljs", "cljc", "lisp", "el", "scm", "rkt", "hx", "sml", "elm", "purs", "coffee", "cob", "cbl",
-    "sol", "vala", "gd", "ino", "glsl", "hlsl", "wgsl", "metal", "nix", "dfy", "agda", "idr",
-    "thy", "tla", "h++", "txx", "inc", "ixx", "ccm", "cxxm", "c++m", "cuh", "pxd", "pxi", "nu",
-    "astro", "bats", "robot", "resource", "feature", "story", "hurl", "slt", "phpt", "t", "test",
+    "ipp", "inl", "tpp", "tcc", "c++", "cppm", "go", "pyi", "pyw", "pyx", "rb", "swift", "kt",
+    "kts", "scala", "bash", "zsh", "ksh", "csh", "fish", "ps1", "psm1", "bat", "cmd", "php", "pl",
+    "pm", "tcl", "awk", "lua", "hs", "ml", "mli", "ex", "exs", "erl", "hrl", "zig", "nim", "cr",
+    "d", "m", "mm", "dart", "jl", "r", "sql", "proto", "vue", "svelte", "adb", "ads", "f", "for",
+    "ftn", "fpp", "f77", "f90", "f95", "f03", "f08", "sv", "svh", "v", "vhd", "vhdl", "s", "asm",
+    "cu", "cl", "groovy", "gradle", "st", "scl", "pas", "vb", "fs", "fsi", "fsx", "clj", "cljs",
+    "cljc", "lisp", "el", "scm", "rkt", "hx", "sml", "elm", "purs", "coffee", "cob", "cbl", "sol",
+    "vala", "gd", "ino", "glsl", "hlsl", "wgsl", "metal", "nix", "dfy", "agda", "idr", "thy",
+    "tla", "h++", "txx", "inc", "ixx", "ccm", "cxxm", "c++m", "cuh", "pxd", "pxi", "nu", "astro",
+    "bats", "robot", "resource", "feature", "story", "hurl", "slt", "phpt", "t", "test",
 ];
 
 const UNKNOWN_ENDING: &str = "its ending is not that of a known source language";
