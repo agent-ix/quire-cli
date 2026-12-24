@@ -165,6 +165,9 @@ are exit-code changes (minor: exit 1 keeps its meaning).
   selection is incomplete and `--fail-on-tag-findings` exits 1 (FR-049-AC-27).
   `validate --strict` fails on a document its glossary scan or bundle cannot read
   (FR-004-AC-28), and `assurance` refuses (FR-020-AC-10).
+- **JSON output:** the `coverage`, `matrix` and `relations` reports hold
+  `unread_documents` and `unread_sources`, and the `relations` and `parse`
+  reports hold `repeated_keys`. Each is absent when empty. (minor)
 - **A path query said `complete` over input it had not read** (PLAT-2581,
   reproduced on 0.59.0 and on the build at `d7eb315e`). A link or a submodule
   under `spec/`, a tracked document under an ignore rule, a `.MD` document and an
@@ -315,7 +318,7 @@ binds), so coverage and matrix numbers can change.
   write. `fix --write` names the files it wrote and did not write. The file is
   now a new one, so another hard link to it keeps the earlier content.
   Writing in place could lose a document in 0.54.3, 0.58.0 and 0.59.0, the
-  versions it was run on.
+  versions it was run on. (patch: the write that is now refused exits nonzero)
 - `quire impact` lists every changed path it does not analyse, with the reason
   (`not_analysed` in JSON, `Not analysed` lines in the human report), and reports
   the selection as incomplete while changed source is among them.
@@ -327,9 +330,13 @@ binds), so coverage and matrix numbers can change.
   languages it does not read; a changed symbolic link that may lead to source
   counts; a tree entry that the running system does not read as plain path names, or two entries that
   are one file on the file system, stop the command (exit 3); a `--repo` that may
-  not be read exits 2. A changed local source file that was not analysed marks
-  every dependency move unresolved. A `--dependency-move` of a crate folder
-  reports that folder's package.
+  not be read exits 2. A `--dependency-move` of a crate folder reports that
+  folder's package. (major: exit codes 2 and 3 where the command ran before, and
+  `--fail-on-tag-findings` now fails on source that was not analysed)
+- `quire impact --dependency-move` marks every move `unresolved` when any changed
+  source file is not Rust, analysed or not, because the move analysis reads Rust
+  tests only; a gap in an upstream snapshot marks it too. Each move has a
+  `not_analysed` key. (minor)
 - `quire impact` reads revisions from Git's trees and blobs, so `export-ignore`
   and `export-subst` no longer change them, and `tar` is no longer needed.
 - `quire impact` exits 3, not 4, for an unknown revision, two revisions naming
