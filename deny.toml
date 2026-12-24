@@ -11,10 +11,13 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
-# MIT-0 is permitted only for this transitive crate; keep it out of the
+# Permitted only for the named transitive crate; keep these out of the
 # workspace-wide license allow-list.
 exceptions = [
     { allow = ["MIT-0"], crate = "borrow-or-share" },
+    # `cap-std` (the confining open of a module's files) uses `winx` on Windows,
+    # under Apache-2.0 with the LLVM exception: permissive.
+    { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "winx" },
 ]
 confidence-threshold = 0.9
 

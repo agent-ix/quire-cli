@@ -16,6 +16,23 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   leading out was read, and `schema` printed it (PLAT-2562, FR-005-AC-4). The fix
   is in the engine. `validate` and `properties` now say why the engine refused a
   type at load, after "unknown type".
+- `relations --path-query` checked a module file's path and then opened it by
+  name. A file that became a link during the query was read wherever it pointed.
+  It is now opened through a handle on the module root (FR-005-AC-9).
+
+### C, C++ and Ada source
+
+The engine move from `quire-rs` `fc22b71b` to `f997a612` carries these.
+
+- **A tree that holds an `.ads` or `.adb` file is now refused.** This build has no
+  Ada adapter, so `coverage`, `matrix` and `relations` exit 3 and `trace --id`
+  exits 4, each naming `ada`. Before, those files were passed over without a word
+  and the counts left them out (FR-017-AC-28). A module that excludes them with
+  `traceability.source_exclude` gets the old result back.
+- A C or C++ file with a macro name in a class head, alone in a class body or
+  among a function's specifiers is now read. Such a file was not read, or lost the
+  class, so `coverage`, `matrix`, `relations`, `trace` and `symbols` numbers can go
+  up, and a `--strict` run that failed on it can pass.
 
 ### Input that was not read
 

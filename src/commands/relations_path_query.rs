@@ -290,21 +290,44 @@ fn read_module_file(root: &Path, relative: &Path) -> anyhow::Result<Option<Vec<u
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(module_input_error(&path, error)),
     };
-    if !canonical.starts_with(root) {
+    let Ok(below) = canonical.strip_prefix(root) else {
         return Err(module_path_refusal(
             relative,
             PathTraversalReason::SymlinkEscape,
         ));
-    }
+    };
     if !std::fs::metadata(&canonical)
         .map_err(|error| module_input_error(&path, error))?
         .is_file()
     {
         return Err(safety::PathError::NotAFile(path.display().to_string()).into());
     }
-    std::fs::read(canonical)
+    read_below(root, below)
         .map(Some)
         .map_err(|error| module_input_error(&path, error))
+}
+
+/// Open `below` through a handle on the module root that no path leads out of,
+/// so that a file which has become a link since it was judged gives nothing
+/// outside.
+#[implements("FR-005-AC-9")]
+fn read_below(root: &Path, below: &Path) -> io::Result<Vec<u8>> {
+    let root = cap_std::fs::Dir::open_ambient_dir(root, cap_std::ambient_authority())?;
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt;
+        // So that a pipe swapped in for the file does not hold the query.
+        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32);
+    }
+    let mut file = root.open_with(below, &options)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 #[implements("FR-050-AC-4")]
@@ -489,4 +512,46 @@ fn write_occurrence(text: &mut String, occurrence: &Occurrence) -> std::fmt::Res
         occurrence.span[1],
         occurrence.family
     )
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use ix_trace_rs::trace;
+
+    use super::read_module_file;
+
+    #[trace("FR-005-AC-9")]
+    #[test]
+    fn a_module_file_that_becomes_a_link_while_read_gives_nothing_outside() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("mod");
+        std::fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        std::fs::write(dir.path().join("secret.json"), "secret").unwrap();
+        let file = root.join("schema.json");
+        std::fs::write(&file, "inside").unwrap();
+        let staged = root.join("staged");
+        let stop = AtomicBool::new(false);
+        let shown = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    symlink("../secret.json", &staged).unwrap();
+                    std::fs::rename(&staged, &file).unwrap();
+                    std::fs::write(&staged, "inside").unwrap();
+                    std::fs::rename(&staged, &file).unwrap();
+                }
+            });
+            let shown = (0..20_000).any(|_| {
+                let read = read_module_file(&root, Path::new("schema.json"));
+                matches!(read, Ok(Some(bytes)) if bytes == b"secret")
+            });
+            stop.store(true, Ordering::Relaxed);
+            shown
+        });
+        assert!(!shown, "a read returned the content of a file outside");
+    }
 }

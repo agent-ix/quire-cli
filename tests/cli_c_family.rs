@@ -245,3 +245,80 @@ fn c_and_cpp_names_guard_and_uncounted_tests_are_reported_as_they_are() {
         "{err}"
     );
 }
+
+#[trace("FR-017-AC-25")]
+#[test]
+fn a_cpp_file_with_a_macro_in_a_class_head_is_read() {
+    let dir = TempDir::new().expect("tempdir");
+    let (scope, module) = write_tree(
+        &dir,
+        &[
+            ("module/manifest.yaml", MANIFEST),
+            ("scope/spec/FR-001.md", REQUIREMENT),
+            (
+                "scope/tests/lamp.cpp",
+                "#include <gtest/gtest.h>\n\nclass LAMP_API Lamp : public Device {\n  \
+                 Q_OBJECT\n public:\n  Lamp();\n};\n\n\
+                 // trace: FR-001-AC-1\nTEST(Lamp, Dims) {}\n",
+            ),
+        ],
+    );
+
+    let report = json(&[
+        "coverage", "--scope", &scope, "--module", &module, "--strict", "--json",
+    ]);
+
+    assert_eq!(report["binding_census"][0]["language"], "cpp", "{report}");
+    assert_eq!(report["binding_census"][0]["bound"], 1, "{report}");
+}
+
+/// This build has no Ada adapter, so a tree holding Ada source is refused
+/// rather than counted without it.
+#[trace("FR-017-AC-28")]
+#[test]
+fn a_tree_with_ada_source_is_refused() {
+    let dir = TempDir::new().expect("tempdir");
+    let manifest = format!(
+        "{MANIFEST}  required_relations:\n  - name: fr-is-addressed\n    from: FR\n    \
+         edges: [addresses]\n    to: [FR]\n    direction: incoming\n    \
+         check: unaddressed-fr\n"
+    );
+    let (scope, module) = write_tree(
+        &dir,
+        &[
+            ("module/manifest.yaml", manifest.as_str()),
+            ("scope/spec/FR-001.md", REQUIREMENT),
+            (
+                "scope/src/lib.rs",
+                "#[trace(\"FR-001-AC-1\")]\n#[test]\nfn lamp_on() {}\n",
+            ),
+            (
+                "scope/src/lamp.adb",
+                "procedure Lamp is\nbegin\n   null;\nend Lamp;\n",
+            ),
+        ],
+    );
+    let base = ["--scope", scope.as_str(), "--module", module.as_str()];
+
+    for (command, extra, code) in [
+        ("coverage", &[][..], 3),
+        ("matrix", &[][..], 3),
+        ("relations", &[][..], 3),
+        ("trace", &["--id", "FR-001-AC-1"][..], 4),
+    ] {
+        let out = quire()
+            .arg(command)
+            .args(base)
+            .args(extra)
+            .output()
+            .expect("run");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(code), "{command}: {stderr}");
+        assert!(
+            stderr.contains("cannot extract symbols for: ada"),
+            "{command}: {stderr}"
+        );
+    }
+    let table = json(&["symbols", "--scope", &scope, "--json"]);
+    assert_eq!(table["symbols"][0]["symbol"], "lamp_on", "{table}");
+}
