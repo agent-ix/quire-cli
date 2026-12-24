@@ -165,6 +165,26 @@ jobs:
           # one Cargo built beside the runners.
           rm "target/$TARGET/release/quire"
 
+      # FR-053: the kit is written by the binary this release ships, with the
+      # runners of the same build, from an empty directory.
+      - name: Write the tool evidence kit
+        if: matrix.musl
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          CACHE="$RUNNER_TEMP/selftest-cache"
+          RUNNERS="$CACHE/quire/selftest/v${VERSION}/${TARGET}"
+          BIN="$GITHUB_WORKSPACE/dist/${TARGET}/quire"
+          OUT="$GITHUB_WORKSPACE/selftest-dist"
+          mkdir -p "$RUNNERS" "$RUNNER_TEMP/kit"
+          tar -xzf "$OUT/quire-selftest-runner-v${VERSION}-${TARGET}.tar.gz" -C "$RUNNERS"
+          cd "$RUNNER_TEMP/kit"
+          QUIRE_SELFTEST_CACHE_DIR="$CACHE" "$BIN" selftest --run \
+            --out "$OUT/quire-selftest-record-v${VERSION}-${TARGET}.json" \
+            --kit "$OUT/quire-evidence-kit-v${VERSION}-${TARGET}.md"
+
       - name: Upload self-test runner artifact
         if: matrix.musl
         uses: actions/upload-artifact@v4

@@ -234,7 +234,7 @@
           {
             "id": "FR-010-AC-2",
             "checked": "The missing section is rejected with reason `missing` and named.",
-            "notChecked": "The stated exit status 1 (the program and the test use 3), and the line number."
+            "notChecked": "The exit status and the line number."
           }
         ]
       },

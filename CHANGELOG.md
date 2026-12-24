@@ -14,6 +14,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - `quire selftest --run --kit <path>` writes one Markdown document about the
   installed release: intended use, a result for each claimed function, a fault
   check for each, anomaly documents and limits (FR-053).
+- Each release attaches the kit and its run record for each Linux target, beside
+  the self-test runner archive.
 - The shipped tests now include eight fault checks, which need `/bin/sh`, `cat`,
   `chmod`, `head` and `sed`.
 

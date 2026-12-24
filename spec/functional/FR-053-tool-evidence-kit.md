@@ -70,6 +70,15 @@ customer's assessor.
 - When the kit cannot be written, the command SHALL exit non-zero. The record
   stays retained.
 
+### Release
+
+- For each Linux target, the release workflow SHALL run `selftest --run --kit`
+  with the binary that the release ships and the runners of the same build, from
+  an empty directory, and SHALL attach the kit
+  `quire-evidence-kit-v<version>-<target>.md` and its run record
+  `quire-selftest-record-v<version>-<target>.json` to the release, beside the
+  runner archive. A run that does not pass SHALL stop the release.
+
 ## Dependencies
 
 - **Upstream**: [FR-047](./FR-047-quire-selftest.md) supplies the run, its
@@ -87,3 +96,4 @@ customer's assessor.
 | FR-053-AC-4 | With `--kit` naming a path that cannot be written, the command exits non-zero and the record file is retained. | Test |
 | FR-053-AC-5 | For each function, its fault check passes on the installed program only when the named test passes on it and fails on the fault. | Test |
 | FR-053-AC-6 | Every shipped test fails against a program that exits 0 without output, and against one that exits 1 without output. | Test |
+| FR-053-AC-7 | For each Linux target, the release workflow unpacks the built runner archive, runs `selftest --run --kit` with the shipped binary from an empty directory, and writes the kit and the record under their release names among the files that the release attaches. | Test |

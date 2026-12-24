@@ -102,5 +102,10 @@ certificate.
 Name a new file: an existing file, or the `--out` file, is refused before any
 test starts. The kit is written after the run record, also when a test fails.
 
+Each release also attaches the kit and run record that its build wrote on each
+Linux target, `quire-evidence-kit-v<version>-<target>.md` and
+`quire-selftest-record-v<version>-<target>.json`. They describe the run on the
+build machine; run the command above for evidence about yours.
+
 To see that a kit covers every shipped test, compare the record's
 `expectedTests` with `selftest-tests.txt` at the release tag.

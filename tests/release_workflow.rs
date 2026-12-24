@@ -201,3 +201,42 @@ fn release_builds_and_publishes_the_self_test_runners() {
         "release"
     );
 }
+
+#[trace("FR-053-AC-7")]
+#[test]
+fn release_writes_the_evidence_kit_from_the_shipped_binary() {
+    let workflow = parse_workflow(MANUAL_RELEASE_WORKFLOW);
+    let steps = required(required(required(&workflow, "jobs"), "build"), "steps")
+        .as_sequence()
+        .expect("steps must be a sequence");
+    let position = |name: &str| {
+        steps
+            .iter()
+            .position(|step| step.get("name").and_then(Value::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("build has no step `{name}`"))
+    };
+
+    let kit = position("Write the tool evidence kit");
+    assert!(
+        position("Package the self-test runners") < kit,
+        "the kit needs the packaged runners"
+    );
+    assert!(
+        kit < position("Upload self-test runner artifact"),
+        "the kit must be written before the release files are uploaded"
+    );
+    let kit = &steps[kit];
+    assert_eq!(required_str(kit, "if"), "matrix.musl");
+    let script = required_str(kit, "run");
+    for part in [
+        "BIN=\"$GITHUB_WORKSPACE/dist/${TARGET}/quire\"",
+        "OUT=\"$GITHUB_WORKSPACE/selftest-dist\"",
+        "tar -xzf \"$OUT/quire-selftest-runner-v${VERSION}-${TARGET}.tar.gz\"",
+        "cd \"$RUNNER_TEMP/kit\"",
+        "\"$BIN\" selftest --run",
+        "--out \"$OUT/quire-selftest-record-v${VERSION}-${TARGET}.json\"",
+        "--kit \"$OUT/quire-evidence-kit-v${VERSION}-${TARGET}.md\"",
+    ] {
+        assert!(script.contains(part), "missing `{part}`: {script}");
+    }
+}

@@ -60,9 +60,9 @@ judgement of its own.
 
 | ID | Criteria | Verification |
 |----|----------|--------------|
-| FR-010-AC-1 | `quire validate rendered-fr.md --module $ISO` exits 1 when `## Specification` content is only `TODO`, with reason `placeholder` | Test |
-| FR-010-AC-2 | It exits 1 when any FR required section is missing (reason `missing`), with a line number | Test |
-| FR-010-AC-3 | It exits 1 when the Acceptance Criteria table has wrong columns or zero data rows (reasons `assert`) | Test |
+| FR-010-AC-1 | `quire validate rendered-fr.md --module $ISO` exits 3 when `## Specification` content is only `TODO`, with reason `placeholder` | Test |
+| FR-010-AC-2 | It exits 3 when any FR required section is missing (reason `missing`), with a line number | Test |
+| FR-010-AC-3 | It exits 3 when the Acceptance Criteria table has wrong columns or zero data rows (reasons `assert`) | Test |
 | FR-010-AC-4 | It exits 0 when frontmatter is valid and all `body_extraction` asserts hold | Test |
 | FR-010-AC-5 | Structural failures produce empty stdout and non-empty stderr carrying the quire-rs diagnostics unchanged | Test |
 

@@ -52,6 +52,8 @@ Set the version in `Cargo.toml`, run `cargo update --workspace`, move the `[Unre
    gh release upload v<version> releases/<version>/release-report.md
    ```
 
+The workflow also runs the self-test of each Linux binary and attaches the tool evidence kit and its run record, so a failing self-test stops the release.
+
 ## Result
 
 The released commit is the tagged candidate. `main` holds the release report and one inspection row for each act, each naming that commit.
