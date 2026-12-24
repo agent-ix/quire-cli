@@ -399,7 +399,7 @@ enum Verdict {
     },
 }
 
-#[implements("FR-026-AC-15")]
+#[implements("FR-026-AC-15", "FR-026-AC-19")]
 fn strict_verdict(matrix: &[DesignMatrixEntry]) -> Verdict {
     let mut total = 0usize;
     let (mut untagged, mut ignored_only) = (0usize, 0usize);
@@ -410,7 +410,10 @@ fn strict_verdict(matrix: &[DesignMatrixEntry]) -> Verdict {
             | CoverageMatrixStatus::Tagged
             | CoverageMatrixStatus::Retired
             | CoverageMatrixStatus::MethodWithoutSymbol => {}
-            CoverageMatrixStatus::Untagged => untagged += 1,
+            // A kept inspection is a record, not a running test.
+            CoverageMatrixStatus::Untagged | CoverageMatrixStatus::InspectionRecord => {
+                untagged += 1
+            }
             CoverageMatrixStatus::TaggedByIgnoredTest => ignored_only += 1,
         }
     }
@@ -435,6 +438,7 @@ fn status_token(status: CoverageMatrixStatus) -> &'static str {
         CoverageMatrixStatus::Untagged => "untagged",
         CoverageMatrixStatus::TaggedByIgnoredTest => "tagged-by-ignored-test",
         CoverageMatrixStatus::MethodWithoutSymbol => "method-without-symbol",
+        CoverageMatrixStatus::InspectionRecord => "inspection-record",
     }
 }
 
@@ -821,6 +825,25 @@ mod tests {
                 untagged: 1,
                 ignored_only: 1
             }
+        );
+    }
+
+    #[trace("FR-026-AC-19")]
+    #[test]
+    fn an_inspection_record_is_a_strict_gap() {
+        assert_eq!(
+            strict_verdict(&[requirement(vec![criterion(
+                "A",
+                CoverageMatrixStatus::InspectionRecord
+            )])]),
+            Verdict::Gaps {
+                untagged: 1,
+                ignored_only: 0
+            }
+        );
+        assert_eq!(
+            status_token(CoverageMatrixStatus::InspectionRecord),
+            "inspection-record"
         );
     }
 

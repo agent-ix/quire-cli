@@ -17,6 +17,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not
   read and is named as not read with the reason `source-kind-not-read`, so a
   strict run over such a tree now fails.
+- A criterion that a passing `Inspections` row names and no test is tagged with
+  now has the status `inspection-record`; `matrix --strict` still fails on it.
 
 ### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
 
