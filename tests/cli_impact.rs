@@ -66,7 +66,7 @@ fn repository_with_dependency_revisions(
     if with_non_rust_change {
         write(
             root,
-            "src/Changed.java",
+            "src/Changed.go",
             "final class Changed { int value() { return 2; } }\n",
         );
     }
@@ -305,7 +305,7 @@ fn it_impact_reports_unsupported_source_and_incomplete_status() {
     assert_eq!(report["selection_complete"], false);
     let findings = report["findings"].to_string();
     assert!(findings.contains("unsupported_source"), "{findings}");
-    assert!(findings.contains("src/Changed.java"), "{findings}");
+    assert!(findings.contains("src/Changed.go"), "{findings}");
     assert!(!report.to_string().contains("confidence"), "{report}");
 
     let human = run(&repo, "human", &[]);
@@ -315,7 +315,7 @@ fn it_impact_reports_unsupported_source_and_incomplete_status() {
     assert!(human.contains("UnsupportedSource"), "{human}");
     assert!(
         human.contains(
-            "Not analysed src/Changed.java: impact analysis does not read this kind of source file"
+            "Not analysed src/Changed.go: impact analysis does not read this kind of source file"
         ),
         "{human}"
     );
@@ -323,10 +323,7 @@ fn it_impact_reports_unsupported_source_and_incomplete_status() {
         human.contains("Languages analysed: rust (1 file)\n"),
         "{human}"
     );
-    assert_eq!(
-        statuses(&report, "src/Changed.java"),
-        ["uncovered_language"]
-    );
+    assert_eq!(statuses(&report, "src/Changed.go"), ["uncovered_language"]);
     assert_eq!(statuses(&report, "src/lib.rs"), ["analyzed", "analyzed"]);
 }
 
@@ -1236,7 +1233,7 @@ fn it_impact_gate_names_every_source_file_it_does_not_analyse() {
         "n.hxx",
         "n.lean",
         "n.pyi",
-        "n.java",
+        "n.kt",
         "n.sh",
         "n.qsl",
         "n.native",
@@ -2017,11 +2014,7 @@ fn it_impact_selects_the_tests_of_every_covered_language() {
                     "dotnet_test_filter",
                     Some("FullyQualifiedName~LampTests.HasLevel")
                 ),
-                (
-                    "tests/lamp.java",
-                    "java_method",
-                    Some("LampTest#hasLevel")
-                ),
+                ("tests/lamp.java", "java_method", Some("LampTest#hasLevel")),
                 ("tests/lamp.rs", "rust_test_name", Some("lamp_test")),
                 ("tests/lamp.test.cts", "title_pattern", Some("has a level")),
                 ("tests/lamp.test.mjs", "title_pattern", Some("has a level")),
@@ -2118,12 +2111,12 @@ fn it_impact_gate_fails_on_a_tag_that_names_no_requirement_in_every_covered_lang
 fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
     let dir = project_of_every_language();
     commit(dir.path());
-    write(dir.path(), "src/Changed.java", "final class Changed {}\n");
+    write(dir.path(), "src/Changed.go", "final class Changed {}\n");
     write(dir.path(), "tools/deploy.sh", "exit 0\n");
     commit(dir.path());
     let unchecked = [
         (
-            "src/Changed.java",
+            "src/Changed.go",
             "impact analysis does not read this kind of source file",
         ),
         (
@@ -2149,7 +2142,7 @@ fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
     assert!(!human.contains("nothing found"), "{human}");
 
     // Beside a checked file the unchecked ones are still named.
-    write(dir.path(), "src/Changed.java", "final class Changed2 {}\n");
+    write(dir.path(), "src/Changed.go", "final class Changed2 {}\n");
     write(
         dir.path(),
         "src/lib.rs",
@@ -2162,7 +2155,7 @@ fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
         "{human}"
     );
     assert!(
-        human.contains("Tag check: not checked src/Changed.java: "),
+        human.contains("Tag check: not checked src/Changed.go: "),
         "{human}"
     );
     assert!(
@@ -2488,7 +2481,7 @@ fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
         ("tests/lamp.sh", b"# FR-900-AC-1\n", shell),
         ("tests/old.sh", b"# \xe9 FR-900-AC-1\n", shell),
         ("tests/lamp_test.go", b"// FR-900-AC-1\n", unread),
-        ("tests/LampTest.java", b"// fr_900_ac_1\n", unread),
+        ("tests/LampTest.kt", b"// fr_900_ac_1\n", unread),
         ("tests/run", b"#!/bin/sh\n# FR-900-AC-1\n", unread),
         ("tests/lamp.bats", b"# FR-900-AC-1\n", unread),
         ("tests/lamp.robot", b"[Tags]  FR-900-AC-1\n", unread),
@@ -2743,7 +2736,9 @@ fn it_impact_lists_a_java_file_it_cannot_read_in_full() {
     assert_eq!(report["selection_complete"], false, "{report}");
     let listed = report["not_analysed"].as_array().expect("not_analysed");
     assert!(
-        listed.iter().any(|entry| entry["path"] == "tests/lamp.java"),
+        listed
+            .iter()
+            .any(|entry| entry["path"] == "tests/lamp.java"),
         "{report}"
     );
 }

@@ -22,6 +22,11 @@ traceability:
     archetype: FR
     section: Acceptance Criteria
     id_column: ID
+  obligations:
+  - name: acceptance-criterion
+    target: acceptance-criterion
+    statement_column: Criteria
+    method_column: Verification
   trace_tags:
     markers:
     - name: java-trace
@@ -75,7 +80,11 @@ fn java_marks_are_counted_and_an_unread_java_file_is_named() {
     let run = |args: &[&str]| {
         let mut command = quire();
         command.args(args);
-        command.args(["--scope", &scope, "--module", &module, "--json"]);
+        command.args(["--scope", &scope, "--module", &module]);
+        // `matrix` has no `--json`; its default form is the table.
+        if args[0] != "matrix" {
+            command.arg("--json");
+        }
         command.output().expect("run")
     };
     let named = "tests/BrokenTest.java";
@@ -118,7 +127,11 @@ fn java_marks_are_counted_and_an_unread_java_file_is_named() {
         let text = String::from_utf8_lossy(&out.stdout);
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{command}: {err}");
-        assert!(text.contains("tests/LampTest.java"), "{command}: {text}");
+        let row = text
+            .lines()
+            .find(|line| line.contains("FR-001-AC-1") || line.contains("switchesOn"))
+            .unwrap_or_else(|| panic!("{command}: {text}"));
+        assert!(row.contains("LampTest"), "{command}: {text}");
         assert!(err.contains(named), "{command}: {err}");
     }
 
