@@ -113,6 +113,7 @@ fn clause_module(dir: &TempDir) -> PathBuf {
             styles: Default::default(),
             applicability: None,
             expected_outputs: Vec::new(),
+            not_excludable: None,
         }],
         crosswalks: Vec::new(),
     };

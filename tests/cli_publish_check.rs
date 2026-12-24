@@ -42,6 +42,7 @@ fn set(id: &str, text: TextRights) -> ClauseSet {
             styles: BTreeMap::new(),
             applicability: None,
             expected_outputs: Vec::new(),
+            not_excludable: None,
         }],
         crosswalks: Vec::new(),
     }

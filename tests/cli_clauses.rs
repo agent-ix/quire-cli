@@ -85,6 +85,7 @@ fn set(version: &str, changed: bool) -> ClauseSet {
                 ],
             }),
             expected_outputs: vec!["test-result".into()],
+            not_excludable: None,
         }],
         crosswalks: Vec::new(),
     };
@@ -100,6 +101,7 @@ fn set(version: &str, changed: bool) -> ClauseSet {
             styles: BTreeMap::new(),
             applicability: None,
             expected_outputs: Vec::new(),
+            not_excludable: None,
         });
     }
     set
