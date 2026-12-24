@@ -18,7 +18,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   `.java` file as a language it does not cover.
 - A `.java` file with a syntax error is not read and is named as not read, so
   `coverage --strict` now exits 1 on it, where the file was ignored before
-  (FR-017-AC-34).
+  (FR-017-AC-34). Valid Java 25 with a statement before `super(...)` is also not
+  read: it is reported as a syntax error, and `coverage --strict` exits 1. A
+  module `source_exclude` glob is the way out for `coverage`, `trace` and
+  `matrix`; `impact` does not apply it.
 - The same engine revision reads a TypeScript interface with an optional
   property named `abstract`, and treats as unread a TypeScript file with an
   error in an `enum` or `interface` declared inside a function.

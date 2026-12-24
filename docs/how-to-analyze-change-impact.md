@@ -11,7 +11,7 @@ Use `quire impact` to see which tests and related implementations may be affecte
 
 Impact analysis reads Rust, TypeScript, JavaScript, Python, C#, Java, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
 
-A `.java` file with a syntax error anywhere is not read: a changed one is listed as not analysed, and `selection_complete` is false.
+A `.java` file with a syntax error anywhere is not read: a changed one is listed as not analysed, and `selection_complete` is false. Valid Java 25 with a statement before `super(...)` is also not read: it is reported as a syntax error, and `coverage --strict` exits 1. A module `source_exclude` glob takes such a file out of `coverage`, `trace` and `matrix`, but `impact` does not apply the glob.
 
 Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not read. A module `source_exclude` glob takes such a file out of `coverage`, `trace` and `matrix`, but `impact` does not apply the glob: a changed minified file is still listed as not analysed.
 
