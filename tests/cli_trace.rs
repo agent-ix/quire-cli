@@ -1771,3 +1771,45 @@ fn human_output_prints_formalized_by_path_and_label() {
         r.stdout
     );
 }
+
+fn sha256_of(path: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(fs::read(path).expect("read source")))
+}
+
+#[trace("FR-052-AC-1", "FR-052-AC-2")]
+#[test]
+fn a_changed_test_body_changes_the_trace_output() {
+    let dir = TempDir::new().expect("tmpdir");
+    let module = module(&dir);
+    let scope = tree(&dir);
+    let source = dir.path().join("src/lib.rs");
+    let argv = [
+        "trace", "--scope", &scope, "--module", &module, "--id", "FR-900", "--json",
+    ];
+
+    let before = run(&argv);
+    assert_eq!(before.code, Some(0), "{}", before.stderr);
+    let first: Value = serde_json::from_str(&before.stdout).expect("json");
+    let digest = sha256_of(&source);
+    assert_eq!(first["claims"]["verifies"][0]["sha256"], json!(digest));
+    assert_eq!(first["claims"]["implements"][0]["sha256"], json!(digest));
+
+    let text = fs::read_to_string(&source).expect("read source");
+    let changed = text.replacen("assert!(true);", "assert_eq!(1, 2);", 1);
+    assert_ne!(text, changed);
+    fs::write(&source, changed).expect("rewrite source");
+
+    let after = run(&argv);
+    assert_eq!(after.code, Some(0), "{}", after.stderr);
+    let second: Value = serde_json::from_str(&after.stdout).expect("json");
+    assert_eq!(
+        first["claims"]["verifies"][0]["line"],
+        second["claims"]["verifies"][0]["line"]
+    );
+    assert_eq!(
+        second["claims"]["verifies"][0]["sha256"],
+        json!(sha256_of(&source))
+    );
+    assert_ne!(before.stdout, after.stdout);
+}
