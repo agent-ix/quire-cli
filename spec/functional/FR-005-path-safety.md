@@ -39,7 +39,8 @@ Before any I/O:
    command that takes them: a document may lie anywhere the invoking user can
    read. A positional directory of documents that `validate` reads is a
    document argument too.
-2. **Reject `..`** literal segments in `--module` and `--out`. The other path
+2. **Reject `..`** literal segments in `--module`, `--out` and the `--kit`
+   path of `selftest`. The other path
    options that are not documents (`--scope`, a `--repo` root, the `fix`
    directory, a `check-lock` lock file, `--path-query`, `--lean-traces`) reject
    them too.
@@ -65,7 +66,7 @@ The check SHALL run **before** any file is opened.
 | FR-005-AC-5 | A positional `-` (stdin) is never subject to path-safety checks; it cannot escape the filesystem | Test |
 | FR-005-AC-6 | `quire trace --repo ORG/REPO=DIR --module ../escape` rejects the explicit module path before probing or reading `DIR/spec`, including when `DIR/spec` is absent. | Test |
 | FR-005-AC-7 | A positional document or `--content` holding `..` is read by `parse`, `lookup`, `edit`, `extract`, `validate`, `lint` and `properties` | Test |
-| FR-005-AC-8 | `--module` and `--out` holding `..` exit 2 in every command that takes them, and nothing is written | Test |
+| FR-005-AC-8 | `--module`, `--out` and `--kit` holding `..` exit 2 in every command that takes them, the diagnostic names that option, and nothing is written | Test |
 | FR-005-AC-9 | A module file that is replaced by a link to a file outside the module root while a command reads it never gives that command the content of the file, in `relations --path-query` as in every other module load | Test |
 
 ## Dependencies
