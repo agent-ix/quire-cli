@@ -24,10 +24,10 @@ traceability:
     id_column: ID
   trace_tags:
     markers:
-    - name: ts-comment
+    - name: ts-trace-helper
       language: typescript
-      syntax: comment
-      pattern: '//\s*trace:\s*(FR-[0-9]+-AC-[0-9]+)$'
+      pattern: '\btrace\(([^)]*)\)'
+      template: 'trace({ids})'
 "#;
 
 const REQUIREMENT: &str = "---\nid: FR-001\ntype: FR\n---\n# Lamp\n\n\
@@ -56,7 +56,7 @@ fn json(args: &[&str]) -> Value {
 fn trace_and_matrix_report_a_tag_in_an_mjs_file() {
     let dir = TempDir::new().expect("tempdir");
     let minified = format!(
-        "// trace: FR-001-AC-2\ntest('off', () => {{}}); // {}\n",
+        "it('off', () => {{ trace('FR-001-AC-2'); }}); // {}\n",
         "x".repeat(50_001)
     );
     for (path, content) in [
@@ -64,7 +64,7 @@ fn trace_and_matrix_report_a_tag_in_an_mjs_file() {
         ("scope/spec/FR-001.md", REQUIREMENT),
         (
             "scope/tests/lamp.test.mjs",
-            "// trace: FR-001-AC-1\ntest('turns on', () => {});\n",
+            "it('turns on', () => {\n  trace('FR-001-AC-1');\n});\n",
         ),
         ("scope/tests/bundle.js", minified.as_str()),
     ] {

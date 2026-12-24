@@ -2432,13 +2432,13 @@ fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
     let cases: [(&str, &[u8], &str); 9] = [
         ("tests/lamp.sh", b"# FR-900-AC-1\n", shell),
         ("tests/old.sh", b"# \xe9 FR-900-AC-1\n", shell),
-        ("tests/lamp.test.js", b"// FR-900-AC-1\n", unread),
+        ("tests/lamp_test.go", b"// FR-900-AC-1\n", unread),
         ("tests/LampTest.java", b"// fr_900_ac_1\n", unread),
         ("tests/run", b"#!/bin/sh\n# FR-900-AC-1\n", unread),
         ("tests/lamp.bats", b"# FR-900-AC-1\n", unread),
         ("tests/lamp.robot", b"[Tags]  FR-900-AC-1\n", unread),
         ("tests/lamp.feature", b"@FR-900-AC-1\nFeature: x\n", unread),
-        ("tests/lamp.test.mts", b"// FR-900-AC-1\n", unread),
+        ("tests/lamp.swift", b"// FR-900-AC-1\n", unread),
     ];
     for (path, contents, reason) in cases {
         let (report, human) = beside(&project(""), path, contents);
