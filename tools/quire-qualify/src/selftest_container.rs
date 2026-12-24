@@ -170,8 +170,9 @@ fn selftest(image: &str, into: &Path, replace: Option<&Path>) -> Result<(bool, V
             .stdout(Stdio::null()),
     )?;
     copied?;
-    let record = serde_json::from_slice(&read(&into.join("record.json"))?)
-        .map_err(|source| Error::EncodeRecord { source })?;
+    let path = into.join("record.json");
+    let record = serde_json::from_slice(&read(&path)?)
+        .map_err(|error| refused(format!("parse {}: {error}", path.display())))?;
     Ok((ran.success(), record))
 }
 
