@@ -13,6 +13,7 @@ help:
 	@echo "  make lint             - Clippy with -D warnings"
 	@echo "  make test             - cargo test"
 	@echo "  make test-export-real - Export tests that need real pandoc, typst, bwrap, mmdr, strace, unzip, pdftotext, pdfimages"
+	@echo "  make release-report KNOWN_DEFECTS=<file> - write releases/<version>/release-report.md"
 	@echo "  make docs             - strict workspace rustdoc"
 	@echo "  make spec             - Validate changed assurance specs and traceability"
 	@echo "  make build            - Release build"
@@ -53,6 +54,11 @@ test:
 .PHONY: test-export-real
 test-export-real:
 	QUOIN="$(QUOIN)" $(CARGO) run --locked -p quire-qualify -- real-tools
+
+# The report the release owner prepares at a release candidate (FR-022-AC-6).
+.PHONY: release-report
+release-report:
+	$(CARGO) run --locked -p quire-qualify -- release-report --known-defects "$(KNOWN_DEFECTS)"
 
 .PHONY: docs
 docs:

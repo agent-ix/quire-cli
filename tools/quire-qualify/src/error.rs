@@ -159,4 +159,19 @@ pub enum Error {
         "{failed} of {total} real-tool tests did not pass; no passing live-tool run is claimed"
     )]
     LiveTestsFailed { failed: usize, total: usize },
+    #[error("{path} exists; a release report is written once")]
+    ReportExists { path: PathBuf },
+    #[error("{path} is empty; write the known defects, or that none is known")]
+    DefectsEmpty { path: PathBuf },
+    #[error("the worktree has changes; a report names one commit:\n{changes}")]
+    DirtyWorktree { changes: String },
+    #[error("`{command}` failed: {detail}")]
+    ToolFailed { command: String, detail: String },
+    #[error("parse the coverage matrix JSON: {source}")]
+    MatrixJson {
+        #[source]
+        source: serde_json::Error,
+    },
+    #[error("`make test` failed; {path} records it as failed")]
+    ReleaseTestsFailed { path: PathBuf },
 }
