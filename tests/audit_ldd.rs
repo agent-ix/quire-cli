@@ -44,6 +44,7 @@ fn binary_links_only_baseline_libs() {
         .arg(&bin)
         .output()
         .expect("run ldd on the built binary");
+    assert!(out.status.success(), "ldd failed: {out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
 
     let mut offenders = Vec::new();

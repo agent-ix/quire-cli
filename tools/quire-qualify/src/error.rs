@@ -167,6 +167,10 @@ pub enum Error {
     DirtyWorktree { changes: String },
     #[error("`{command}` failed: {detail}")]
     ToolFailed { command: String, detail: String },
+    #[error("the coverage matrix names {criteria} criteria and these errors: {errors}")]
+    MatrixUnusable { criteria: usize, errors: String },
+    #[error("the commit moved from {before} to {after} while the tests ran")]
+    CommitMoved { before: String, after: String },
     #[error("parse the coverage matrix JSON: {source}")]
     MatrixJson {
         #[source]

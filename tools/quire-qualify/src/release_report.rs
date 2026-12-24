@@ -2,7 +2,7 @@
 //!
 //! It starts each program directly, never through a shell.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::io::ErrorKind;
@@ -11,16 +11,12 @@ use std::process::Command;
 
 use ix_trace_rs::implements;
 use serde::Deserialize;
+use syn::visit::{self, Visit};
 
-use crate::{read, Error, Result};
+use crate::{read, walk, Error, Result};
 
-/// Matrix statuses that leave nothing for the report to name.
-const COVERED: [&str; 4] = [
-    "tagged",
-    "qualified-record",
-    "retired",
-    "method-without-symbol",
-];
+/// Matrix statuses that need no test run here.
+const SETTLED: [&str; 2] = ["qualified-record", "retired"];
 
 /// What one program printed, and whether it succeeded.
 #[derive(Clone, Debug)]
@@ -38,6 +34,8 @@ struct Matrix {
 #[derive(Debug, Deserialize)]
 struct Entries {
     entries: Vec<Requirement>,
+    #[serde(default)]
+    errors: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -49,6 +47,13 @@ struct Requirement {
 struct Criterion {
     id: String,
     status: String,
+    #[serde(default)]
+    binders: Vec<Binder>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Binder {
+    qualified_name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +86,89 @@ fn start(root: &Path, program: &str, arguments: &[&str]) -> Result<Ran> {
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         success: output.status.success(),
     })
+}
+
+/// How many `#[test]` functions of each name the Rust sources hold.
+#[derive(Default)]
+struct Tests(BTreeMap<String, usize>);
+
+impl<'ast> Visit<'ast> for Tests {
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        let is_test = node.attrs.iter().any(|attribute| {
+            attribute
+                .path()
+                .segments
+                .last()
+                .is_some_and(|segment| segment.ident == "test")
+        });
+        if is_test {
+            *self.0.entry(node.sig.ident.to_string()).or_default() += 1;
+        }
+        visit::visit_item_fn(self, node);
+    }
+}
+
+/// The names whose every test function passed: `printed` holds an `ok` line
+/// for the name at least once for each. A test that was skipped by name,
+/// ignored or compiled out for this host has no such line. The count holds in
+/// whatever order the lines of the test binaries arrive.
+fn passed_names(root: &Path, printed: &str) -> Result<BTreeSet<String>> {
+    let mut tests = Tests::default();
+    for path in walk::rust_files(
+        root,
+        &["src", "tests", "tools"],
+        &["fixtures", "target", "node_modules"],
+    )? {
+        let source = String::from_utf8_lossy(&read(&path)?).into_owned();
+        let file = syn::parse_file(&source).map_err(|source| Error::ParseRust { path, source })?;
+        tests.visit_file(&file);
+    }
+    let mut passed: BTreeMap<&str, usize> = BTreeMap::new();
+    for line in printed.lines() {
+        let Some((name, "ok")) = line
+            .trim()
+            .strip_prefix("test ")
+            .and_then(|rest| rest.split_once(" ... "))
+        else {
+            continue;
+        };
+        let name = name.strip_suffix(" - should panic").unwrap_or(name);
+        let name = name.rsplit("::").next().unwrap_or(name);
+        *passed.entry(name).or_default() += 1;
+    }
+    Ok(tests
+        .0
+        .into_iter()
+        .filter(|(name, defined)| passed.get(name.as_str()).is_some_and(|n| n >= defined))
+        .map(|(name, _)| name)
+        .collect())
+}
+
+/// What `program` printed on stdout, or why it failed.
+fn succeeded(
+    runner: &mut dyn FnMut(&str, &[&str]) -> Result<Ran>,
+    program: &str,
+    arguments: &[&str],
+) -> Result<String> {
+    let output = runner(program, arguments)?;
+    if output.success {
+        Ok(output.stdout.trim().to_owned())
+    } else {
+        Err(Error::ToolFailed {
+            command: format!("{program} {}", arguments.join(" ")),
+            detail: output.stderr.trim().to_owned(),
+        })
+    }
+}
+
+/// The checked-out commit, refused when the worktree differs from it.
+fn clean_head(ran: &mut dyn FnMut(&str, &[&str]) -> Result<String>) -> Result<String> {
+    let changes = ran("git", &["status", "--porcelain", "--untracked-files=all"])?;
+    if changes.is_empty() {
+        ran("git", &["rev-parse", "HEAD"])
+    } else {
+        Err(Error::DirtyWorktree { changes })
+    }
 }
 
 /// Write the release report of the repository at `root`.
@@ -129,22 +217,8 @@ pub fn run_with(
         });
     }
 
-    let mut ran = |program: &str, arguments: &[&str]| -> Result<String> {
-        let output = runner(program, arguments)?;
-        if output.success {
-            Ok(output.stdout.trim().to_owned())
-        } else {
-            Err(Error::ToolFailed {
-                command: format!("{program} {}", arguments.join(" ")),
-                detail: output.stderr.trim().to_owned(),
-            })
-        }
-    };
-    let changes = ran("git", &["status", "--porcelain", "--untracked-files=all"])?;
-    if !changes.is_empty() {
-        return Err(Error::DirtyWorktree { changes });
-    }
-    let commit = ran("git", &["rev-parse", "HEAD"])?;
+    let mut ran = |program: &str, arguments: &[&str]| succeeded(runner, program, arguments);
+    let commit = clean_head(&mut ran)?;
     let quire = ran("quire", &["--version"])?;
     let quoin = ran("quoin", &["--version"])?;
     let matrix: Matrix = serde_json::from_str(&ran(
@@ -152,18 +226,37 @@ pub fn run_with(
         &["matrix", "--scope", ".", "--format", "json"],
     )?)
     .map_err(|source| Error::MatrixJson { source })?;
+    let Entries { entries, errors } = matrix.coverage_matrix;
+    let criteria: Vec<_> = entries
+        .iter()
+        .flat_map(|requirement| &requirement.criteria)
+        .collect();
+    if criteria.is_empty() || !errors.is_empty() {
+        return Err(Error::MatrixUnusable {
+            criteria: criteria.len(),
+            errors: serde_json::Value::Array(errors).to_string(),
+        });
+    }
     let tests = runner("make", &["test"])?;
+    let mut ran = |program: &str, arguments: &[&str]| succeeded(runner, program, arguments);
+    let after = clean_head(&mut ran)?;
+    if after != commit {
+        return Err(Error::CommitMoved {
+            before: commit,
+            after,
+        });
+    }
+    let passed = passed_names(root, &format!("{}\n{}", tests.stdout, tests.stderr))?;
 
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut uncovered = Vec::new();
-    for criterion in matrix
-        .coverage_matrix
-        .entries
-        .iter()
-        .flat_map(|requirement| &requirement.criteria)
-    {
+    for criterion in criteria {
         *counts.entry(&criterion.status).or_default() += 1;
-        if !COVERED.contains(&criterion.status.as_str()) {
+        let tested = criterion.binders.iter().any(|binder| {
+            let name = &binder.qualified_name;
+            passed.contains(name.rsplit("::").next().unwrap_or(name))
+        });
+        if !tested && !SETTLED.contains(&criterion.status.as_str()) {
             uncovered.push(format!("- {} ({})", criterion.id, criterion.status));
         }
     }
@@ -179,11 +272,14 @@ pub fn run_with(
     let mut body = format!(
         "# quire-cli {version} release report\n\n\
          - Commit: `{commit}`\n\
+         - Host: {} {}\n\
          - `make test`: {outcome}\n\
          - Quire: {quire}\n\
          - Quoin: {quoin}\n\n\
          ## Test results\n\n```text\n{}\n```\n\n\
-         ## Requirement coverage\n\n| Status | Criteria |\n|---|---|\n",
+         ## Requirement coverage\n\n| Matrix status | Criteria |\n|---|---|\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
         results.join("\n")
     );
     for (status, count) in &counts {
@@ -197,7 +293,9 @@ pub fn run_with(
     };
     let _ = write!(
         body,
-        "\n## Uncovered requirements\n\n{uncovered}\n\n## Known defects\n\n{defects}\n"
+        "\n## Uncovered requirements\n\n\
+         Criteria with no qualified record and no test that passed in this run.\n\n\
+         {uncovered}\n\n## Known defects\n\n{defects}\n"
     );
 
     let write = |path: &Path| {

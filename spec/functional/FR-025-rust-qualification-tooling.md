@@ -83,14 +83,23 @@ directly, not through a shell.
 
 When a release report is requested, the package SHALL run `make test` at the
 checked-out commit and read `quire matrix --format json` and the `quire` and
-`quoin` versions. The report SHALL name that commit, the package version, the outcome of
-`make test` with its test result lines, the number of criteria in each matrix
-status, each criterion whose status is neither `tagged`, `qualified-record`,
-`retired` nor `method-without-symbol`, the known defects as the release owner
-wrote them, and both tool versions. If the worktree has a change or an untracked
-file, the known-defects file is missing or empty, or the report already exists,
-then the package SHALL write nothing and name the cause. When `make test`
-fails, the package SHALL write the report as failed and exit nonzero.
+`quoin` versions. The report SHALL name that commit, the package version, the
+operating system and architecture of the host, the outcome of `make test` with
+its test result lines, the number of criteria in each matrix status, each
+uncovered criterion, the known defects as the release owner wrote them, and
+both tool versions.
+
+A criterion is uncovered unless its status is `qualified-record` or `retired`,
+or a test bound to it passed in that run. A test passed only when `make test`
+printed an `ok` line for its name at least once for each test function of that
+name, so a test that was skipped, ignored or not compiled for the host covers
+nothing.
+
+If the worktree has a change or an untracked file, or the commit differs, before
+or after `make test`, the known-defects file is missing or empty, the report
+already exists, or the matrix names no criterion or carries an error, then the
+package SHALL write nothing and name the cause. When `make test` fails, the
+package SHALL write the report as failed and exit nonzero.
 
 ## Constraints
 
@@ -112,7 +121,7 @@ fails, the package SHALL write the report as failed and exit nonzero.
 | FR-025-AC-6 | Repository Make targets invoke Rust-owned gates without inline report parsing or source classification | Test |
 | FR-025-AC-7 | The real-converter run selects every ignored test and every named live-tool test with its criterion ids, and refuses a selected test without one and a missing named test | Test |
 | FR-025-AC-8 | A real-converter entry is a pass only for an `ok` result line of its test; a failed test, a test without a result line and a run with a missing tool are recorded as errors and exit nonzero; a run whose `cargo` command exits nonzero exits nonzero, whatever its result lines say | Test |
-| FR-025-AC-9 | A release report names the commit, package version, test outcome and result lines, the criteria counted by status, each uncovered criterion, the known defects and the Quire and Quoin versions; a changed worktree, a missing or empty defects file and an existing report write nothing; a failing `make test` writes a failed report and exits nonzero | Test |
+| FR-025-AC-9 | A release report names the commit, package version, host, test outcome and result lines, the criteria counted by status, each uncovered criterion, the known defects and the Quire and Quoin versions; a criterion none of whose tests passed in the run is uncovered, whatever its status other than `qualified-record` and `retired`; a changed worktree or commit before or after the tests, a missing or empty defects file, an existing report, and a matrix with no criterion or with an error write nothing; a failing `make test` writes a failed report and exits nonzero | Test |
 
 ## Dependencies
 

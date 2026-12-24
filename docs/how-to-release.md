@@ -20,23 +20,38 @@ Set the version in `Cargo.toml`, run `cargo update --workspace`, move the `[Unre
 
    The command runs `make test` and writes `releases/<version>/release-report.md` with the commit, the test results, the requirement coverage, the uncovered requirements, the known defects and the `quire` and `quoin` versions. `QUIRE` and `QUOIN` select other executables. A failing test run writes a failed report and exits nonzero.
 
-2. **Install on a clean machine.** Use a Linux x86_64 machine or container that has a Rust toolchain and no checkout, build output or Cargo cache of this project.
+2. **Install on a clean machine.** Use a fresh Linux x86_64 machine or container with only `rustc` installed, as the Rust toolchain installs it. Install no other development tool or library for this project.
 
    ```sh
    cargo install --git https://github.com/agent-ix/quire-cli --rev <commit> quire-cli
    quire --version
    ```
 
+   If the install needs anything else, record `Fail` and name what was missing. An install on a machine that already had more than `rustc` is not this act: record nothing for it.
+
 3. **Review the changelog.** Compare the changelog entry with every change of a subcommand, flag, exit code or JSON output since the previous release tag. Each needs an entry with its SemVer label.
 
    ```sh
-   git diff <previous-tag>..<commit> -- src tests/snapshots CHANGELOG.md
+   git diff <previous-tag>..<commit> -- src tests/snapshots Cargo.toml Cargo.lock CHANGELOG.md
    ```
 
-4. **Record what was done.** Add one row for each act to [the inspection record](../spec/evidence/inspections.md): `FR-022-AC-6` for the report, `NFR-002-AC-2` and `NFR-002-M-2` for the install, `NFR-006-M-1` for the changelog review. Name who did it and the commit. Record a failed act as `Fail`. Add no row for an act that did not happen. Commit the report and the rows.
+4. **Record what was done.** Add one row for each act to [the inspection record](../spec/evidence/inspections.md): `FR-022-AC-6` for the report, `NFR-002-AC-2` for the install and `NFR-006-AC-1` for the changelog review. A row names a criterion, so these rows also stand for the measures `NFR-002-M-2` and `NFR-006-M-1`. Name who did it and the candidate commit. Record a failed act as `Fail`. Add no row for an act that did not happen. Commit the report and the rows to `main`. They come after the candidate and are not part of the released commit.
 
-5. **Dispatch the release.** Run `.github/workflows/release.yml` with `publish` false, then with `publish` true. Attach the report to the GitHub release.
+5. **Tag the candidate and dispatch the release.** The workflow publishes only when the tag `v<version>` exists. Push the tag on the candidate commit, not on the commit that holds the records. Then dispatch the workflow on that tag, first as a dry run.
+
+   ```sh
+   git tag v<version> <commit>
+   git push origin v<version>
+   gh workflow run release.yml --ref v<version> -f version=<version> -f publish=false
+   gh workflow run release.yml --ref v<version> -f version=<version> -f publish=true
+   ```
+
+   Run the second command after the dry run succeeds. Then attach the report to the GitHub release:
+
+   ```sh
+   gh release upload v<version> releases/<version>/release-report.md
+   ```
 
 ## Result
 
-The repository holds the release report and one inspection row for each act, at the commit that was released.
+The released commit is the tagged candidate. `main` holds the release report and one inspection row for each act, each naming that commit.
