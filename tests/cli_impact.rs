@@ -2399,7 +2399,8 @@ fn beside(dir: &TempDir, path: &str, contents: &[u8]) -> (Value, String) {
 #[test]
 #[trace("FR-049-AC-3", "FR-049-AC-24")]
 fn it_impact_names_the_test_tags_that_were_not_read() {
-    let tagged = b"#[test]\n#[ix_trace_rs::trace(\"FR-900-AC-1\")]\nfn lamp_test() {}\n";
+    // A tag behind `cfg_attr` matches the declared form and binds nothing.
+    let tagged = b"#[test]\n#[cfg_attr(miri, trace(\"FR-900-AC-1\"))]\nfn lamp_test() {}\n";
     let (report, human) = beside(&project(""), "tests/lamp.rs", tagged);
     assert_eq!(report["selection_complete"], false, "{report}");
     assert!(

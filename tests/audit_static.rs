@@ -137,7 +137,7 @@ fn stderr_writes(source: &str) -> Vec<&str> {
         "eprint!",
         "eprintln!",
         "dbg!",
-        "stderr()",
+        "io::stderr",
         "Stdio::inherit",
         ".print()",
     ];
