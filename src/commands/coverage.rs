@@ -983,7 +983,7 @@ fn emit_human(
         Finding {
             document: &l.document,
             reference: &l.reference,
-            value: &l.status,
+            value: "",
             line: format!("{lead} claims `{}` but is not backed{kind}", l.status),
         }
     });

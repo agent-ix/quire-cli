@@ -186,7 +186,7 @@ mod tests {
                 line: format!("{id} ({document})"),
             };
         let lines = group_findings(
-            "status-lie",
+            "undeclared-status",
             &[
                 finding("a.md", "traces-to", "done", "TC-1"),
                 finding("a.md", "traces-to", "done", "TC-2"),
@@ -198,11 +198,11 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "[status-lie] 2 findings, first: TC-1 (a.md)",
+                "[undeclared-status] 2 findings, first: TC-1 (a.md)",
                 "TC-3 (a.md)",
                 "TC-4 (a.md)",
                 "TC-5 (b.md)",
-                "[status-lie] total: 5 findings in 2 document(s) \
+                "[undeclared-status] total: 5 findings in 2 document(s) \
                  (--all-diagnostics prints each one)",
             ]
         );

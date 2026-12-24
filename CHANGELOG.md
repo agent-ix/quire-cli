@@ -14,7 +14,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - The human form of `coverage` prints the diagnostics of one reason as one line
   per file, then one line with the total and the remedy, and groups
   `symbol-id-collision` the same way. Row and symbol findings print one line per
-  kind, reference kind, document and value, with a count, the first one and a
+  kind, reference kind and document, with a count, the first one and a
   total. `--all-diagnostics` prints a line each, as before. JSON and TSV output,
   `--diagnostics-format json` and exit codes are unchanged (FR-017-AC-29 to
   AC-31).
