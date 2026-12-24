@@ -50,7 +50,7 @@ declares against the source symbols that carry trace tags.
 
 ```
 quire coverage [--scope <DIR>] [--module <PATH>]... [--json | --format <human|json|tsv>]
-               [--strict] [--severity coverage:<check>=<level>]...
+               [--strict] [--severity coverage:<check>=<level>]... [--all-diagnostics]
 ```
 
 This command shipped before it was authored as a requirement
@@ -173,6 +173,8 @@ a consumer needs the whole rollup.
 | FR-017-AC-26 | A C or C++ function is reported under the name it declares (quire-rs [FR-051](ix://agent-ix/quire-rs/FR-051)): one that returns a pointer or a reference under its own name, and a destructor as `~Name`. A header with the `extern "C"` guard is read. A macro call with a block inside a function body is no definition, so a trace comment above it backs no criterion, even when the macro names a Unity registration. A GoogleTest body that does not count as a test is reported by `coverage` on stderr as `uncounted-test` with its file and line, and backs no criterion. A Unity registration of a function that its file does not define, or defines more than once, is reported there as `unbound-registration` with its file, line and function, and makes nothing a test. | Test |
 | FR-017-AC-27 | `coverage` names on stderr, in every output format, each document and source file that the engine report lists as not read, with its path and reason. With `--strict` it exits 1, after the report, when the report has an unread input, a repeated frontmatter key or a criteria row that no count holds. | Test |
 | FR-017-AC-28 | The binary reads Ada and SPARK (`.ads`, `.adb`) sources (quire-rs [FR-051](ix://agent-ix/quire-rs/FR-051)): over a tree holding a tagged test procedure in an `.adb` file and an `implements` comment in an `.ads` file, under a module declaring `syntax: comment` forms for `ada`, `coverage` counts the tag bound in `ada` in `binding_census`, and `trace` returns both claims with the language `ada`. A `.adb` file that is not read whole backs no criterion; `coverage` names it on stderr with its reason, and with `--strict` exits 1. | Test |
+| FR-017-AC-29 | In the human form with human-format diagnostics, a diagnostic reason with two or more diagnostics that name a file prints one line per (reason, file), holding the file, the count and the first diagnostic up to its first `; `, then one line for the reason holding the total, the number of files and each distinct remedy or next step the engine gives it, once. `symbol-id-collision` extraction diagnostics are grouped the same way. A diagnostic that names no file, and a reason with a single diagnostic, print as they do ungrouped. No reason is left out. | Test |
+| FR-017-AC-30 | `--all-diagnostics` prints one line per diagnostic, the lines of the ungrouped form. Grouping and the flag change nothing in the `--json` or `--format tsv` output, in the records of `--diagnostics-format json`, or in the exit code. | Test |
 
 > **CR note (authored after the fact, 2026-08-16):** this document did not
 > exist while the command shipped, changed its default root (PR #27) and
