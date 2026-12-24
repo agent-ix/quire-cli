@@ -9,6 +9,15 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### C and C++ macro marks, module roots and section bodies (quire-rs `fab1ef43`)
+
+- A module can declare a `syntax: c_macro` trace form, a macro mark above a C or
+  C++ definition, `IX_TRACE("FR-007-AC-1");` (PLAT-2994).
+- A module reads only files below its own root. A reference that leaves it is
+  refused (PLAT-2562).
+- A `section_body` value keeps its subsections, so `extract` and the rules of that
+  locator see them (PLAT-2902).
+
 ### Input that was not read
 
 A strict run can fail now that passed before: read the files it names.
