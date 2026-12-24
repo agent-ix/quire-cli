@@ -21,6 +21,11 @@ traceability:
     archetype: FR
     section: Acceptance Criteria
     id_column: ID
+  obligations:
+  - name: acceptance-criterion
+    target: acceptance-criterion
+    statement_column: Criteria
+    method_column: Verification
   trace_tags:
     markers:
     - name: ts-trace-helper
@@ -39,9 +44,9 @@ traceability:
 
 const REQUIREMENT: &str = "---\nid: FR-001\ntype: FR\n---\n# Lamp\n\n\
     ## Acceptance Criteria\n\n\
-    | ID | Criteria |\n|----|----------|\n\
-    | FR-001-AC-1 | The lamp turns on. |\n\
-    | FR-001-AC-2 | The lamp turns off. |\n";
+    | ID | Criteria | Verification |\n|----|----------|--------------|\n\
+    | FR-001-AC-1 | The lamp turns on. | Test |\n\
+    | FR-001-AC-2 | The lamp turns off. | Test |\n";
 
 fn corpus(files: &[(&str, &str)]) -> TempDir {
     let dir = TempDir::new().expect("tempdir");
