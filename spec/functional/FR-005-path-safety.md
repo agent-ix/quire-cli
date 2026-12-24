@@ -17,6 +17,13 @@ relationships:
 > examples are rephrased onto `validate`; the `--data` AC is retired. The
 > path-safety semantics (reject `..`, canonicalize, no symlink escape, stdin `-`
 > exempt) are preserved verbatim.
+>
+> **CR note (PLAT-2562, 2026-12-23):** AC-4 named a `PathSafetyViolation` that no
+> code raises and covered only a symbolic link. The refusal is a module load
+> failure from the engine (quire-rs FR-013-AC-24 to AC-28), and it covers every
+> form of schema reference that leaves the root.
+> AC-9 covers the path query's own reader, which judged a path and then opened it
+> by name.
 
 ## Description
 
@@ -54,11 +61,12 @@ The check SHALL run **before** any file is opened.
 | FR-005-AC-1 | `quire validate doc.md --module ../escape` exits 2 with a diagnostic naming `--module` | Test |
 | FR-005-AC-2 | Withdrawn: a `..` segment in a positional document is no longer refused; see FR-005-AC-7 (id not reused). | Withdrawn |
 | FR-005-AC-3 | Withdrawn: `quire render` was removed; the `--out` rule is FR-005-AC-8 (id not reused). | Withdrawn |
-| FR-005-AC-4 | A symlink inside the module root pointing to `/etc/passwd` is refused at module load time with a `PathSafetyViolation`; the offending symlink's relative path is reported | Test |
+| FR-005-AC-4 | A schema reference in a `--module` manifest that is absolute, holds `..`, or ends outside the module root through a symbolic link is refused when the module loads: `schema` and `validate` fail, name the reference on stderr and print nothing of the outside file. A link that ends inside the root is read | Test |
 | FR-005-AC-5 | A positional `-` (stdin) is never subject to path-safety checks; it cannot escape the filesystem | Test |
 | FR-005-AC-6 | `quire trace --repo ORG/REPO=DIR --module ../escape` rejects the explicit module path before probing or reading `DIR/spec`, including when `DIR/spec` is absent. | Test |
 | FR-005-AC-7 | A positional document or `--content` holding `..` is read by `parse`, `lookup`, `edit`, `extract`, `validate`, `lint` and `properties` | Test |
 | FR-005-AC-8 | `--module` and `--out` holding `..` exit 2 in every command that takes them, and nothing is written | Test |
+| FR-005-AC-9 | A module file that is replaced by a link to a file outside the module root while a command reads it never gives that command the content of the file, in `relations --path-query` as in every other module load | Test |
 
 ## Dependencies
 

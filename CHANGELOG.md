@@ -9,14 +9,23 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
-### C and C++ macro marks, module roots and section bodies (quire-rs `fab1ef43`)
+### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
 
 - A module can declare a `syntax: c_macro` trace form, a macro mark above a C or
   C++ definition, `IX_TRACE("FR-007-AC-1");` (PLAT-2994).
-- A module reads only files below its own root. A reference that leaves it is
-  refused (PLAT-2562).
 - A `section_body` value keeps its subsections, so `extract` and the rules of that
   locator see them (PLAT-2902).
+
+### Security
+
+- A module can no longer make `quire` read a file outside its own root: a
+  `frontmatter_schema_ref` that was absolute, held `..` or named a symbolic link
+  leading out was read, and `schema` printed it (PLAT-2562, FR-005-AC-4). The fix
+  is in the engine. `validate` and `properties` now say why the engine refused a
+  type at load, after "unknown type".
+- `relations --path-query` checked a module file's path and then opened it by
+  name. A file that became a link during the query was read wherever it pointed.
+  It is now opened through a handle on the module root (FR-005-AC-9).
 
 ### Input that was not read
 
@@ -52,6 +61,15 @@ binds), so coverage and matrix numbers can change.
 
 ### Added
 
+- `symbols`, `coverage`, `trace`, `matrix`, `relations` and `assurance` read Ada and
+  SPARK sources (`.ads`, `.adb`) and the tags in the comment block above a declaration,
+  under a module that declares `ada` tag forms (PLAT-2672, FR-017). An Ada file that is
+  not read whole is named as unread. `impact` does not analyse Ada and lists a changed
+  Ada file as `uncovered_language`.
+- The engine moves to quire-rs `f997a612`, which also reads C and C++ files that have a
+  macro name in a class head, in a class body or among the specifiers of a declaration,
+  so coverage and matrix numbers for those trees can change, and refuses a module
+  reference that leaves the module root (PLAT-2562).
 - The `quire selftest --run` record carries `expectedTests`, every test the
   binary ships, also when `--case` picks some (PLAT-2719, FR-047).
 - `quire impact` analyses TypeScript (`.ts`, `.tsx`), Python (`.py`), C and C++ as

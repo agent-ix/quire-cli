@@ -245,3 +245,29 @@ fn c_and_cpp_names_guard_and_uncounted_tests_are_reported_as_they_are() {
         "{err}"
     );
 }
+
+#[trace("FR-017-AC-25")]
+#[test]
+fn a_cpp_file_with_a_macro_in_a_class_head_is_read() {
+    let dir = TempDir::new().expect("tempdir");
+    let (scope, module) = write_tree(
+        &dir,
+        &[
+            ("module/manifest.yaml", MANIFEST),
+            ("scope/spec/FR-001.md", REQUIREMENT),
+            (
+                "scope/tests/lamp.cpp",
+                "#include <gtest/gtest.h>\n\nclass LAMP_API Lamp : public Device {\n  \
+                 Q_OBJECT\n public:\n  Lamp();\n};\n\n\
+                 // trace: FR-001-AC-1\nTEST(Lamp, Dims) {}\n",
+            ),
+        ],
+    );
+
+    let report = json(&[
+        "coverage", "--scope", &scope, "--module", &module, "--strict", "--json",
+    ]);
+
+    assert_eq!(report["binding_census"][0]["language"], "cpp", "{report}");
+    assert_eq!(report["binding_census"][0]["bound"], 1, "{report}");
+}

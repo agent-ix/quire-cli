@@ -22,11 +22,11 @@ use anyhow::Context;
 use clap::Parser;
 use quire_cli::io;
 use quire_cli::safety;
-use quire_rs::{AcClassification, Extraction, PropertySpan, Registry};
+use quire_rs::{AcClassification, Extraction, Registry};
 use serde_json::{json, Value};
 
 use crate::commands::validate::{
-    archetype_from_frontmatter, emit_frontmatter_failure, expand_documents,
+    archetype_from_frontmatter, emit_frontmatter_failure, expand_documents, unknown_type_message,
 };
 use crate::commands::Ctx;
 
@@ -85,6 +85,7 @@ pub struct Args {
 #[implements("FR-018-AC-5")]
 #[implements("FR-018-AC-7")]
 #[implements("FR-018-AC-8")]
+#[implements("FR-018-AC-9")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let scope = safety::validate_dir_path("--scope", &args.scope)
         .with_context(|| format!("validating --scope '{}'", args.scope))?;
@@ -127,7 +128,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
                 emit_frontmatter_failure(
                     ctx,
                     &label,
-                    &format!("unknown type '{archetype_name}' (no archetype registered for it)"),
+                    &unknown_type_message(&registry, &archetype_name),
                 );
                 failures += 1;
                 continue;
@@ -150,7 +151,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         documents.push(json!({
             "document": label,
             "archetype": archetype_name,
-            "criteria": records.iter().map(record_json).collect::<Vec<_>>(),
+            "criteria": records.iter().map(AcClassification::to_record).collect::<Vec<_>>(),
         }));
     }
 
@@ -220,65 +221,6 @@ fn emit_criteria(documents: &[(String, Vec<AcClassification>)], all: bool) -> an
         }
     }
     Ok(())
-}
-
-/// Project one record to JSON.
-///
-/// The field set is written out rather than derived so this surface is a
-/// deliberate contract: adding a field to `AcClassification` should be a
-/// decision about what consumers see, not a side effect. `as_str()` supplies
-/// every enum label, so the strings here cannot drift from the engine's.
-fn record_json(r: &AcClassification) -> Value {
-    json!({
-        "row_id": r.row_id,
-        "statement": r.statement,
-        "line": r.line,
-        "shape": r.shape.as_str(),
-        "property": r.property.as_str(),
-        "extractable": r.extractable,
-        "extraction": r.extraction.as_str(),
-        "domain": span_json(r.domain.as_ref()),
-        "precondition": span_json(r.precondition.as_ref()),
-        "oracle": span_json(r.oracle.as_ref()),
-        "signals": r.signals,
-        // FR-053. `null` for a module declaring no `obligations:` source, so a
-        // corpus that has not adopted them sees the key with a null rather than
-        // a shape change. The nested object carries no `id`, `statement` or
-        // `document`: `row_id` and `statement` are right here, and the document
-        // is the enclosing object.
-        "obligation": obligation_json(r.obligation.as_ref()),
-    })
-}
-
-#[implements("FR-018-AC-9")]
-fn obligation_json(obligation: Option<&quire_rs::obligation::CriterionObligation>) -> Value {
-    match obligation {
-        None => Value::Null,
-        Some(o) => {
-            let mut out = json!({
-                "source": o.source,
-                "method": o.method,
-                "criticality": o.criticality,
-            });
-            // Parameters are omitted rather than emitted empty: a declared key
-            // with no cell is absent, and an empty map would read as "declared
-            // and empty" (FR-053-AC-6).
-            if !o.parameters.is_empty() {
-                out["parameters"] = json!(o.parameters);
-            }
-            out
-        }
-    }
-}
-
-/// A span carries both byte offsets and its own text: offsets so a consumer
-/// can assert the decomposition partitions the statement, text because handing
-/// a UTF-16 consumer raw UTF-8 byte offsets is a defect generator.
-fn span_json(span: Option<&PropertySpan>) -> Value {
-    match span {
-        None => Value::Null,
-        Some(s) => json!({ "start": s.start, "end": s.end, "text": s.text }),
-    }
 }
 
 /// The human census. A count is data, not a verdict.

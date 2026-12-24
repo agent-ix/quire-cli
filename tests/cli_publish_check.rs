@@ -268,7 +268,11 @@ fn outside_root_symlink_is_refused_and_bad_set_fails_load() {
     // The engine reports the escape as a strict-load failure, not a typed path
     // refusal, so it exits 3 rather than the 2 FR-029-AC-5 names.
     assert_eq!(out.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("escapes its module"));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("path 'clause_sets/evil.json' leaves the module root"),
+        "{stderr}"
+    );
     assert!(!String::from_utf8_lossy(&out.stdout).contains("no restricted clause sets"));
 
     let bad = TempDir::new().unwrap();
