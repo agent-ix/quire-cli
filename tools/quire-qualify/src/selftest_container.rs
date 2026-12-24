@@ -123,12 +123,36 @@ fn rehearse(
     }
     let (passed, record) = selftest(image, &stage.join("faulted"), Some(faulted))?;
     let failed = failed_tests(&record, stated, expected)?;
-    if passed || !failed.iter().any(|name| name == NOTICED_BY) {
+    if passed {
+        return Err(refused("the self-test of the faulted program passed"));
+    }
+    require_noticed(&record, NOTICED_BY, REPLACEMENT)?;
+    Ok(failed)
+}
+
+/// Require that `test` ran, failed and reported the `seeded` text. A timeout or
+/// a runner that did not start shows nothing about the fault.
+#[implements("FR-047-AC-16")]
+pub fn require_noticed(record: &Value, test: &str, seeded: &str) -> Result<()> {
+    let result = record["results"]
+        .as_array()
+        .and_then(|results| results.iter().find(|result| result["id"] == test))
+        .ok_or_else(|| refused(format!("the record has no result for {test}")))?;
+    if result["status"] != "fail" {
         return Err(refused(format!(
-            "the seeded fault was not noticed by {NOTICED_BY}; failed: {failed:?}"
+            "{test} did not fail on the seeded fault: its status is {}",
+            result["status"]
         )));
     }
-    Ok(failed)
+    let stated = ["detail", "stderr"].iter().any(|field| {
+        result[*field]
+            .as_str()
+            .is_some_and(|text| text.contains(seeded))
+    });
+    if !stated {
+        return Err(refused(format!("{test} failed without stating {seeded:?}")));
+    }
+    Ok(())
 }
 
 /// Run `selftest --run` with no network. Returns whether it exited 0, and the
