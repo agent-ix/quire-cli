@@ -472,11 +472,14 @@ fn emit_diagnostics(
                 path: d.path.as_deref(),
                 message: &d.message,
                 line: format!("[{}] {}{locus}", d.reason, d.message),
-                advice: d.guidance.as_ref().map(|g| match &g.next_move {
-                    FindingNextMove::Remedy { remedy } => format!("remedy: {remedy}"),
+                advice: d.guidance.as_ref().and_then(|g| match &g.next_move {
+                    FindingNextMove::Remedy { remedy } => Some(format!("remedy: {remedy}")),
                     FindingNextMove::NextDiagnosticStep {
                         next_diagnostic_step,
-                    } => format!("next step: {next_diagnostic_step}"),
+                    } => Some(format!("next step: {next_diagnostic_step}")),
+                    // The engine's enum is open. A kind this build does not
+                    // know has no text to print here.
+                    _ => None,
                 }),
             }
         })
