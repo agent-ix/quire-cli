@@ -17,8 +17,43 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not
   read and is named as not read with the reason `source-kind-not-read`, so a
   strict run over such a tree now fails.
-- A criterion that a passing `Inspections` row names and no test is tagged with
-  now has the status `inspection-record`; `matrix --strict` still fails on it.
+
+### Inspection records, frontmatter keys and wrapped statements (quire-rs `7bd1e618`)
+
+- `matrix` has a new status, `inspection-record`, for an untagged criterion that a
+  `Pass` row of an `Inspections` document names and no `Fail` row does. It is not
+  backing: `--strict` fails and counts these (FR-026-AC-19).
+- Frontmatter `1:` beside `1.0:` is now a repeated key (FR-004-AC-31).
+- A frontmatter key whose text does not fit its tag, such as `!!int x:`, now makes
+  the frontmatter unreadable: `validate` fails, and `coverage` names the file as not
+  read, failing under `--strict` (FR-004-AC-31).
+- `validate` findings change: an EARS statement wrapped over several lines is read
+  as one, and an `-ing` word between em dashes no longer opens the oracle span.
+- A reference that names a metric row, such as `NFR-001-M-1`, is no longer
+  reported as dangling where its declaration reads that document's archetype.
+- `clauses` output carries a clause's `notExcludable` reason.
+
+### Grouped coverage diagnostics
+
+- The human form of `coverage` prints the diagnostics of one reason as one line
+  per file, then one line with the total and the remedy, and groups
+  `symbol-id-collision` the same way. Row and symbol findings print one line per
+  kind, reference kind and document, with a count, the first one and a
+  total. `--all-diagnostics` prints a line each, as before. JSON and TSV output,
+  `--diagnostics-format json` and exit codes are unchanged (FR-017-AC-29 to
+  AC-31).
+
+### Module manifests that are not files (quire-rs `423bdbee`)
+
+- A module in a search root whose `manifest.yaml` is a directory, a pipe, or a
+  link to a directory or to nothing was skipped. The command now fails and names
+  it (FR-004-AC-30).
+- `properties` exits 3, not 4, when a discovered module's manifest cannot be
+  read, as `validate` and `coverage` do.
+- `coverage`, `matrix`, `relations` and `properties` with a bad module root
+  (`manifest.yaml` is a directory) beside a good one now exit 3; `validate` keeps
+  FR-004-AC-26.
+- A refused `$ref` under a module's schema base is quoted as the module wrote it.
 
 ### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
 

@@ -324,15 +324,22 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         }
         match verdict {
             Verdict::Pass => {}
-            Verdict::Empty => reasons.push(
-                "no obligations matched this scope, so nothing was measured".to_string(),
-            ),
+            Verdict::Empty => reasons
+                .push("no obligations matched this scope, so nothing was measured".to_string()),
             Verdict::Gaps {
                 untagged,
                 ignored_only,
-            } => reasons.push(format!(
-                "{untagged} untagged criterion(s) and {ignored_only} criterion(s) tagged only by ignored tests"
-            )),
+                inspected,
+            } => {
+                let record = if inspected == 0 {
+                    String::new()
+                } else {
+                    format!(", and {inspected} criterion(s) with only an inspection record")
+                };
+                reasons.push(format!(
+                    "{untagged} untagged criterion(s) and {ignored_only} criterion(s) tagged only by ignored tests{record}"
+                ));
+            }
         }
         if !gaps.is_empty() {
             reasons.push(format!("{} design gap(s)", gaps.len()));
@@ -396,6 +403,7 @@ enum Verdict {
     Gaps {
         untagged: usize,
         ignored_only: usize,
+        inspected: usize,
     },
 }
 
@@ -403,6 +411,7 @@ enum Verdict {
 fn strict_verdict(matrix: &[DesignMatrixEntry]) -> Verdict {
     let mut total = 0usize;
     let (mut untagged, mut ignored_only) = (0usize, 0usize);
+    let mut inspected = 0usize;
     for criterion in matrix.iter().flat_map(|r| &r.criteria) {
         total += 1;
         match criterion.criterion.status {
@@ -410,19 +419,18 @@ fn strict_verdict(matrix: &[DesignMatrixEntry]) -> Verdict {
             | CoverageMatrixStatus::Tagged
             | CoverageMatrixStatus::Retired
             | CoverageMatrixStatus::MethodWithoutSymbol => {}
-            // A kept inspection is a record, not a running test.
-            CoverageMatrixStatus::Untagged | CoverageMatrixStatus::InspectionRecord => {
-                untagged += 1
-            }
+            CoverageMatrixStatus::Untagged => untagged += 1,
             CoverageMatrixStatus::TaggedByIgnoredTest => ignored_only += 1,
+            CoverageMatrixStatus::InspectionRecord => inspected += 1,
         }
     }
     if total == 0 {
         Verdict::Empty
-    } else if untagged + ignored_only > 0 {
+    } else if untagged + ignored_only + inspected > 0 {
         Verdict::Gaps {
             untagged,
             ignored_only,
+            inspected,
         }
     } else {
         Verdict::Pass
@@ -711,6 +719,7 @@ mod tests {
             CoverageMatrixStatus::Untagged,
             CoverageMatrixStatus::TaggedByIgnoredTest,
             CoverageMatrixStatus::MethodWithoutSymbol,
+            CoverageMatrixStatus::InspectionRecord,
         ] {
             assert_eq!(
                 serde_json::to_value(status).expect("serializes"),
@@ -768,6 +777,7 @@ mod tests {
                 Verdict::Gaps {
                     untagged: 1,
                     ignored_only: 0,
+                    inspected: 0,
                 },
             ),
             (
@@ -775,6 +785,7 @@ mod tests {
                 Verdict::Gaps {
                     untagged: 0,
                     ignored_only: 1,
+                    inspected: 0,
                 },
             ),
         ] {
@@ -823,27 +834,9 @@ mod tests {
             ])]),
             Verdict::Gaps {
                 untagged: 1,
-                ignored_only: 1
+                ignored_only: 1,
+                inspected: 0
             }
-        );
-    }
-
-    #[trace("FR-026-AC-19")]
-    #[test]
-    fn an_inspection_record_is_a_strict_gap() {
-        assert_eq!(
-            strict_verdict(&[requirement(vec![criterion(
-                "A",
-                CoverageMatrixStatus::InspectionRecord
-            )])]),
-            Verdict::Gaps {
-                untagged: 1,
-                ignored_only: 0
-            }
-        );
-        assert_eq!(
-            status_token(CoverageMatrixStatus::InspectionRecord),
-            "inspection-record"
         );
     }
 

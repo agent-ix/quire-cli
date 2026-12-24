@@ -72,6 +72,7 @@ fn set(version: &str, changed: bool) -> ClauseSet {
             obligated_actors: vec!["release-owner".into()],
             approval_roles: vec!["reviewer".into()],
             styles: BTreeMap::new(),
+            not_excludable: None,
             applicability: Some(ApplicabilityExpr::All {
                 terms: vec![
                     ApplicabilityExpr::AtLeast {
@@ -85,7 +86,6 @@ fn set(version: &str, changed: bool) -> ClauseSet {
                 ],
             }),
             expected_outputs: vec!["test-result".into()],
-            not_excludable: None,
         }],
         crosswalks: Vec::new(),
     };
@@ -99,9 +99,9 @@ fn set(version: &str, changed: bool) -> ClauseSet {
             obligated_actors: Vec::new(),
             approval_roles: Vec::new(),
             styles: BTreeMap::new(),
+            not_excludable: None,
             applicability: None,
             expected_outputs: Vec::new(),
-            not_excludable: None,
         });
     }
     set

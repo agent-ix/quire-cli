@@ -111,9 +111,9 @@ fn clause_module(dir: &TempDir) -> PathBuf {
             obligated_actors: vec!["reviewer".into()],
             approval_roles: Vec::new(),
             styles: Default::default(),
+            not_excludable: None,
             applicability: None,
             expected_outputs: Vec::new(),
-            not_excludable: None,
         }],
         crosswalks: Vec::new(),
     };

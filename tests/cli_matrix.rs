@@ -1278,3 +1278,91 @@ fn fr028_criticality_does_not_change_strict_or_the_exit_code() {
         }
     }
 }
+
+/// An FR with three criteria, one tagged, and an `Inspections` record with a
+/// passing row for the second and a failing one for the third.
+fn inspected() -> Fixture {
+    let references = "  document_references:\n  - name: inspection-obligation\n\
+        \x20   archetype: Inspections\n    section: Inspections\n    column: Obligation\n\
+        \x20   row_id_column: ID\n    pattern: '(FR-\\d+-AC-\\d+)'\n\
+        \x20   targets: [acceptance-criterion]\n";
+    let f = Fixture::new(&manifest(true, references, "- name: Inspections\n"));
+    f.write(
+        "spec/FR-001.md",
+        &fr_doc(
+            "FR-001",
+            &[
+                ("FR-001-AC-1", "Tagged.", "Test"),
+                ("FR-001-AC-2", "Looked at.", "Demonstration"),
+                ("FR-001-AC-3", "Looked at and failed.", "Demonstration"),
+            ],
+        ),
+    );
+    f.write(
+        "spec/inspections.md",
+        "---\nid: INS-001\ntype: Inspections\n---\n## Inspections\n\n\
+         | ID | Obligation | Verdict |\n|----|----|----|\n\
+         | INSP-1 | FR-001-AC-2 | Pass |\n| INSP-2 | FR-001-AC-3 | Fail |\n",
+    );
+    f.write("src/lib.rs", &rust_test("tagged", "FR-001-AC-1", false));
+    f
+}
+
+#[trace("FR-026-AC-19")]
+#[test]
+fn an_inspection_record_renders_and_is_not_backing() {
+    let f = inspected();
+    let markdown = f.matrix(&[]);
+    assert_eq!(code(&markdown), 0, "{}", stderr(&markdown));
+    assert!(
+        stdout(&markdown)
+            .contains("| FR-001-AC-2 | Looked at. | (none) | inspection-record | unassigned |"),
+        "{}",
+        stdout(&markdown)
+    );
+    let human = stdout(&f.matrix(&["--format", "human"]));
+    assert!(human.contains("inspection-record"), "{human}");
+    let tsv = stdout(&f.matrix(&["--format", "tsv"]));
+    assert!(tsv.contains("\tFR-001-AC-2\tinspection-record\t"), "{tsv}");
+    let payload = json(&f.matrix(&["--format", "json"]));
+    assert_eq!(
+        payload["coverage_matrix"]["entries"][0]["criteria"][1]["status"],
+        "inspection-record"
+    );
+
+    let strict = f.matrix(&["--strict"]);
+    assert_eq!(code(&strict), 1, "{}", stderr(&strict));
+    assert!(
+        stderr(&strict).contains(
+            "1 untagged criterion(s) and 0 criterion(s) tagged only by ignored tests, \
+             and 1 criterion(s) with only an inspection record"
+        ),
+        "{}",
+        stderr(&strict)
+    );
+
+    // The record alone still fails the gate.
+    f.write(
+        "spec/FR-001.md",
+        &fr_doc(
+            "FR-001",
+            &[
+                ("FR-001-AC-1", "Tagged.", "Test"),
+                ("FR-001-AC-2", "Looked at.", "Demonstration"),
+            ],
+        ),
+    );
+    f.write(
+        "spec/inspections.md",
+        "---\nid: INS-001\ntype: Inspections\n---\n## Inspections\n\n\
+         | ID | Obligation | Verdict |\n|----|----|----|\n\
+         | INSP-1 | FR-001-AC-2 | Pass |\n",
+    );
+    let strict = f.matrix(&["--strict"]);
+    assert_eq!(code(&strict), 1, "{}", stderr(&strict));
+    assert!(
+        stderr(&strict).contains("1 criterion(s) with only an inspection record"),
+        "{}",
+        stderr(&strict)
+    );
+}
