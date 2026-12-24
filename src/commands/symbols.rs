@@ -65,7 +65,8 @@ pub struct Args {
     pub format: Option<OutputFormat>,
 
     /// Report only symbols in this language (`rust`, `python`, `typescript`,
-    /// `shell`, `c`, `cpp`, `csharp`, `ada`).
+    /// `shell`, `c`, `cpp`, `csharp`, `java`,
+    /// `ada`).
     #[arg(long, value_name = "LANG")]
     pub language: Option<String>,
 }
