@@ -22,6 +22,8 @@ relationships:
 > code raises and covered only a symbolic link. The refusal is a module load
 > failure from the engine (quire-rs FR-013-AC-24 to AC-28), and it covers every
 > form of schema reference that leaves the root.
+> AC-9 covers the path query's own reader, which judged a path and then opened it
+> by name.
 
 ## Description
 
@@ -64,6 +66,7 @@ The check SHALL run **before** any file is opened.
 | FR-005-AC-6 | `quire trace --repo ORG/REPO=DIR --module ../escape` rejects the explicit module path before probing or reading `DIR/spec`, including when `DIR/spec` is absent. | Test |
 | FR-005-AC-7 | A positional document or `--content` holding `..` is read by `parse`, `lookup`, `edit`, `extract`, `validate`, `lint` and `properties` | Test |
 | FR-005-AC-8 | `--module` and `--out` holding `..` exit 2 in every command that takes them, and nothing is written | Test |
+| FR-005-AC-9 | A module file that is replaced by a link to a file outside the module root while a command reads it never gives that command the content of the file, in `relations --path-query` as in every other module load | Test |
 
 ## Dependencies
 
