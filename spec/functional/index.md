@@ -56,3 +56,4 @@ description: "Index of artifacts in this directory."
 * [FR-049: quire impact subcommand](./FR-049-impact-subcommand.md)
 * [FR-050: quire relations path query mode](./FR-050-relations-path-query-mode.md)
 * [FR-051: Replacing a file without losing it](./FR-051-replacing-a-customer-file.md)
+* [FR-052: quire trace identifies the content each claim was read from](./FR-052-trace-content-identity.md)
