@@ -22,6 +22,11 @@ traceability:
     archetype: FR
     section: Acceptance Criteria
     id_column: ID
+  obligations:
+  - name: acceptance-criterion
+    target: acceptance-criterion
+    statement_column: Criteria
+    method_column: Verification
   trace_tags:
     markers:
     - name: ts-trace-helper
