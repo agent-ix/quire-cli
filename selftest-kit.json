@@ -1,0 +1,438 @@
+[
+  {
+    "name": "Self-test and version",
+    "use": "Name the installed release and the tests it ships, and run them.",
+    "wrongResult": "Tests are left out of a run, or a record names another release, so evidence looks complete when it is not.",
+    "noticed": "Compare the run record's `expectedTests` with `selftest-tests.txt` at the release tag, and `toolVersion` with the release installed.",
+    "tests": [
+      {
+        "name": "list_prints_the_configured_normal_suite_tests",
+        "checks": "`selftest --list` prints the shipped test names in order.",
+        "criteria": [
+          {
+            "id": "FR-047-AC-1",
+            "checked": "The names, one per line, in file order, with an empty `HOME`.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "unknown_case_is_rejected_before_a_result_file_is_created",
+        "checks": "An unknown `--case` id is refused and no record is written.",
+        "criteria": [
+          {
+            "id": "FR-047-AC-3",
+            "checked": "An unknown id is refused by name with no record written.",
+            "notChecked": "Repeated `--case` options run only the named tests, once each, in order."
+          }
+        ]
+      },
+      {
+        "name": "it_123_version_reports_the_cli_and_the_engine",
+        "checks": "`--version` names the CLI and engine versions on one line.",
+        "criteria": [
+          {
+            "id": "FR-008-AC-6",
+            "checked": "`quire --version` names both versions.",
+            "notChecked": "The `engine` object of the JSON payloads."
+          }
+        ]
+      },
+      {
+        "name": "a_list_that_drops_tests_fails_the_self_test_check",
+        "checks": "`list_prints_the_configured_normal_suite_tests` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`selftest --list` prints only the first two tests.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The list check passes on the program and fails on a shortened list.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Parse",
+    "use": "Read a document into its JSON form.",
+    "wrongResult": "A field or section is read wrongly, so a later check or record states what the document does not say.",
+    "noticed": "Compare the parsed output with the document's own front matter and headings.",
+    "tests": [
+      {
+        "name": "it_002_parse_emits_quire_document_json",
+        "checks": "`parse` states the front matter id.",
+        "criteria": [
+          {
+            "id": "FR-002-AC-1",
+            "checked": "The `id` of the parsed front matter equals the document's.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "it_013_empty_doc_parses_to_empty_json",
+        "checks": "An empty document parses to a document with no sections.",
+        "criteria": [
+          {
+            "id": "FR-002-AC-4",
+            "checked": "A JSON object with an empty `sections[]`.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "a_wrong_frontmatter_id_fails_the_parse_check",
+        "checks": "`it_002_parse_emits_quire_document_json` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`parse` states another id than the document's.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The parse check passes on the program and fails on a wrong id.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Lookup",
+    "use": "Fetch one section or block of a document.",
+    "wrongResult": "Another section is returned, or text is returned for a block that does not exist, so a reader relies on the wrong text.",
+    "noticed": "Read the named section in the document.",
+    "tests": [
+      {
+        "name": "lookup_by_block_id_returns_stable_block",
+        "checks": "A block id returns that section.",
+        "criteria": [
+          {
+            "id": "FR-011-AC-2",
+            "checked": "The section's heading and `block_id`.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "lookup_missing_selector_exits_1_without_stdout",
+        "checks": "An unknown block id is refused with no output.",
+        "criteria": [
+          {
+            "id": "FR-011-AC-5",
+            "checked": "",
+            "notChecked": "That several selectors are an argv error. The test checks instead that an unknown block id exits 3, prints nothing and names the id."
+          }
+        ]
+      },
+      {
+        "name": "a_wrong_section_fails_the_lookup_check",
+        "checks": "`lookup_by_block_id_returns_stable_block` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`lookup` returns another heading.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The lookup check passes on the program and fails on a wrong section.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Edit and fix",
+    "use": "Change one section of a document, or repair bare references.",
+    "wrongResult": "Text outside the change is altered or lost in an engineering record.",
+    "noticed": "Compare the document before and after with `diff` or version control.",
+    "tests": [
+      {
+        "name": "edit_by_heading_replaces_body_and_leaves_rest_byte_identical",
+        "checks": "`edit` replaces one section body and nothing else.",
+        "criteria": [
+          {
+            "id": "FR-012-AC-1",
+            "checked": "The whole output equals the input with only that body replaced.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "write_applies_and_is_idempotent",
+        "checks": "`fix --write` links a bare reference and a second run changes nothing.",
+        "criteria": [
+          {
+            "id": "FR-015-AC-2",
+            "checked": "The reference is rewritten and later runs exit 0 with no output.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "a_change_outside_the_edited_section_fails_the_edit_check",
+        "checks": "`edit_by_heading_replaces_body_and_leaves_rest_byte_identical` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`edit` also changes text in another section.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The edit check passes on the program and fails on a change elsewhere.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Validation",
+    "use": "Check one document against its declared structure.",
+    "wrongResult": "A broken document is accepted, so a defective record enters a baseline.",
+    "noticed": "Review the document against its module's required fields and sections.",
+    "tests": [
+      {
+        "name": "it_047_valid_markdown_exits_0_no_output",
+        "checks": "A valid document is accepted silently and a broken one is not.",
+        "criteria": [
+          {
+            "id": "FR-004-AC-1",
+            "checked": "Exit 0 with no output, with a broken document refused by the same command.",
+            "notChecked": ""
+          },
+          {
+            "id": "FR-010-AC-4",
+            "checked": "Exit 0 for a valid document.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "it_048_broken_markdown_exits_1_with_line_numbered_diagnostic",
+        "checks": "A broken document is refused with a line number.",
+        "criteria": [
+          {
+            "id": "FR-004-AC-2",
+            "checked": "Exit 3, a line-numbered diagnostic and no standard output.",
+            "notChecked": "That the diagnostic names the failing section or assert."
+          }
+        ]
+      },
+      {
+        "name": "it_050_unknown_archetype_reports_unknown",
+        "checks": "An unknown archetype is refused.",
+        "criteria": [
+          {
+            "id": "FR-004-AC-6",
+            "checked": "Exit 3 with `UnknownArchetype` and no standard output.",
+            "notChecked": ""
+          },
+          {
+            "id": "FR-007-AC-3",
+            "checked": "An unknown archetype exits 3.",
+            "notChecked": "Invalid or missing input, and the `properties` exception."
+          }
+        ]
+      },
+      {
+        "name": "it_052_missing_section_reports_missing",
+        "checks": "A missing required section is refused.",
+        "criteria": [
+          {
+            "id": "FR-010-AC-2",
+            "checked": "The missing section is rejected with reason `missing` and named.",
+            "notChecked": "The stated exit status 1 (the program and the test use 3), and the line number."
+          }
+        ]
+      },
+      {
+        "name": "an_accepted_broken_document_fails_the_validation_check",
+        "checks": "`it_048_broken_markdown_exits_1_with_line_numbered_diagnostic` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`validate` exits 0 without output for any document.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The validation check passes on the program and fails on an accepted broken document.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "OKF bundle validation",
+    "use": "Check a directory of documents as an OKF bundle.",
+    "wrongResult": "A bundle with an invalid document is accepted.",
+    "noticed": "Review each document of the bundle for its `type` and its links.",
+    "tests": [
+      {
+        "name": "okf_untyped_document_is_error",
+        "checks": "An untyped document fails the bundle.",
+        "criteria": [
+          {
+            "id": "FR-014-AC-1",
+            "checked": "Exit 3 with a `[frontmatter]` diagnostic naming `type`.",
+            "notChecked": ""
+          },
+          {
+            "id": "FR-014-AC-8",
+            "checked": "The `--okf` posture.",
+            "notChecked": "The strict per-file posture."
+          },
+          {
+            "id": "FR-003-AC-5",
+            "checked": "",
+            "notChecked": "`extract` is not run."
+          }
+        ]
+      },
+      {
+        "name": "okf_tolerates_unknown_type_and_broken_link",
+        "checks": "An unknown type and a broken link are warnings.",
+        "criteria": [
+          {
+            "id": "FR-014-AC-2",
+            "checked": "Exit 0 with `[unknown-type]`.",
+            "notChecked": ""
+          },
+          {
+            "id": "FR-014-AC-3",
+            "checked": "Exit 0 with `[dangling-reference]`.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "an_accepted_untyped_bundle_fails_the_okf_check",
+        "checks": "`okf_untyped_document_is_error` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`validate --okf` exits 0 without output for any bundle.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The OKF check passes on the program and fails on an accepted untyped bundle.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Coverage and matrix",
+    "use": "Report which criteria have tests, and gate on it with `--strict`.",
+    "wrongResult": "A gap is reported as covered, so an untested requirement passes a release gate.",
+    "noticed": "Compare the report with the tests that name each criterion.",
+    "tests": [
+      {
+        "name": "it150_strict_rejects_unread_status_and_preserves_the_report",
+        "checks": "`coverage --strict` fails when the status column is not read.",
+        "criteria": [
+          {
+            "id": "FR-017-AC-22",
+            "checked": "`status-column-matches-nothing` exits 1 after the report, also with findings hidden, and the repaired scope succeeds.",
+            "notChecked": "`hollow-denominator`."
+          },
+          {
+            "id": "FR-007-AC-7",
+            "checked": "A failing coverage report exits 1 with the whole report.",
+            "notChecked": "Matrix reports and other failing records."
+          }
+        ]
+      },
+      {
+        "name": "strict_rejects_an_unclaimed_criterion_in_a_shared_test_case",
+        "checks": "`coverage --strict` fails while one criterion of a shared test case is unbacked.",
+        "criteria": [
+          {
+            "id": "FR-017-AC-7",
+            "checked": "`--strict` fails with an unbacked criterion and succeeds once it is backed.",
+            "notChecked": "Contradicted statuses, exempt rows and retired rows."
+          },
+          {
+            "id": "FR-017-AC-13",
+            "checked": "`--strict` still fails with the four coverage findings turned off.",
+            "notChecked": "The totals, the other levels and malformed entries."
+          }
+        ]
+      },
+      {
+        "name": "it166_a_populated_scope_renders_every_criterion_in_every_format",
+        "checks": "`matrix` lists every criterion.",
+        "criteria": [
+          {
+            "id": "FR-026-AC-1",
+            "checked": "Markdown, TSV and JSON exit 0 and hold every criterion.",
+            "notChecked": "Other formats."
+          }
+        ]
+      },
+      {
+        "name": "it174_strict_requires_at_least_one_criterion_all_backed",
+        "checks": "`matrix --strict` fails on no criteria, an untagged one and an ignored test.",
+        "criteria": [
+          {
+            "id": "FR-026-AC-10",
+            "checked": "No criteria, an untagged criterion and an ignored test each fail; an all-backed scope passes.",
+            "notChecked": "Retired, recorded-evidence and inspection statuses."
+          },
+          {
+            "id": "FR-026-AC-11",
+            "checked": "A `method-without-symbol` criterion does not fail `--strict` and renders in Markdown.",
+            "notChecked": "Its rendering in TSV and JSON."
+          }
+        ]
+      },
+      {
+        "name": "a_strict_matrix_that_always_passes_fails_the_matrix_check",
+        "checks": "`it174_strict_requires_at_least_one_criterion_all_backed` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`matrix --strict` exits 0 whatever it reports.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The matrix check passes on the program and fails on a gate that always passes.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Symbols and trace",
+    "use": "List source symbols and what each requirement is claimed by.",
+    "wrongResult": "A requirement is attributed to the wrong code, so an impact or review decision misses the real one.",
+    "noticed": "Open the named file and line and read the marker.",
+    "tests": [
+      {
+        "name": "it_131_the_json_record_carries_every_field_and_is_byte_stable",
+        "checks": "`symbols --json` carries every field and repeats byte for byte.",
+        "criteria": [
+          {
+            "id": "FR-019-AC-2",
+            "checked": "The named fields, and identical output from two runs.",
+            "notChecked": ""
+          }
+        ]
+      },
+      {
+        "name": "forward_query_lists_the_declaration_under_formalizes_only",
+        "checks": "`trace --id` lists a formalizing declaration, with its file's digest.",
+        "criteria": [
+          {
+            "id": "FR-045-AC-1",
+            "checked": "The declaration is under `claims.formalizes` only and `resolved` is true.",
+            "notChecked": ""
+          },
+          {
+            "id": "FR-052-AC-1",
+            "checked": "The `formalizes` record's `sha256`.",
+            "notChecked": "The `verifies` and `implements` records."
+          }
+        ]
+      },
+      {
+        "name": "a_claim_on_the_wrong_declaration_fails_the_trace_check",
+        "checks": "`forward_query_lists_the_declaration_under_formalizes_only` must pass on the installed program and fail on this fault; `not noticed` means one of the two did not hold.",
+        "fault": "`trace` names another declaration.",
+        "criteria": [
+          {
+            "id": "FR-053-AC-5",
+            "checked": "The trace check passes on the program and fails on a wrong declaration.",
+            "notChecked": "The fault checks of the other functions, and every other wrong answer."
+          }
+        ]
+      }
+    ]
+  }
+]

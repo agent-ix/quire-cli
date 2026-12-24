@@ -7,6 +7,8 @@
 
 #![allow(dead_code)]
 
+#[cfg(unix)]
+pub mod fault_check;
 pub mod semantic;
 
 use std::path::PathBuf;

@@ -26,10 +26,15 @@ repository or other tool is needed.
 A pass says these commands behaved as the tests state. It does not cover every
 command or option; `export`, `impact` and `assurance`, for example, are not run.
 
+Each function of the tool evidence kit also has a fault check: a test that runs
+one of its tests against a script that alters one thing the installed program
+does, and passes only when that test notices.
+
 ## Before you start
 
 Install quire on Linux x86_64 or aarch64 and make sure `quire` is on `PATH`.
-The steps use `curl`, `tar` and `jq`. Other platforms can list the tests but
+The steps use `curl`, `tar` and `jq`. The fault checks need `/bin/sh`, `cat`,
+`chmod`, `head` and `sed`. Other platforms can list the tests but
 cannot run them.
 
 ## Install the matching runner files
@@ -79,3 +84,23 @@ reader can tell which tests have no result.
 With `--out`, the record is written to that file only. Inside a repository with
 a `spec/evidence/` directory, the record is also retained under it, and without
 `--out` it is printed to standard output.
+
+## Write the tool evidence kit
+
+Add `--kit` to write one Markdown document about the installed release, for your
+safety assessor:
+
+```sh
+quire selftest --run --out selftest.json --kit evidence-kit.md
+```
+
+The kit states the intended use, each claimed function with the result of its
+tests and fault check, the anomaly documents the release embeds and the limits.
+The tool classification places are blank for your assessor. The kit is not a
+certificate.
+
+Name a new file: an existing file, or the `--out` file, is refused before any
+test starts. The kit is written after the run record, also when a test fails.
+
+To see that a kit covers every shipped test, compare the record's
+`expectedTests` with `selftest-tests.txt` at the release tag.

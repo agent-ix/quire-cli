@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Tool evidence kit
+
+- `quire selftest --run --kit <path>` writes one Markdown document about the
+  installed release: intended use, a result for each claimed function, a fault
+  check for each, anomaly documents and limits (FR-053).
+- The shipped tests now include eight fault checks, which need `/bin/sh`, `cat`,
+  `chmod`, `head` and `sed`.
+
 ### Records without requirement documents, and Float32 and Float64 (quire-rs `a6e0e774`)
 
 - `validate` and `coverage` no longer report `archetype-matches-nothing` for a

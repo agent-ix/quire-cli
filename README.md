@@ -139,6 +139,9 @@ quire selftest --run --out selftest.json
 See [How to run quire's self-tests](docs/how-to-run-quire-self-tests.md) to
 install the runner files and read the record.
 
+Add `--kit evidence-kit.md` to write a tool evidence kit for a safety
+assessor: the intended use, a result for each claimed function and the limits.
+
 ## Usage Instructions
 
 See the [Quire CLI guides](docs/index.md) for how-tos on matrix, relation,

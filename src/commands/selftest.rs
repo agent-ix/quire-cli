@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
@@ -16,8 +16,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context};
 use clap::{ArgGroup, Parser};
+use ix_cli_kit::evidence_kit::{
+    self, AnomalySet, CaseResult, DocumentSource, RunRecord, Status as CaseStatus, Tool,
+    ValidationInputs,
+};
 use ix_trace_rs::implements;
-use serde::Serialize;
 
 use crate::commands::{failure, Ctx};
 use quire_cli::{io, safety};
@@ -37,6 +40,10 @@ struct SelfTestCase {
 include!(concat!(env!("OUT_DIR"), "/selftest_cases.rs"));
 include!(concat!(env!("OUT_DIR"), "/anomaly_documents.rs"));
 include!(concat!(env!("OUT_DIR"), "/validation_documents.rs"));
+include!(concat!(env!("OUT_DIR"), "/criterion_statements.rs"));
+
+/// The claimed functions of the tool evidence kit and their tests.
+const FUNCTIONS: &str = include_str!("../../selftest-kit.json");
 
 #[derive(Parser, Debug)]
 #[command(group(
@@ -61,57 +68,10 @@ pub struct Args {
     /// Also write the run record to this path.
     #[arg(long, value_name = "FILE", requires = "run")]
     out: Option<PathBuf>,
-}
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RunRecord {
-    schema_version: u32,
-    tool: &'static str,
-    tool_version: String,
-    os: &'static str,
-    architecture: &'static str,
-    suite: &'static str,
-    timestamp: String,
-    /// Every shipped test, so a reader can tell that a result is missing.
-    expected_tests: Vec<&'static str>,
-    results: Vec<CaseResult>,
-    anomaly_set: DocumentSet,
-    validation_inputs: DocumentSet,
-    retained_location: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct DocumentSet {
-    provided: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    producer_version: Option<String>,
-    documents: Vec<DocumentSource>,
-}
-
-#[derive(Debug, Serialize)]
-struct DocumentSource {
-    path: String,
-    raw: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-enum CaseStatus {
-    Pass,
-    Fail,
-    Error,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CaseResult {
-    id: &'static str,
-    status: CaseStatus,
-    criteria: &'static [&'static str],
-    detail: String,
-    stderr: String,
+    /// Also write the tool evidence kit to this new file.
+    #[arg(long, value_name = "PATH", requires = "run")]
+    kit: Option<PathBuf>,
 }
 
 enum Destination {
@@ -124,7 +84,7 @@ enum Destination {
 
 #[implements("FR-047-AC-1", "FR-047-AC-2", "FR-047-AC-3")]
 #[implements("FR-047-AC-6", "FR-047-AC-8", "FR-047-AC-13")]
-#[implements("FR-047-AC-15")]
+#[implements("FR-047-AC-15", "FR-053-AC-2")]
 pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if args.list {
         return list_cases();
@@ -132,8 +92,8 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if !args.run {
         bail!("choose either --list or --run");
     }
-    if let Some(out) = &args.out {
-        safety::reject_out_traversal(&out.to_string_lossy())?;
+    for path in args.out.iter().chain(&args.kit) {
+        safety::reject_out_traversal(&path.to_string_lossy())?;
     }
     let selected = select_cases(SELF_TEST_CASES, &args.case).map_err(failure::invalid)?;
     ensure_supported_platform(std::env::consts::OS)?;
@@ -142,6 +102,10 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let timestamp = timestamp_rfc3339()?;
     let destination = destination(args.out.as_deref(), &timestamp).map_err(failure::invalid)?;
+    if let Some(kit) = &args.kit {
+        require_new_kit(kit, args.out.as_deref(), destination.retained_path())
+            .map_err(failure::invalid)?;
+    }
     // The record can be published; retain the file name without local directories.
     let location = destination
         .retained_path()
@@ -160,15 +124,18 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
     let record = RunRecord {
         schema_version: 1,
-        tool: "quire-cli",
+        tool: "quire-cli".to_owned(),
         anomaly_set: anomaly_set(&version_output),
         validation_inputs: validation_inputs(),
         tool_version: version_output,
-        os: std::env::consts::OS,
-        architecture: std::env::consts::ARCH,
-        suite: "SELFTEST",
+        os: std::env::consts::OS.to_owned(),
+        architecture: std::env::consts::ARCH.to_owned(),
+        suite: "SELFTEST".to_owned(),
         timestamp,
-        expected_tests: SELF_TEST_CASES.iter().map(|case| case.id).collect(),
+        expected_tests: SELF_TEST_CASES
+            .iter()
+            .map(|case| case.id.to_owned())
+            .collect(),
         results,
         retained_location: location,
     };
@@ -177,6 +144,9 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let should_write_stdout = destination.retain(&bytes)?;
     if should_write_stdout {
         ix_cli_kit::streams::write_primary_stdout(&bytes).context("writing run record")?;
+    }
+    if let Some(kit) = &args.kit {
+        write_kit(kit, &record)?;
     }
 
     if record
@@ -194,10 +164,9 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 
 /// Transport authored intended-use and rating records without interpreting them.
 #[implements("FR-047-AC-13")]
-fn validation_inputs() -> DocumentSet {
-    DocumentSet {
+fn validation_inputs() -> ValidationInputs {
+    ValidationInputs {
         provided: true,
-        producer_version: None,
         documents: CLI_VALIDATION_DOCUMENTS
             .iter()
             .map(|(path, raw)| DocumentSource {
@@ -210,7 +179,7 @@ fn validation_inputs() -> DocumentSet {
 
 /// The authored anomaly documents of quire-cli and its linked engine.
 #[implements("FR-047-AC-9")]
-fn anomaly_set(producer_version: &str) -> DocumentSet {
+fn anomaly_set(producer_version: &str) -> AnomalySet {
     let documents = quire_rs::selftest::embedded_anomaly_documents()
         .iter()
         .map(|document| DocumentSource {
@@ -226,11 +195,92 @@ fn anomaly_set(producer_version: &str) -> DocumentSet {
                 }),
         )
         .collect();
-    DocumentSet {
+    AnomalySet {
         provided: true,
-        producer_version: Some(producer_version.to_owned()),
+        producer_version: producer_version.to_owned(),
         documents,
     }
+}
+
+/// Refuse a kit path that is taken, or that the record will be written to.
+#[implements("FR-053-AC-3")]
+fn require_new_kit(kit: &Path, out: Option<&Path>, retained: &Path) -> anyhow::Result<()> {
+    let absolute = |path: &Path| std::path::absolute(path).ok();
+    let kit_path = absolute(kit);
+    let is_record = out
+        .into_iter()
+        .chain([retained])
+        .any(|record| absolute(record) == kit_path);
+    // A link that leads nowhere is also something that is there.
+    if fs::symlink_metadata(kit).is_ok() || is_record {
+        bail!(
+            "--kit {} exists or names the run record; name a new file",
+            kit.display()
+        );
+    }
+    Ok(())
+}
+
+/// Render the kit of one run and write it to a new file.
+#[implements("FR-053-AC-1", "FR-053-AC-2", "FR-053-AC-4")]
+fn write_kit(path: &Path, record: &RunRecord) -> anyhow::Result<()> {
+    let kit = render_kit(record).context("rendering the tool evidence kit")?;
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::File::create_new(path))
+        .and_then(|mut file| file.write_all(kit.as_bytes()))
+        .with_context(|| {
+            format!(
+                "writing the tool evidence kit to {}; the run record is written",
+                path.display()
+            )
+        })
+}
+
+#[implements("FR-053-AC-1")]
+fn render_kit(record: &RunRecord) -> Result<String, evidence_kit::KitError> {
+    // The record states the whole `--version` line, which begins with the
+    // program's name; the kit's title already names the tool.
+    let mut record = record.clone();
+    if let Some(version) = record.tool_version.strip_prefix("quire ") {
+        record.tool_version = version.to_owned();
+    }
+    let guide_url = format!(
+        "https://github.com/agent-ix/quire-cli/blob/v{}/docs/how-to-run-quire-self-tests.md",
+        env!("CARGO_PKG_VERSION")
+    );
+    let tool = Tool {
+        name: "Quire CLI",
+        program: "quire",
+        program_variable: "QUIRE_SELFTEST_BINARY",
+        guide_url: &guide_url,
+        defect_note: "The records below are the anomaly documents that quire-cli and its \
+                      quire-rs engine author. They are not a list of every open defect.",
+        limits: &[
+            "The tests run on Linux x86_64 and aarch64 only.",
+            "The fault checks need `/bin/sh`, `cat`, `chmod`, `head` and `sed` on the machine.",
+        ],
+    };
+    let shipped = SELF_TEST_CASES
+        .iter()
+        .map(|case| evidence_kit::ShippedTest {
+            target: case.target,
+            id: case.id,
+            criteria: case.criteria,
+        })
+        .collect::<Vec<_>>();
+    let statements = CRITERION_STATEMENTS
+        .iter()
+        .map(|(id, statement)| ((*id).to_owned(), (*statement).to_owned()))
+        .collect::<BTreeMap<_, _>>();
+    evidence_kit::render(
+        &tool,
+        &record,
+        &evidence_kit::parse_functions(FUNCTIONS)?,
+        &shipped,
+        &statements,
+    )
 }
 
 #[implements("FR-047-AC-12")]
@@ -464,9 +514,9 @@ fn version_output(binary: &Path) -> anyhow::Result<String> {
 #[implements("FR-047-AC-4", "FR-047-AC-6", "FR-047-AC-7")]
 fn run_case(case: &SelfTestCase, runner: &Path, binary: &Path, timeout: Duration) -> CaseResult {
     let result = |status, detail: String, stderr: String| CaseResult {
-        id: case.id,
+        id: case.id.to_owned(),
         status,
-        criteria: case.criteria,
+        criteria: case.criteria.iter().map(|id| (*id).to_owned()).collect(),
         detail,
         stderr,
     };
