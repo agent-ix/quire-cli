@@ -190,6 +190,19 @@ impl Revision {
     pub fn root(&self) -> PathBuf {
         self.root.path().join(&self.folder)
     }
+
+    /// Whether the commit has a file, a link or a submodule of this name.
+    pub fn has_entry(&self, name: &str) -> bool {
+        self.tree.contains_key(name.as_bytes())
+    }
+
+    /// Whether the commit has a folder of this name at its root.
+    pub fn has_folder(&self, folder: &str) -> bool {
+        let prefix = format!("{folder}/");
+        self.tree
+            .keys()
+            .any(|name| name.starts_with(prefix.as_bytes()))
+    }
 }
 
 /// The entries under `folder`, named from it.

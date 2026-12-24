@@ -22,7 +22,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::corpus_input::{parse_repo, Corpus, RepoArg};
-use super::Ctx;
+use super::{unread, Ctx};
 
 #[derive(Debug, Parser)]
 pub struct Args {
@@ -148,6 +148,7 @@ pub struct Args {
 #[implements("FR-046-AC-8")]
 #[implements("FR-046-AC-9")]
 #[implements("FR-050-AC-5")]
+#[implements("FR-030-AC-31")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if let Some(input) = &args.path_query {
         return super::relations_path_query::run(ctx, input, &args);
@@ -252,33 +253,37 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let dropped_relations = registry
         .dropped_declarations()
         .any(|(_, declaration)| declaration.kind == DeclarationKind::RequiredRelation);
-    let mut matrices = Vec::with_capacity(corpus.members.len());
+    let mut reports = Vec::with_capacity(corpus.members.len());
     for member in &corpus.members {
         if dropped_relations {
             // Coverage computation rejects any incomplete model, including a
             // dropped relation that the relation report can safely isolate.
             // Keep valid relation rows visible and mark their unavailable
             // verification data as not-tracked.
-            matrices.push(Vec::new());
+            reports.push(None);
         } else {
-            matrices.push(
-                super::coverage::compute_report_over(
-                    ctx,
-                    &member.root,
-                    &registry,
-                    &Corpus::member_spec(member),
-                )?
-                .coverage_matrix,
-            );
+            reports.push(Some(super::coverage::compute_report_over(
+                ctx,
+                &member.root,
+                &registry,
+                &Corpus::member_spec(member),
+            )?));
         }
     }
     let inputs: Vec<RelationReportMember<'_>> = corpus
         .members
         .iter()
-        .zip(&matrices)
-        .map(|(member, matrix)| RelationReportMember {
+        .zip(&reports)
+        .map(|(member, report)| RelationReportMember {
             root: &member.root,
-            matrix,
+            matrix: report
+                .as_ref()
+                .map(|report| report.coverage_matrix.as_slice())
+                .unwrap_or_default(),
+            unread_sources: report
+                .as_ref()
+                .map(|report| report.unread_sources.as_slice())
+                .unwrap_or_default(),
         })
         .collect();
     let report = if args.design {
@@ -287,6 +292,11 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         relation_report(&corpus.spec, &registry, &inputs, &args.relation)
     }
     .map_err(|e| invalid_error!("{e}"))?;
+
+    // FR-030-AC-31: what the report was computed without, in every mode.
+    unread::emit(ctx, &report.unread_documents, &report.unread_sources);
+    emit_repeated_keys(ctx, &report);
+    let left_out = left_out(&report, &reports);
 
     if args.flow {
         let flow = report.flow.as_ref().ok_or_else(|| {
@@ -302,6 +312,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             partial_report!("{} dropped required relation(s)", report.errors.len());
         }
         if args.strict {
+            fail_on_left_out(&left_out)?;
             if !flow.denials.is_empty() {
                 partial_report!("{} flow denial(s) (--strict)", flow.denials.len());
             }
@@ -329,11 +340,14 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             emit_dropped_relation_errors(ctx, &report);
             partial_report!("{} dropped required relation(s)", report.errors.len());
         }
-        if args.strict && !projected.gaps.is_empty() {
-            partial_report!(
-                "{} health-data-flow gap(s) (--strict)",
-                projected.gaps.len()
-            );
+        if args.strict {
+            fail_on_left_out(&left_out)?;
+            if !projected.gaps.is_empty() {
+                partial_report!(
+                    "{} health-data-flow gap(s) (--strict)",
+                    projected.gaps.len()
+                );
+            }
         }
         return Ok(());
     }
@@ -350,10 +364,58 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     }
 
     if args.strict {
+        fail_on_left_out(&left_out)?;
         let problems = strict_problems(&report);
         if !problems.is_empty() {
             partial_report!("{} (--strict)", problems.join("; "));
         }
+    }
+    Ok(())
+}
+
+/// One stderr record for each repeated frontmatter key of the report.
+#[implements("FR-030-AC-31")]
+fn emit_repeated_keys(ctx: &Ctx, report: &RelationReport) {
+    for entry in &report.repeated_keys {
+        let member = entry
+            .repo
+            .as_ref()
+            .map(|repo| format!("{repo}: "))
+            .unwrap_or_default();
+        let message = format!("{member}{}: {}", entry.document, entry.key);
+        ix_cli_kit::streams::Record::error("RepeatedFrontmatterKey", &message)
+            .emit(ctx.diagnostics);
+    }
+}
+
+/// What the report leaves out: its own unread inputs and repeated keys, and
+/// what a member's coverage report does not count.
+#[implements("FR-030-AC-31")]
+fn left_out(
+    report: &RelationReport,
+    members: &[Option<quire_rs::CoverageReport>],
+) -> std::collections::BTreeSet<&'static str> {
+    let mut causes: std::collections::BTreeSet<_> = members
+        .iter()
+        .flatten()
+        .flat_map(unread::left_out)
+        .collect();
+    if report.require_all_read().is_err() {
+        causes.insert("inputs that were not read");
+    }
+    if !report.repeated_keys.is_empty() {
+        causes.insert(unread::REPEATED_KEYS);
+    }
+    causes
+}
+
+#[implements("FR-030-AC-31", "FR-007-AC-12")]
+fn fail_on_left_out(causes: &std::collections::BTreeSet<&str>) -> anyhow::Result<()> {
+    if !causes.is_empty() {
+        partial_report!(
+            "relations left input out: {} (--strict)",
+            unread::describe(causes)
+        );
     }
     Ok(())
 }

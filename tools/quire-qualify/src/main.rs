@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
-use quire_qualify::{benchmark, coverage, real_tools, source, unsafe_comments, Error, Result};
+use quire_qualify::{
+    benchmark, coverage, real_tools, release_report, source, unsafe_comments, Error, Result,
+};
 
 #[derive(Debug, Parser)]
 #[command(about = "Repository-local quire-cli qualification tooling")]
@@ -20,6 +22,15 @@ enum Command {
     RealTools {
         #[arg(long, default_value = ".")]
         root: PathBuf,
+    },
+    /// Run `make test` and write the report of this release candidate.
+    ReleaseReport {
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        /// The known defects, written by the release owner and kept outside the
+        /// worktree.
+        #[arg(long)]
+        known_defects: PathBuf,
     },
     /// Enforce the Rust AST-backed CLI/engine boundary.
     ThinBoundary {
@@ -55,6 +66,13 @@ fn main() -> Result<()> {
         }
         Command::RealTools { root } => {
             println!("{}", real_tools::run(&root)?);
+        }
+        Command::ReleaseReport {
+            root,
+            known_defects,
+        } => {
+            let path = release_report::run(&root, &known_defects)?;
+            println!("wrote {}", path.display());
         }
         Command::ThinBoundary { root } => {
             source::check_thin_boundary(&root)?;

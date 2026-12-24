@@ -112,6 +112,7 @@ consumer-support decision before that producer/consumer pair is supported.
 | FR-020-AC-7 | The command opens no network socket and spawns no child process on success or refusal paths. | Test |
 | FR-020-AC-8 | The checked-in golden JSON fixture validates against the upstream schema in Rust. The test compares the schema's top-level and object property sets, including optional properties, and its state-token enums with independent fixed expected sets, and pins the golden's field and state values. | Test |
 | FR-020-AC-9 | Independent payload fixtures from the quire-cli 0.32.0 / quire-rs 0.46.0 pair, the quire-cli 0.33.0 / quire-rs 0.47.1 pair, the quire-cli 0.52.0 / quire-rs 0.62.2 pair, and the quire-cli 0.52.1 / quire-rs 0.62.2 pair validate under their respective published schemas and preserve the full field-identity oracle for modules, artifacts, obligations, symbols, relations, locators, and observations; the current reader accepts the two 0.52.x shapes and refuses both historical shapes before typed records are returned. The current reader refuses a payload when a shared capability or format-version string is present but required fields or identity meanings differ. | Test |
+| FR-020-AC-10 | When the engine refuses the export because an input was not read and the export has no record that could name it, the command exits 3 with empty stdout and a diagnostic that names the input. | Test |
 
 ## Dependencies
 

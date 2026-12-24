@@ -2399,7 +2399,8 @@ fn beside(dir: &TempDir, path: &str, contents: &[u8]) -> (Value, String) {
 #[test]
 #[trace("FR-049-AC-3", "FR-049-AC-24")]
 fn it_impact_names_the_test_tags_that_were_not_read() {
-    let tagged = b"#[test]\n#[ix_trace_rs::trace(\"FR-900-AC-1\")]\nfn lamp_test() {}\n";
+    // A tag behind `cfg_attr` matches the declared form and binds nothing.
+    let tagged = b"#[test]\n#[cfg_attr(miri, trace(\"FR-900-AC-1\"))]\nfn lamp_test() {}\n";
     let (report, human) = beside(&project(""), "tests/lamp.rs", tagged);
     assert_eq!(report["selection_complete"], false, "{report}");
     assert!(
@@ -2578,4 +2579,81 @@ fn it_impact_gate_fails_when_a_deletion_leaves_a_file_it_cannot_read_in_full() {
     assert_eq!(gaps.len(), 1, "{report}");
     assert_eq!(gaps[0].0, path, "{report}");
     assert!(!human_check(dir.path()).contains("no findings"));
+}
+
+// FR-049-AC-27: a tracked specification document is read although an ignore
+// rule matches it, and one that is not read is listed and fails the tag gate.
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-27")]
+fn what_the_head_specification_leaves_unread_is_listed_and_fails_the_gate() {
+    let repo = repository(false);
+    let root = repo.dir.path();
+    let touch = |value: &str| {
+        write(
+            root,
+            "src/lib.rs",
+            &format!(
+                "#[implements(\"FR-900-AC-1\")]\npub fn target() {{ let _value = {value}; }}\n"
+            ),
+        );
+    };
+    write(root, ".gitignore", "/spec/FR-900.md\n");
+    touch("3");
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], true, "{report}");
+    assert_eq!(report["unread_documents"], Value::Null, "{report}");
+
+    write(root, "notes.md", "---\nid: FR-901\n---\n");
+    std::os::unix::fs::symlink("../notes.md", root.join("spec/link.md")).unwrap();
+    touch("4");
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(report["selection_complete"], false, "{report}");
+    assert_eq!(
+        report["unread_documents"][0]["path"], "spec/link.md",
+        "{report}"
+    );
+
+    let human = quire()
+        .args(["impact", "--base", "HEAD~1", "--head", "HEAD", "--repo"])
+        .arg(root)
+        .output()
+        .expect("run quire impact");
+    let stdout = String::from_utf8_lossy(&human.stdout);
+    assert!(stdout.contains("Not read spec/link.md:"), "{stdout}");
+}
+
+// FR-049-AC-27: a commit with no `spec` entry has nothing unread, and one
+// whose `spec` leads nowhere names it.
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-27")]
+fn a_repository_with_no_spec_folder_has_nothing_unread() {
+    let dir = TempDir::new().expect("temporary repository");
+    let root = dir.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["config", "user.name", "Impact test"]);
+    git(
+        root,
+        &["config", "user.email", "impact-test@example.invalid"],
+    );
+    write(root, "manifest.yaml", module_manifest());
+    write(root, "README.md", "one\n");
+    commit(root);
+    write(root, "README.md", "two\n");
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], true, "{report}");
+    assert_eq!(report["unread_documents"], Value::Null, "{report}");
+
+    std::os::unix::fs::symlink("nowhere", root.join("spec")).unwrap();
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(report["unread_documents"][0]["path"], "spec", "{report}");
 }

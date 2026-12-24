@@ -24,11 +24,13 @@ impl Locus {
 
 fn undocumented_loci(root: &Path) -> Result<BTreeSet<Locus>> {
     let mut loci = BTreeSet::new();
-    for path in walk::rust_files(
+    let mut files = walk::rust_files(
         root,
         &["src", "tests", "tools"],
         &["fixtures", "target", "node_modules"],
-    )? {
+    )?;
+    files.extend(walk::root_rust_files(root)?);
+    for path in files {
         let source = fs::read_to_string(&path).map_err(|source| Error::Read {
             path: path.clone(),
             source,

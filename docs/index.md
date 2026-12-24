@@ -18,3 +18,4 @@ Use these guides to run Quire commands for repository analysis and document expo
 - [Export Mermaid diagrams](how-to-export-mermaid-diagrams.md)
 - [Check a module before publishing](how-to-check-a-module-before-publishing.md)
 - [Run the self-tests](how-to-run-quire-self-tests.md)
+- [Release quire-cli](how-to-release.md)

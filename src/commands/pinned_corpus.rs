@@ -1,5 +1,9 @@
 //! Read the tracked corpus from local Git objects for FR-050.
+//!
+//! Every entry below `spec/` is read, is outside the corpus by rule, or is
+//! handed to the engine as a load diagnostic that names it.
 
+use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -17,9 +21,12 @@ use quire_rs::{Diagnostic, PathTraversalReason};
 
 use super::{failure, DOCUMENT_ROOT_DIR};
 
+/// How many links one link may lead through before it leads nowhere.
+const MAX_LINKS: usize = 40;
+
 pub(super) struct PinnedCorpus {
+    /// The documents, and a diagnostic for each input that was not read.
     pub(super) load: RepoLoad,
-    pub(super) partial: bool,
 }
 
 /// An absent result means the commit, its root, or its document tree could
@@ -31,8 +38,17 @@ pub(super) fn load(
     member: &str,
     revision: &str,
 ) -> anyhow::Result<Option<PinnedCorpus>> {
-    let common = common_git_dir(root)?;
-    let hash = object_format(&common)?;
+    load_from(&common_git_dir(root)?, member, revision)
+}
+
+/// [`load`] from the common Git directory of a repository.
+#[implements("FR-050-AC-6", "FR-049-AC-27")]
+pub(super) fn load_from(
+    common: &Path,
+    member: &str,
+    revision: &str,
+) -> anyhow::Result<Option<PinnedCorpus>> {
+    let hash = object_format(common)?;
     if revision.len() != hash.len_in_hex()
         || !revision
             .bytes()
@@ -199,107 +215,228 @@ impl ObjectReader<'_> {
         }))
     }
 
-    fn blob(&self, id: &ObjectId) -> anyhow::Result<Option<String>> {
+    /// The text of a blob, or why there is none.
+    fn blob(&self, id: &ObjectId) -> anyhow::Result<Result<String, &'static str>> {
         let mut buffer = Vec::new();
-        Ok(self.find(id, &mut buffer)?.and_then(|data| {
-            if data.kind != gix_object::Kind::Blob {
-                return None;
-            }
-            std::str::from_utf8(data.data).ok().map(str::to_owned)
-        }))
+        let Some(data) = self.find(id, &mut buffer)? else {
+            return Ok(Err("its Git object is missing or damaged"));
+        };
+        if data.kind != gix_object::Kind::Blob {
+            return Ok(Err("its Git object is not a blob"));
+        }
+        Ok(std::str::from_utf8(data.data)
+            .map(str::to_owned)
+            .map_err(|_| "its content is not UTF-8 text"))
     }
 
+    #[implements("FR-050-AC-6", "FR-050-AC-7", "FR-050-AC-8", "FR-050-AC-9")]
     fn walk(&self, root: &Tree, spec: Tree) -> anyhow::Result<PinnedCorpus> {
         let spec_path = PathBuf::from(DOCUMENT_ROOT_DIR);
-        let mut partial = false;
-        let root_rules = self.ignore_rules(Path::new(""), root, &mut partial)?;
-        let spec_rules = self.ignore_rules(&spec_path, &spec, &mut partial)?;
+        let mut unread = Vec::new();
+        let root_rules = self.ignore_rules(Path::new(""), root, &mut unread)?;
+        let spec_rules = self.ignore_rules(&spec_path, &spec, &mut unread)?;
+        let mut walked = BTreeSet::from([spec_path.clone()]);
         let mut directories = vec![Directory {
             path: spec_path,
             entries: spec.entries.into_iter(),
             rules: spec_rules,
+            is_ignored: false,
         }];
         let mut files = Vec::new();
+        let mut links = Vec::new();
         while let Some(directory) = directories.last_mut() {
             let Some(entry) = directory.entries.next() else {
                 directories.pop();
                 continue;
             };
-            let is_tree = entry.mode.is_tree();
-            let regular_file = matches!(
-                entry.mode.kind(),
-                EntryKind::Blob | EntryKind::BlobExecutable
-            );
-            if !(is_tree || regular_file && entry.filename.ends_with(b".md")) {
+            let parent = directory.path.clone();
+            let is_parent_ignored = directory.is_ignored;
+            let kind = entry.mode.kind();
+            let is_blob = matches!(kind, EntryKind::Blob | EntryKind::BlobExecutable);
+            // A file of another type holds no document.
+            if is_blob && !is_document(&entry.filename) {
                 continue;
             }
-            let Ok(name) = entry.filename.to_str() else {
-                partial = true;
-                continue;
-            };
-            let child = Path::new(name);
+            let name = entry.filename.to_str_lossy();
+            let child = Path::new(name.as_ref());
             if child.components().any(|part| part == Component::ParentDir) {
                 return Err(
                     quire_cli::safety::PathError::Traversal(Diagnostic::PathTraversal {
                         argument: "--repo".to_owned(),
-                        path: directory.path.join(name),
+                        path: parent.join(child),
                         reason: PathTraversalReason::DotDotSegment,
                     })
                     .into(),
                 );
             }
-            if !plain_component(name) {
+            if !plain_component(&name) {
                 if name != "." {
-                    invalid_request!(
-                        "invalid Git tree entry '{name}' in '{}'",
-                        directory.path.display()
-                    );
+                    invalid_request!("invalid Git tree entry '{name}' in '{}'", parent.display());
                 }
                 continue;
             }
-            if is_tree && name.starts_with("{{") && name.ends_with("}}") {
+            if name.starts_with("{{") && name.ends_with("}}") {
                 continue;
             }
-            let path = directory.path.join(child);
-            if is_excluded(
-                &directories,
-                &root_rules,
-                &path,
-                is_tree,
-                name.starts_with('.'),
-            ) {
+            let path = parent.join(child);
+            let is_tree = kind == EntryKind::Tree;
+            let rule = ignore_rule(&directories, &root_rules, &path, is_tree);
+            // An ignore rule does not apply to a tracked file. It only says
+            // which hidden entries belong to the corpus.
+            if name.starts_with('.') && (is_parent_ignored || rule != Some(Rule::Include)) {
                 continue;
             }
-            if is_tree {
-                if let Some(tree) = self.tree(&entry.oid)? {
-                    let rules = self.ignore_rules(&path, &tree, &mut partial)?;
-                    directories.push(Directory {
+            let is_utf8 = entry.filename.to_str().is_ok();
+            match kind {
+                _ if !is_utf8 => unread.push(not_read(
+                    path,
+                    matches!(kind, EntryKind::Tree | EntryKind::Commit),
+                    "its name is not UTF-8",
+                )),
+                EntryKind::Tree => match self.tree(&entry.oid)? {
+                    Some(tree) => {
+                        let rules = self.ignore_rules(&path, &tree, &mut unread)?;
+                        walked.insert(path.clone());
+                        directories.push(Directory {
+                            path,
+                            entries: tree.entries.into_iter(),
+                            rules,
+                            is_ignored: is_parent_ignored || rule == Some(Rule::Exclude),
+                        });
+                    }
+                    None => unread.push(not_read(
                         path,
-                        entries: tree.entries.into_iter(),
-                        rules,
-                    });
-                } else {
-                    partial = true;
-                }
-            } else if let Some(text) = self.blob(&entry.oid)? {
-                files.push((path, text));
-            } else {
-                partial = true;
+                        true,
+                        "its Git tree object is missing or damaged",
+                    )),
+                },
+                EntryKind::Commit => unread.push(not_read(
+                    path,
+                    true,
+                    "this is a submodule, whose content the commit does not hold",
+                )),
+                EntryKind::Link => links.push((path, entry.oid)),
+                EntryKind::Blob | EntryKind::BlobExecutable => match self.blob(&entry.oid)? {
+                    Ok(text) => files.push((path, text)),
+                    Err(reason) => unread.push(not_read(path, false, reason)),
+                },
             }
         }
-        Ok(PinnedCorpus {
-            load: load_documents(files),
-            partial,
-        })
+        let read: BTreeSet<&Path> = files.iter().map(|(path, _)| path.as_path()).collect();
+        for (path, id) in links {
+            unread.extend(self.hidden_by_link(root, path, &id, &read, &walked)?);
+        }
+        let mut load = load_documents(files);
+        load.diagnostics.extend(unread);
+        Ok(PinnedCorpus { load })
+    }
+
+    /// The diagnostic for a link that hides a document or a directory. A link
+    /// hides nothing when what it leads to is read under its own name.
+    #[implements("FR-050-AC-7")]
+    fn hidden_by_link(
+        &self,
+        root: &Tree,
+        path: PathBuf,
+        id: &ObjectId,
+        read: &BTreeSet<&Path>,
+        walked: &BTreeSet<PathBuf>,
+    ) -> anyhow::Result<Option<Diagnostic>> {
+        if let Err(reason) = self.blob(id)? {
+            return Ok(Some(not_read(path, false, reason)));
+        }
+        let is_named = is_document(path.as_os_str().as_encoded_bytes());
+        let hidden = match self.follow(root, &path)? {
+            Some((to, EntryKind::Tree | EntryKind::Commit)) => (!walked.contains(&to)).then_some((
+                true,
+                "a symbolic link to a directory that is not part of the document root \
+                     is not followed",
+            )),
+            Some((to, _)) => ((is_named || is_document(to.as_os_str().as_encoded_bytes()))
+                && !read.contains(to.as_path()))
+            .then_some((
+                false,
+                "a symbolic link to a file that is not read as a document of its own is \
+                 not followed",
+            )),
+            // What it leads to cannot be known, so it can be a directory
+            // whatever the link is called.
+            None => Some((
+                false,
+                "the target of this symbolic link is not in the commit",
+            )),
+        };
+        Ok(hidden.map(|(is_directory, reason)| not_read(path, is_directory, reason)))
+    }
+
+    /// Where the link at `path` leads within the commit, and what is there.
+    /// `None` when it leads out of the commit, to nothing, or in a circle.
+    #[implements("FR-050-AC-7")]
+    fn follow(&self, root: &Tree, path: &Path) -> anyhow::Result<Option<(PathBuf, EntryKind)>> {
+        let mut parts: VecDeque<String> = path
+            .iter()
+            .filter_map(|part| part.to_str().map(str::to_owned))
+            .collect();
+        let mut at = PathBuf::new();
+        let mut trees = vec![root.clone()];
+        let mut links = 0;
+        while let Some(part) = parts.pop_front() {
+            match part.as_str() {
+                "" | "." => continue,
+                ".." => {
+                    if !at.pop() {
+                        return Ok(None);
+                    }
+                    trees.pop();
+                    continue;
+                }
+                _ => {}
+            }
+            let Some(entry) = trees.last().and_then(|tree| {
+                tree.entries
+                    .iter()
+                    .find(|entry| entry.filename.as_slice() == part.as_bytes())
+            }) else {
+                return Ok(None);
+            };
+            let (id, kind) = (entry.oid, entry.mode.kind());
+            match kind {
+                EntryKind::Link => {
+                    links += 1;
+                    let Ok(target) = self.blob(&id)? else {
+                        return Ok(None);
+                    };
+                    if links > MAX_LINKS || target.starts_with('/') {
+                        return Ok(None);
+                    }
+                    for part in target.split('/').rev() {
+                        parts.push_front(part.to_owned());
+                    }
+                }
+                EntryKind::Tree => {
+                    let Some(tree) = self.tree(&id)? else {
+                        return Ok(None);
+                    };
+                    at.push(&part);
+                    trees.push(tree);
+                }
+                _ => {
+                    at.push(&part);
+                    let is_end = parts.iter().all(|part| matches!(part.as_str(), "" | "."));
+                    return Ok(is_end.then_some((at, kind)));
+                }
+            }
+        }
+        Ok(Some((at, EntryKind::Tree)))
     }
 
     fn ignore_rules(
         &self,
         dir: &Path,
         tree: &Tree,
-        partial: &mut bool,
+        unread: &mut Vec<Diagnostic>,
     ) -> anyhow::Result<IgnoreRules> {
-        let read = |name: &str, partial: &mut bool| -> anyhow::Result<Gitignore> {
+        let read = |name: &str, unread: &mut Vec<Diagnostic>| -> anyhow::Result<Gitignore> {
             let mut builder = GitignoreBuilder::new(dir);
             if let Some(entry) = tree.entries.iter().find(|entry| {
                 entry.filename.as_slice() == name.as_bytes()
@@ -308,21 +445,22 @@ impl ObjectReader<'_> {
                         EntryKind::Blob | EntryKind::BlobExecutable
                     )
             }) {
-                if let Some(content) = self.blob(&entry.oid)? {
-                    for line in content.lines() {
-                        // Match the tolerant worktree walk: an invalid pattern
-                        // does not suppress the valid rules in the same file.
-                        let _ = builder.add_line(None, line);
+                match self.blob(&entry.oid)? {
+                    Ok(content) => {
+                        for line in content.lines() {
+                            // Match the tolerant worktree walk: an invalid pattern
+                            // does not suppress the valid rules in the same file.
+                            let _ = builder.add_line(None, line);
+                        }
                     }
-                } else {
-                    *partial = true;
+                    Err(reason) => unread.push(not_read(dir.join(name), false, reason)),
                 }
             }
             builder.build().context("compiling tracked ignore rules")
         };
         Ok(IgnoreRules {
-            ignore: read(".ignore", partial)?,
-            gitignore: read(".gitignore", partial)?,
+            ignore: read(".ignore", unread)?,
+            gitignore: read(".gitignore", unread)?,
         })
     }
 }
@@ -331,6 +469,8 @@ struct Directory {
     path: PathBuf,
     entries: std::vec::IntoIter<Entry>,
     rules: IgnoreRules,
+    /// Whether an ignore rule matches this directory or one above it.
+    is_ignored: bool,
 }
 
 struct IgnoreRules {
@@ -338,14 +478,15 @@ struct IgnoreRules {
     gitignore: Gitignore,
 }
 
+/// What the deciding ignore rule says of a path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rule {
+    Exclude,
+    Include,
+}
+
 #[implements("FR-050-AC-6")]
-fn is_excluded(
-    dirs: &[Directory],
-    root: &IgnoreRules,
-    path: &Path,
-    is_tree: bool,
-    hidden: bool,
-) -> bool {
+fn ignore_rule(dirs: &[Directory], root: &IgnoreRules, path: &Path, is_tree: bool) -> Option<Rule> {
     // Only pinned rules apply. As in the worktree loader, the nearest
     // .ignore match takes precedence over any .gitignore match.
     let rules = || dirs.iter().rev().map(|dir| &dir.rules).chain([root]);
@@ -353,7 +494,31 @@ fn is_excluded(
         .map(|rules| rules.ignore.matched(path, is_tree))
         .chain(rules().map(|rules| rules.gitignore.matched(path, is_tree)))
         .find(|matched| !matched.is_none())
-        .map_or(hidden, |matched| matched.is_ignore())
+        .map(|matched| {
+            if matched.is_ignore() {
+                Rule::Exclude
+            } else {
+                Rule::Include
+            }
+        })
+}
+
+/// Whether a name has the extension of a document, in any letter case.
+#[implements("FR-050-AC-9")]
+fn is_document(name: &[u8]) -> bool {
+    name.len()
+        .checked_sub(3)
+        .is_some_and(|at| name[at..].eq_ignore_ascii_case(b".md"))
+}
+
+/// An input that the engine has to name as not read.
+fn not_read(path: PathBuf, is_directory: bool, reason: &str) -> Diagnostic {
+    let reason = reason.to_owned();
+    if is_directory {
+        Diagnostic::SearchPathUnreadable { path, reason }
+    } else {
+        Diagnostic::DocumentUnreadable { path, reason }
+    }
 }
 
 /// Whether `name` is one plain path component, neither a root nor a step.

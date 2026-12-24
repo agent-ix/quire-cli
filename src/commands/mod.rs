@@ -65,6 +65,7 @@ pub mod schema;
 pub mod selftest;
 pub mod symbols;
 pub mod trace;
+mod unread;
 pub mod update;
 pub mod validate;
 

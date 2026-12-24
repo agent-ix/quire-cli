@@ -53,6 +53,7 @@ Output schema MUST be stable across patch releases and SHOULD mirror the public 
 | FR-002-AC-3 | A document with malformed frontmatter still produces parseable JSON on stdout; stderr contains a non-fatal diagnostic naming the frontmatter line | Test |
 | FR-002-AC-4 | Stdout for an empty document is a valid `QuireDocument` JSON with empty `sections[]` | Test |
 | FR-002-AC-5 | The byte offsets in the JSON output match the byte slices `quire_rs::parse_document` produces in-process (round-trip fixture test) | Test |
+| FR-002-AC-6 | For a frontmatter key that one mapping gives twice, at the top level or nested, `parse` exits 0, writes the document JSON with the last value, and names on stderr the file, the key and both lines. A document without a repeated key writes no such diagnostic. | Test |
 
 ## Dependencies
 

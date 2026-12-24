@@ -1,7 +1,6 @@
 //! The recorded run of the export tests that need real converters.
 //!
-//! This is the only module of the package that starts processes. It starts each
-//! program directly, never through a shell.
+//! It starts each program directly, never through a shell.
 
 use std::collections::BTreeMap;
 use std::io::Write;

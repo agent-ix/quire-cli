@@ -33,7 +33,7 @@ fn is_allowed(lib_name: &str) -> bool {
 }
 
 // NFR-002-AC-1, NFR-002-M-1: `ldd` shows only libc + loader, no project `.so`.
-#[trace("NFR-002-AC-1")]
+#[trace("NFR-002-AC-1", "NFR-002-M-1")]
 #[test]
 fn binary_links_only_baseline_libs() {
     // Resolve the binary path via the same mechanism `assert_cmd` uses.
@@ -44,6 +44,7 @@ fn binary_links_only_baseline_libs() {
         .arg(&bin)
         .output()
         .expect("run ldd on the built binary");
+    assert!(out.status.success(), "ldd failed: {out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
 
     let mut offenders = Vec::new();

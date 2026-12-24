@@ -19,7 +19,7 @@ bindings, and no shell-spawned qualification logic.
 ## Scope
 
 - Applies to the qualification scripts, the runner of the real-converter export
-  tests, duplicated inline benchmark parsing, their Rust callers, and their
+  tests, the release report, duplicated inline benchmark parsing, their Rust callers, and their
   local Make orchestration.
 - Excludes product CLI semantics, quire-rs parsing, hosted workflow redesign,
   Quire profile grammar, fixture data, and the npm distribution launcher.
