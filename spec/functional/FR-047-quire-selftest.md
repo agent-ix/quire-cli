@@ -51,7 +51,10 @@ run record.
   write or compile in its own inputs, and use no `quire-cli` or `quire-rs`
   library code, network or source checkout. It SHALL NOT require Git or another
   external tool, and its result SHALL NOT depend on one: the `quire` binary may
-  start `git` where it is installed.
+  start `git` where it is installed. A fault check of
+  [FR-053](./FR-053-tool-evidence-kit.md) is the exception: it SHALL write its
+  altered program as a `/bin/sh` script, which may use `cat`, `chmod`, `head`
+  and `sed` from `/usr/bin` or `/bin`.
 - `quire selftest` SHALL NOT embed or materialize a separate set of cases.
 
 ### Runner files

@@ -1817,3 +1817,21 @@ fn a_changed_test_body_changes_the_trace_output() {
     );
     assert_ne!(before.stdout, after.stdout);
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn a_claim_on_the_wrong_declaration_fails_the_trace_check() {
+    common::fault_check::require_failure(
+        "forward_query_lists_the_declaration_under_formalizes_only",
+        r#"left: String("P9")"#,
+        &common::fault_check::altered_output("trace", "\"P1\"", "\"P9\""),
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_trace");
+}

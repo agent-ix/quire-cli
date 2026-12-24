@@ -644,3 +644,23 @@ fn okf_strict_passes_a_bundle_without_requirement_documents() {
         .assert()
         .success();
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn an_accepted_untyped_bundle_fails_the_okf_check() {
+    common::fault_check::require_failure(
+        "okf_untyped_document_is_error",
+        "Unexpected success",
+        r#"[ "$1 $2" = "validate --okf" ] || exec "$REAL" "$@"
+"$REAL" "$@" >/dev/null 2>&1
+exit 0"#,
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_okf");
+}

@@ -1366,3 +1366,24 @@ fn an_inspection_record_renders_and_is_not_backing() {
         stderr(&strict)
     );
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn a_strict_matrix_that_always_passes_fails_the_matrix_check() {
+    common::fault_check::require_failure(
+        "it174_strict_requires_at_least_one_criterion_all_backed",
+        "zero criteria must not pass --strict",
+        r#"case "$1 $*" in
+matrix*--strict*) "$REAL" "$@"; exit 0 ;;
+esac
+exec "$REAL" "$@""#,
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_matrix");
+}

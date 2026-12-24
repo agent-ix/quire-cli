@@ -9,7 +9,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
-### Go source and change impact (quire-rs `46639778`)
+### Go source and change impact (quire-rs `93d069f7`)
 
 - `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.go` files, and the
   marker calls and `//ix:implements` directives in them, under a module that
@@ -21,6 +21,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - A `.go` file with a syntax error is not read and is named as not read, so
   `coverage --strict` now exits 1 on it, where the file was ignored before.
   That holds for Go 1.26 `new(value)` and Go 1.27 generic methods too.
+
+### Tool evidence kit
+
+- `quire selftest --run --kit <path>` writes one Markdown document about the
+  installed release: intended use, a result for each claimed function, a fault
+  check for each, anomaly documents and limits (FR-053).
+- The shipped tests now include eight fault checks, which need `/bin/sh`, `cat`,
+  `chmod`, `head` and `sed`.
 
 ### Java source (quire-rs `aa7448c7`)
 

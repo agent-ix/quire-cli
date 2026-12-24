@@ -1388,8 +1388,9 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 [[package]]
 name = "ix-cli-kit"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/ix-cli-kit?branch=main#122327973e992944aa484f878dbbf13b82d1f587"
+source = "git+https://github.com/agent-ix/ix-cli-kit?branch=main#2e07d5b05b35552cd3c291cf65b74d1bea7cc798"
 dependencies = [
+ "ix-trace-rs",
  "serde",
  "serde_json",
  "thiserror",
@@ -1955,7 +1956,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?rev=466397788b2d302b17fe1a1536910cbf4e2a2d34#466397788b2d302b17fe1a1536910cbf4e2a2d34"
+source = "git+https://github.com/agent-ix/quire-rs?branch=main#93d069f708fc466e4d03060d9cb95ac94c4f8be4"
 dependencies = [
  "quire-code-parse",
 ]
@@ -2010,7 +2011,7 @@ dependencies = [
 [[package]]
 name = "quire-rs"
 version = "0.73.1"
-source = "git+https://github.com/agent-ix/quire-rs?rev=466397788b2d302b17fe1a1536910cbf4e2a2d34#466397788b2d302b17fe1a1536910cbf4e2a2d34"
+source = "git+https://github.com/agent-ix/quire-rs?branch=main#93d069f708fc466e4d03060d9cb95ac94c4f8be4"
 dependencies = [
  "agent-ix-semantic-schema",
  "cap-std",

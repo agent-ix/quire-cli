@@ -257,3 +257,21 @@ fn edit_rejects_doc_and_content_both_stdin() {
     assert_eq!(out.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&out.stderr).contains("both <doc> and --content from stdin"));
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn a_change_outside_the_edited_section_fails_the_edit_check() {
+    common::fault_check::require_failure(
+        "edit_by_heading_replaces_body_and_leaves_rest_byte_identical",
+        "lost behavior",
+        &common::fault_check::altered_output("edit", "old behavior", "lost behavior"),
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_edit");
+}

@@ -34,6 +34,15 @@ fn it_047_valid_markdown_exits_0_no_output() {
         .success()
         .stdout(predicate::str::is_empty())
         .stderr(predicate::str::is_empty());
+    // The control: the silence above means acceptance only if the same program
+    // rejects a broken document.
+    quire()
+        .arg("validate")
+        .arg(validate_doc("broken-fr.md"))
+        .arg("--module")
+        .arg(validate_module())
+        .assert()
+        .code(3);
 }
 
 #[trace("FR-004-AC-26")]
@@ -925,4 +934,24 @@ fn copy_module_tree(source: &std::path::Path, destination: &std::path::Path) {
             fs::copy(entry.path(), target).expect("copy fixture file");
         }
     }
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn an_accepted_broken_document_fails_the_validation_check() {
+    common::fault_check::require_failure(
+        "it_048_broken_markdown_exits_1_with_line_numbered_diagnostic",
+        "Unexpected success",
+        r#"[ "$1" = validate ] || exec "$REAL" "$@"
+"$REAL" "$@" >/dev/null 2>&1
+exit 0"#,
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_validate");
 }

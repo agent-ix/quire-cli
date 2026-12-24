@@ -260,3 +260,10 @@ fn it080_fix_without_a_spec_root_is_a_named_error() {
         .failure()
         .stderr(predicate::str::contains(expected));
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_fix");
+}

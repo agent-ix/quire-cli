@@ -24,6 +24,7 @@ inputs.
 | Section lookup results and archetype schema contracts, emitted as JSON | `quire lookup`, `quire schema` |
 | Validation, traceability, coverage, assurance, and developer-check observations, emitted to standard output and diagnostics | `quire validate`, `quire coverage`, `quire matrix`, `quire relations`, `quire symbols`, `quire trace`, `quire properties`, `quire assurance`, `quire clauses`, `quire check-lock`, `quire publish-check` |
 | Self-test run record, written to a requested path or emitted to standard output | `quire selftest --run --out <file>` or `quire selftest --run` |
+| Tool evidence kit of one self-test run, written to a new file | `quire selftest --run --kit <file>` |
 | Markdown documents updated in place | `quire edit`, `quire fix --write` |
 | PDF or DOCX export files | `quire export --output` |
 
