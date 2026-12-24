@@ -951,7 +951,7 @@ fn load_registry_for_unchecked(
 ) -> anyhow::Result<Registry> {
     let registry = if !modules.is_empty() {
         super::load_module_set_registry(ctx, modules)?
-    } else if scope.join("manifest.yaml").is_file() {
+    } else if super::is_module_scope(scope) {
         super::load_module_registry(ctx, scope)?
     } else {
         super::validate::load_scoped_with_defaults(ctx, scope)?

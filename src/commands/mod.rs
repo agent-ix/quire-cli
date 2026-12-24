@@ -149,6 +149,18 @@ pub fn spec_root_of(scope: &Path) -> anyhow::Result<PathBuf> {
     Ok(root.canonicalize().unwrap_or(root))
 }
 
+/// Whether `scope` is itself a module: it holds an entry named
+/// `manifest.yaml`, whatever that entry is or ends at. An entry that cannot be
+/// examined counts, so that the module load reports it instead of discovery
+/// passing the scope over.
+#[implements("FR-004-AC-29")]
+pub(crate) fn is_module_scope(scope: &Path) -> bool {
+    match scope.join("manifest.yaml").symlink_metadata() {
+        Ok(_) => true,
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// Print each extraction diagnostic on the diagnostics stream.
 pub fn emit_extraction_diagnostics(ctx: &Ctx, diagnostics: &[quire_rs::symbols::SymbolDiagnostic]) {
     for d in diagnostics {

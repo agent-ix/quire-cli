@@ -750,7 +750,7 @@ fn parse_remote_package(url: &str) -> Option<String> {
 pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Result<Registry> {
     let registry = if !args.module.is_empty() {
         load_explicit_modules(ctx, &args.module)?
-    } else if scope.join("manifest.yaml").is_file() {
+    } else if super::is_module_scope(scope) {
         super::load_module_registry(ctx, scope)?
     } else {
         load_scoped_with_defaults(ctx, scope)?
