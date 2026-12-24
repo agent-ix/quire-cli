@@ -181,12 +181,12 @@ are exit-code changes (minor: exit 1 keeps its meaning).
   `unread_documents` and `unread_sources`, and the `relations` and `parse`
   reports hold `repeated_keys`. Each is absent when empty. (minor)
 - **A path query said `complete` over input it had not read** (PLAT-2581,
-  reproduced on an earlier build of this release and on the build at
-  `d7eb315e`). A link or a submodule
-  under `spec/`, a tracked document under an ignore rule, a `.MD` document and an
-  unclosed frontmatter block were passed over. The ignored and `.MD` documents
-  are read; the others are named and the report is `partial` (FR-050-AC-7 to
-  AC-10).
+  0.58.0, the first release with `--path-query`, is affected; 0.59.0 has the
+  fix). It was reproduced on an earlier build of 0.59.0 and on the build at
+  `d7eb315e`. A link or a submodule under `spec/`, a tracked document under an
+  ignore rule, a `.MD` document and an unclosed frontmatter block were passed
+  over. The ignored and `.MD` documents are read; the others are named and the
+  report is `partial` (FR-050-AC-7 to AC-10).
 - **A repeated frontmatter key was accepted without a word** (PLAT-2901, every
   release up to 0.58.0): the last value won. `parse`, `validate`, `coverage`,
   `matrix` and `relations` name the key and both lines. `validate` exits 3, with
@@ -214,9 +214,9 @@ can change.
 ### Deeply nested source
 
 - A deeply nested valid source file no longer ends the run with a stack overflow
-  and no report for the repository (PLAT-2550, releases 0.33.0 to 0.58.0, in every
-  language but shell). A file with more than 4,096 declarations nested in one
-  another is named as unread. (patch)
+  and no report for the repository (PLAT-2550, releases 0.33.0 to 0.58.0, in
+  Rust, Python and TypeScript). A file with more than 4,096 declarations nested
+  in one another is named as unread. (patch)
 
 ### Added
 
