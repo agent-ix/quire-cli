@@ -101,8 +101,11 @@ pub fn describe(languages: &BTreeMap<&str, usize>) -> String {
 }
 
 /// How to run one selected test, naming the runner of its language.
-#[implements("FR-049-AC-18")]
-pub fn runner_filter(filter: &TestFilter) -> String {
+#[implements("FR-049-AC-18", "FR-049-AC-29")]
+pub fn runner_filter(filter: &TestFilter, not_runnable: Option<&str>) -> String {
+    if let Some(reason) = not_runnable {
+        return format!("not runnable as given: {reason}");
+    }
     match filter {
         TestFilter::RustTestName(name) => format!("Rust test name: {name}"),
         TestFilter::PytestNodeId(id) => format!("pytest node id: {id}"),
@@ -116,6 +119,7 @@ pub fn runner_filter(filter: &TestFilter) -> String {
         }
         TestFilter::DotnetTestFilter(filter) => format!("dotnet test --filter: {filter}"),
         TestFilter::JavaMethod(filter) => format!("Maven Surefire -Dtest='{filter}'"),
+        TestFilter::GoTest(arguments) => format!("go test {arguments}"),
         TestFilter::Inexpressible => "no filter selects this test: run the whole file".to_owned(),
     }
 }
@@ -167,7 +171,7 @@ pub fn caller_search(search: &CallerSearch) -> String {
     match search.status {
         CallerSearchStatus::Searched => format!("Caller search: {search:?}"),
         CallerSearchStatus::LanguageNotSearched => format!(
-            "Caller search {}#{}: not searched, callers are followed in Rust source only",
+            "Caller search {}#{}: not searched, callers are followed in Rust and Go source only",
             search.changed_path, search.changed_symbol
         ),
     }

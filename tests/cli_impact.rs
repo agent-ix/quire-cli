@@ -66,7 +66,7 @@ fn repository_with_dependency_revisions(
     if with_non_rust_change {
         write(
             root,
-            "src/Changed.go",
+            "src/Changed.kt",
             "final class Changed { int value() { return 2; } }\n",
         );
     }
@@ -305,7 +305,7 @@ fn it_impact_reports_unsupported_source_and_incomplete_status() {
     assert_eq!(report["selection_complete"], false);
     let findings = report["findings"].to_string();
     assert!(findings.contains("unsupported_source"), "{findings}");
-    assert!(findings.contains("src/Changed.go"), "{findings}");
+    assert!(findings.contains("src/Changed.kt"), "{findings}");
     assert!(!report.to_string().contains("confidence"), "{report}");
 
     let human = run(&repo, "human", &[]);
@@ -315,7 +315,7 @@ fn it_impact_reports_unsupported_source_and_incomplete_status() {
     assert!(human.contains("UnsupportedSource"), "{human}");
     assert!(
         human.contains(
-            "Not analysed src/Changed.go: impact analysis does not read this kind of source file"
+            "Not analysed src/Changed.kt: impact analysis does not read this kind of source file"
         ),
         "{human}"
     );
@@ -323,7 +323,7 @@ fn it_impact_reports_unsupported_source_and_incomplete_status() {
         human.contains("Languages analysed: rust (1 file)\n"),
         "{human}"
     );
-    assert_eq!(statuses(&report, "src/Changed.go"), ["uncovered_language"]);
+    assert_eq!(statuses(&report, "src/Changed.kt"), ["uncovered_language"]);
     assert_eq!(statuses(&report, "src/lib.rs"), ["analyzed", "analyzed"]);
 }
 
@@ -2111,12 +2111,12 @@ fn it_impact_gate_fails_on_a_tag_that_names_no_requirement_in_every_covered_lang
 fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
     let dir = project_of_every_language();
     commit(dir.path());
-    write(dir.path(), "src/Changed.go", "final class Changed {}\n");
+    write(dir.path(), "src/Changed.kt", "final class Changed {}\n");
     write(dir.path(), "tools/deploy.sh", "exit 0\n");
     commit(dir.path());
     let unchecked = [
         (
-            "src/Changed.go",
+            "src/Changed.kt",
             "impact analysis does not read this kind of source file",
         ),
         (
@@ -2142,7 +2142,7 @@ fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
     assert!(!human.contains("nothing found"), "{human}");
 
     // Beside a checked file the unchecked ones are still named.
-    write(dir.path(), "src/Changed.go", "final class Changed2 {}\n");
+    write(dir.path(), "src/Changed.kt", "final class Changed2 {}\n");
     write(
         dir.path(),
         "src/lib.rs",
@@ -2155,7 +2155,7 @@ fn it_impact_tag_check_does_not_call_an_unchecked_file_clean() {
         "{human}"
     );
     assert!(
-        human.contains("Tag check: not checked src/Changed.go: "),
+        human.contains("Tag check: not checked src/Changed.kt: "),
         "{human}"
     );
     assert!(
@@ -2263,7 +2263,7 @@ fn it_impact_says_that_callers_were_not_searched_outside_rust() {
     assert!(human.contains("Selection complete: false\n"), "{human}");
     assert!(
         human.contains(
-            "Caller search src/lamp.c#level: not searched, callers are followed in Rust source only\n"
+            "Caller search src/lamp.c#level: not searched, callers are followed in Rust and Go source only\n"
         ),
         "{human}"
     );
@@ -2480,7 +2480,7 @@ fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
     let cases: [(&str, &[u8], &str); 9] = [
         ("tests/lamp.sh", b"# FR-900-AC-1\n", shell),
         ("tests/old.sh", b"# \xe9 FR-900-AC-1\n", shell),
-        ("tests/lamp_test.go", b"// FR-900-AC-1\n", unread),
+        ("tests/lamp_test.rb", b"// FR-900-AC-1\n", unread),
         ("tests/LampTest.kt", b"// fr_900_ac_1\n", unread),
         ("tests/run", b"#!/bin/sh\n# FR-900-AC-1\n", unread),
         ("tests/lamp.bats", b"# FR-900-AC-1\n", unread),
@@ -2502,9 +2502,13 @@ fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
         );
     }
 
-    let others: [(&str, &[u8]); 2] = [
+    let others: [(&str, &[u8]); 3] = [
         ("tests/old.sh", b"# \xe9 FR-900-AC-10\n"),
         ("tests/rows.yaml", b"id: FR-900-AC-1\n"),
+        (
+            "go.mod",
+            b"module example.com/plant\n\n// The driver is pinned for FR-900-AC-1.\n",
+        ),
     ];
     for (path, contents) in others {
         let (report, _) = beside(&project(""), path, contents);

@@ -65,6 +65,8 @@ jobs:
             tools
             tests
             spec/anomalies
+            spec/functional
+            spec/non-functional
             spec/validation
 
       - name: Authenticate cargo git fetch (private quire-rs)
