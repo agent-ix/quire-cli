@@ -17,6 +17,9 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not
   read and is named as not read with the reason `source-kind-not-read`, so a
   strict run over such a tree now fails.
+  A module `source_exclude` glob is the way out for `coverage`, `trace` and
+  `matrix`; `impact` does not apply it, so a changed minified file is still
+  listed as not analysed.
 
 ### Inspection records, frontmatter keys and wrapped statements (quire-rs `7bd1e618`)
 

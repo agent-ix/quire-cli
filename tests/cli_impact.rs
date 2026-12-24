@@ -1932,6 +1932,10 @@ fn it_impact_selects_the_tests_of_every_covered_language() {
             "export const level = implementing(\"FR-900-AC-1\")(() => V);\n",
         ),
         (
+            "src/lamp.js",
+            "export const level = implementing(\"FR-900-AC-1\")(() => V);\n",
+        ),
+        (
             "src/lamp.rs",
             "#[implements(\"FR-900-AC-1\")]\npub fn level() -> i32 { V }\n",
         ),
@@ -1942,7 +1946,9 @@ fn it_impact_selects_the_tests_of_every_covered_language() {
         write(root, "tests/lamp.c", UNITY_TEST);
         write(root, "tests/lamp.cpp", GOOGLE_TEST);
         write(root, "tests/lamp.rs", RUST_TEST);
-        write(root, "tests/lamp.test.ts", TYPESCRIPT_TEST);
+        for ending in ["cts", "mjs", "mts", "ts"] {
+            write(root, &format!("tests/lamp.test.{ending}"), TYPESCRIPT_TEST);
+        }
         write(root, "tests/test_lamp.py", PYTHON_TEST);
         write(root, path, &source.replace('V', "1"));
         commit(root);
@@ -1976,6 +1982,9 @@ fn it_impact_selects_the_tests_of_every_covered_language() {
                 ("tests/lamp.c", "inexpressible", None),
                 ("tests/lamp.cpp", "google_test_name", Some("Lamp.HasLevel")),
                 ("tests/lamp.rs", "rust_test_name", Some("lamp_test")),
+                ("tests/lamp.test.cts", "title_pattern", Some("has a level")),
+                ("tests/lamp.test.mjs", "title_pattern", Some("has a level")),
+                ("tests/lamp.test.mts", "title_pattern", Some("has a level")),
                 ("tests/lamp.test.ts", "title_pattern", Some("has a level")),
                 (
                     "tests/test_lamp.py",
@@ -1991,6 +2000,7 @@ fn it_impact_selects_the_tests_of_every_covered_language() {
             "Selected test tests/lamp.c#test_lamp (no filter selects this test: run the whole file)",
             "Selected test tests/lamp.cpp#Lamp.HasLevel (--gtest_filter=Lamp.HasLevel)",
             "Selected test tests/lamp.rs#lamp_test (Rust test name: lamp_test)",
+            "Selected test tests/lamp.test.mjs#has a level (vitest or jest -t: has a level)",
             "Selected test tests/lamp.test.ts#has a level (vitest or jest -t: has a level)",
             "Selected test tests/test_lamp.py#test_lamp (pytest node id: tests/test_lamp.py::test_lamp)",
             "Tag check: no findings",
@@ -2657,7 +2667,7 @@ fn a_repository_with_no_spec_folder_has_nothing_unread() {
 }
 
 #[test]
-#[trace("FR-049-AC-18")]
+#[trace("FR-049-AC-9")]
 fn it_impact_analyses_changed_javascript_mts_and_cts_files() {
     for name in ["n.js", "n.jsx", "n.mjs", "n.cjs", "n.mts", "n.cts"] {
         let dir = project("");
