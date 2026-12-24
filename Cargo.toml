@@ -19,7 +19,7 @@ path = "src/main.rs"
 
 [dependencies]
 ix-cli-kit = { git = "https://github.com/agent-ix/ix-cli-kit", branch = "main", features = ["self-update"] }
-quire-rs = { version = "=0.73.1", git = "https://github.com/agent-ix/quire-rs", rev = "95b28fbda2ca75b0d9263715e44f8bb422300d1b", features = ["c-symbols", "cpp-symbols", "ada-symbols", "csharp-symbols", "java-symbols", "go-symbols"] }
+quire-rs = { version = "=0.73.1", git = "https://github.com/agent-ix/quire-rs", rev = "466397788b2d302b17fe1a1536910cbf4e2a2d34", features = ["c-symbols", "cpp-symbols", "ada-symbols", "csharp-symbols", "java-symbols", "go-symbols"] }
 ix-trace-rs = { version = "=0.1.3", git = "https://github.com/agent-ix/ix-trace-rs", tag = "v0.1.3" }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }

@@ -290,14 +290,24 @@ fn impact_selects_go_tests_of_two_modules_with_filters_that_run() {
 fn go_marks_are_counted_and_an_unread_go_file_is_named() {
     let dir = plant();
     let root = dir.path();
+    write(root, "tool.rs", "fn main() {}\n");
+    let root_text = root.to_string_lossy().into_owned();
+    let strict = || {
+        quire()
+            .args(["coverage", "--strict"])
+            .args(["--scope", &root_text, "--module", &root_text])
+            .output()
+            .expect("run")
+    };
+    let clean = strict();
+    assert_eq!(clean.status.code(), Some(0), "{clean:?}");
     // The missing braces make the file one that is not read whole.
     write(
         root,
         "pump/broken_test.go",
         "package pump\n\nfunc TestBroken(t *testing.T) {\n",
     );
-    write(root, "tool.rs", "fn main() {}\n");
-    let root_text = root.to_string_lossy().into_owned();
+    assert_eq!(strict().status.code(), Some(1));
     let run = |args: &[&str]| {
         let out = quire()
             .args(args)

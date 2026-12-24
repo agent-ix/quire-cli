@@ -9,7 +9,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
-### Go source and change impact (quire-rs `95b28fbd`)
+### Go source and change impact (quire-rs `46639778`)
 
 - `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.go` files, and the
   marker calls and `//ix:implements` directives in them, under a module that

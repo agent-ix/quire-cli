@@ -2502,9 +2502,13 @@ fn it_impact_lists_an_unchanged_file_it_does_not_read_that_names_the_id() {
         );
     }
 
-    let others: [(&str, &[u8]); 2] = [
+    let others: [(&str, &[u8]); 3] = [
         ("tests/old.sh", b"# \xe9 FR-900-AC-10\n"),
         ("tests/rows.yaml", b"id: FR-900-AC-1\n"),
+        (
+            "go.mod",
+            b"module example.com/plant\n\n// The driver is pinned for FR-900-AC-1.\n",
+        ),
     ];
     for (path, contents) in others {
         let (report, _) = beside(&project(""), path, contents);

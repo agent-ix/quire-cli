@@ -52,7 +52,7 @@ HEAD=$(git -C "$REPO" rev-parse HEAD)
    | `dotnet_test_filter` | `dotnet test --filter <filter>`; it can match more tests |
    | `java_method` | `mvn test -Dtest='<filter>'` of Maven Surefire; with Gradle, `gradle test --tests '<filter>'` with `.` in place of `#` |
    | `go_test` | `go test <filter>`, run at the repository root; the filter is already quoted for a shell. Put your own flags after it: `go` requires `-C` to be first |
-   | `inexpressible` | no `filter` is given: run the whole file. Unity tests are of this kind, and so are Java tests of an abstract class or an interface. A Go test that no `go test` argument can run is of this kind too, and `not_runnable` says why |
+   | `inexpressible` | no `filter` is given. For a Unity test, and for a Java test of an abstract class or an interface, run the whole file. A Go test that no `go test` argument can run is of this kind too: `not_runnable` says why, and running its file as it is does not run it |
 
    A Go filter names the package and the test, with `-C` for a module below the root or in a repository with several modules, `-tags` for a build constraint, and `-bench` for a benchmark, for example `-C tools ./gauge -run '^TestRead$'`.
 
