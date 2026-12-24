@@ -12,8 +12,8 @@ relationships:
 ## Description
 
 The repository SHALL expose one private Rust qualification package for its
-assurance-traceability, benchmark, thin-boundary, and unsafe-comment gates, and
-for its recorded run of the real-converter export tests.
+assurance-traceability, benchmark, thin-boundary, and unsafe-comment gates, for
+its recorded run of the real-converter export tests, and for its release report.
 
 ## Inputs
 
@@ -23,6 +23,8 @@ for its recorded run of the real-converter export tests.
 - An explicit request to regenerate the unsafe-comment baseline, when desired.
 - The Rust source of the export test targets, and the converters and support
   tools on `PATH`.
+- A release version and a file of known defects written by the release owner,
+  for the release report.
 
 ## Outputs
 
@@ -32,6 +34,7 @@ for its recorded run of the real-converter export tests.
 - An updated repository-relative unsafe-comment baseline only after an explicit
   update request.
 - One recorded entry per real-converter test, passed to `quoin evidence record`.
+- One release report at `releases/<version>/release-report.md`.
 
 ## Behavior
 
@@ -78,6 +81,17 @@ every entry as not executed. When any entry is not a pass, the package SHALL
 exit nonzero after recording. The package SHALL start Cargo, Quoin and each tool
 directly, not through a shell.
 
+When a release report is requested, the package SHALL run `make test` at the
+checked-out commit and read `quire matrix --format json` and the `quire` and
+`quoin` versions. The report SHALL name that commit, the version, the outcome of
+`make test` with its test result lines, the number of criteria in each matrix
+status, each criterion whose status is neither `tagged`, `qualified-record`,
+`retired` nor `method-without-symbol`, the known defects as the release owner
+wrote them, and both tool versions. If the worktree has a change or an untracked
+file, the known-defects file is missing or empty, or the report already exists,
+then the package SHALL write nothing and name the cause. When `make test`
+fails, the package SHALL write the report as failed and exit nonzero.
+
 ## Constraints
 
 | ID | Constraint | Type | Validation |
@@ -98,6 +112,7 @@ directly, not through a shell.
 | FR-025-AC-6 | Repository Make targets invoke Rust-owned gates without inline report parsing or source classification | Test |
 | FR-025-AC-7 | The real-converter run selects every ignored test and every named live-tool test with its criterion ids, and refuses a selected test without one and a missing named test | Test |
 | FR-025-AC-8 | A real-converter entry is a pass only for an `ok` result line of its test; a failed test, a test without a result line and a run with a missing tool are recorded as errors and exit nonzero; a run whose `cargo` command exits nonzero exits nonzero, whatever its result lines say | Test |
+| FR-025-AC-9 | A release report names the commit, version, test outcome and result lines, the criteria counted by status, each uncovered criterion, the known defects and the Quire and Quoin versions; a changed worktree, a missing or empty defects file and an existing report write nothing; a failing `make test` writes a failed report and exits nonzero | Test |
 
 ## Dependencies
 
