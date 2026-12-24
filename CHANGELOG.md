@@ -13,8 +13,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 - A TypeScript call in a helper that is assigned to a name or an object
   property, or in the constructor of an unnamed class, no longer backs the test
-  around it. Coverage can drop, and `coverage --strict` can fail where it
-  passed: put the marker in the test body. 0.59.0 and earlier releases count
+  around it. Coverage can drop, and `matrix --strict` or `coverage --strict`
+  can fail where it passed: put the marker in the test body. 0.59.0 and earlier releases count
   such a call. (minor)
 - A Python comment above the first statement of a class or block, or trailing a
   decorator, is read as part of that declaration, so a marker there backs its

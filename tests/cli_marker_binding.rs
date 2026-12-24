@@ -88,7 +88,7 @@ fn row(dir: &TempDir, id: &str) -> String {
         .to_string()
 }
 
-#[trace("FR-017-AC-7")]
+#[trace("FR-007-AC-7")]
 #[test]
 fn a_typescript_marker_in_an_assigned_helper_backs_no_criterion() {
     for helper in [
@@ -109,12 +109,12 @@ fn a_typescript_marker_in_an_assigned_helper_backs_no_criterion() {
             !row(&dir, "FR-001-AC-1").contains("lamp.test.ts"),
             "{helper}"
         );
-        let (code, _, stderr) = run(&dir, &["coverage", "--strict"]);
+        let (code, _, stderr) = run(&dir, &["matrix", "--strict"]);
         assert_eq!(code, Some(1), "{helper}: {stderr}");
     }
 }
 
-#[trace("FR-017-AC-7")]
+#[trace("FR-007-AC-7")]
 #[test]
 fn a_python_comment_above_a_first_method_or_after_a_decorator_backs_its_test() {
     let dir = corpus(&[(
@@ -125,7 +125,7 @@ fn a_python_comment_above_a_first_method_or_after_a_decorator_backs_its_test() {
     for id in ["FR-001-AC-1", "FR-001-AC-2"] {
         assert!(row(&dir, id).contains("test_lamp.py"), "{id}");
     }
-    let (code, _, stderr) = run(&dir, &["coverage", "--strict"]);
+    let (code, _, stderr) = run(&dir, &["matrix", "--strict"]);
     assert_eq!(code, Some(0), "{stderr}");
 }
 
