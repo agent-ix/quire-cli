@@ -27,7 +27,7 @@ Get the input contract for an archetype:
 quire schema FR --module path/to/schema-owning-module
 ```
 
-This emits deterministic JSON: the frontmatter JSON Schema plus the `body_extraction` asserts (required headings, table columns, id-patterns) that `quire validate` checks. Use it as the skeleton for the document you author.
+This emits deterministic JSON: the frontmatter JSON Schema plus the `body_extraction` asserts (required headings, table columns, id-patterns) that `quire validate` checks. Use it as the template for the document you author.
 
 Validate an authored document:
 
