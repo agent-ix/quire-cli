@@ -9,6 +9,20 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Java source (quire-rs `aa7448c7`)
+
+- `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.java` files and the
+  mark annotations in them, under a module that declares `java` tag forms
+  (PLAT-2995, FR-017). `impact` selects Java tests with the filter kind
+  `java_method`, `<package>.<class>#<method>`, and no longer lists a changed
+  `.java` file as a language it does not cover.
+- A `.java` file with a syntax error is not read and is named as not read, so
+  `coverage --strict` now exits 1 on it, where the file was ignored before
+  (FR-017-AC-34).
+- The same engine revision reads a TypeScript interface with an optional
+  property named `abstract`, and treats as unread a TypeScript file with an
+  error in an `enum` or `interface` declared inside a function.
+
 ### C# source (quire-rs `f2f2a7da`)
 
 - `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.cs` files and the

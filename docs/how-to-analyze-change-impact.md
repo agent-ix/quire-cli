@@ -9,7 +9,9 @@ Use `quire impact` to see which tests and related implementations may be affecte
 
 ## Languages it reads
 
-Impact analysis reads Rust, TypeScript, JavaScript, Python, C#, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
+Impact analysis reads Rust, TypeScript, JavaScript, Python, C#, Java, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
+
+A `.java` file with a syntax error anywhere is not read: a changed one is listed as not analysed, and `selection_complete` is false.
 
 Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not read. A module `source_exclude` glob takes such a file out of `coverage`, `trace` and `matrix`, but `impact` does not apply the glob: a changed minified file is still listed as not analysed.
 
@@ -46,7 +48,15 @@ HEAD=$(git -C "$REPO" rev-parse HEAD)
    | `disabled_google_test_name` | the same, with `--gtest_also_run_disabled_tests` |
    | `cpputest_arguments` | the CppUTest program, as its arguments |
    | `dotnet_test_filter` | `dotnet test --filter <filter>`; it can match more tests |
-   | `inexpressible` | no `filter` is given: run the whole file. Unity tests are of this kind |
+   | `java_method` | `mvn test -Dtest='<filter>'` of Maven Surefire; with Gradle, `gradle test --tests '<filter>'` with `.` in place of `#` |
+   | `inexpressible` | no `filter` is given: run the whole file. Unity tests are of this kind, and so are Java tests of an abstract class or an interface |
+
+   A Java filter is `<package>.<class>#<method>`, with `$` before the name of a nested class, so keep the quotes. For `plant.PumpTest#starts`:
+
+   ```sh
+   mvn test -Dtest='plant.PumpTest#starts'
+   gradle test --tests 'plant.PumpTest.starts'
+   ```
 
    Each test has its `reasons`: it changed itself (`direct_test_change`), it verifies an id that changed code implements (`implemented_id`), it runs a fixture, suite or hook that changed (`shared_test_code`), or it was reached through callers (`caller_following`).
 

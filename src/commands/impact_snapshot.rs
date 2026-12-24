@@ -26,7 +26,7 @@ const SUBMODULE: &str = "160000";
 /// Extensions of source languages the engine does not read, as FR-049 lists
 /// them.
 const UNREAD_SOURCE: &[&str] = &[
-    "ipp", "inl", "tpp", "tcc", "c++", "cppm", "go", "java", "pyi", "pyw", "pyx", "rb", "swift",
+    "ipp", "inl", "tpp", "tcc", "c++", "cppm", "go", "pyi", "pyw", "pyx", "rb", "swift",
     "kt", "kts", "scala", "bash", "zsh", "ksh", "csh", "fish", "ps1", "psm1", "bat", "cmd", "php",
     "pl", "pm", "tcl", "awk", "lua", "hs", "ml", "mli", "ex", "exs", "erl", "hrl", "zig", "nim",
     "cr", "d", "m", "mm", "dart", "jl", "r", "sql", "proto", "vue", "svelte", "adb", "ads", "f",
