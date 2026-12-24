@@ -9,6 +9,15 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### JavaScript, `.mts` and `.cts` source (quire-rs `34619ce3`)
+
+- `coverage`, `trace`, `matrix` and `impact` read `.js`, `.jsx`, `.mjs`, `.cjs`,
+  `.mts` and `.cts` files as TypeScript (PLAT-1667). Tags in them now count, and
+  `impact` no longer lists a change to one as a language it does not cover.
+- Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not
+  read and is named as not read with the reason `source-kind-not-read`, so a
+  strict run over such a tree now fails.
+
 ### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
 
 - A module can declare a `syntax: c_macro` trace form, a macro mark above a C or

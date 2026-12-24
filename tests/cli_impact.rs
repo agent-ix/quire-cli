@@ -1263,8 +1263,6 @@ fn it_impact_gate_names_every_source_file_it_does_not_analyse() {
         "n.groovy",
         "n.st",
         "n.scl",
-        "n.mts",
-        "n.cts",
         "n.bash",
         "n.zsh",
         "n.h++",
@@ -2656,4 +2654,21 @@ fn a_repository_with_no_spec_folder_has_nothing_unread() {
     let (code, report) = gate(root);
     assert_eq!(code, Some(1), "{report}");
     assert_eq!(report["unread_documents"][0]["path"], "spec", "{report}");
+}
+
+#[test]
+#[trace("FR-049-AC-18")]
+fn it_impact_analyses_changed_javascript_mts_and_cts_files() {
+    for name in ["n.js", "n.jsx", "n.mjs", "n.cjs", "n.mts", "n.cts"] {
+        let dir = project("");
+        commit(dir.path());
+        let path = format!("src/{name}");
+        write(dir.path(), &path, "export function lamp() { return 1; }\n");
+        commit(dir.path());
+
+        let (_, report) = gate(dir.path());
+
+        assert!(report["not_analysed"].is_array(), "{name} {report}");
+        assert!(not_analysed(&report).is_empty(), "{name} {report}");
+    }
 }

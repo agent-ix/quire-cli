@@ -9,7 +9,7 @@ Use `quire impact` to see which tests and related implementations may be affecte
 
 ## Languages it reads
 
-Impact analysis reads Rust, TypeScript, Python, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, plain JavaScript and shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
+Impact analysis reads Rust, TypeScript, JavaScript, Python, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
 
 Tags are read in the forms that the traceability module declares for each language. A changed file in a language without a declared form is listed as not checked by `--check-tags`.
 
