@@ -34,7 +34,8 @@ A strict run can fail now that passed before: read the files it names.
 
 The engine move from `quire-rs` `80511330` to `fc22b71b` carries these, and its
 own change to how a trace marker binds: a marker counts from the syntax of its
-test and no longer from its text, so coverage and matrix numbers can change.
+test and no longer from its text (a path-qualified `#[ix_trace_rs::trace(..)]`
+binds), so coverage and matrix numbers can change.
 
 ### Added
 
