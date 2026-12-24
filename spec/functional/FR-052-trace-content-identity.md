@@ -25,7 +25,7 @@ of a claim do not.
 
 | ID | Criteria | Verification |
 |----|----------|--------------|
-| FR-052-AC-1 | `sha256` of a `verifies` record equals the SHA-256 of the file named by its `path`, and so does that of an `implements` record. | Test |
+| FR-052-AC-1 | `sha256` of a `verifies` record equals the SHA-256 of the file named by its `path`, and so does that of an `implements` record and of a `formalizes` record. | Test |
 | FR-052-AC-2 | Changing only the body of a traced test, which leaves its file, line and symbol as they were, changes the record's `sha256` and the bytes of the JSON output. | Test |
 
 ## Dependencies

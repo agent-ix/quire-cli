@@ -868,7 +868,7 @@ fn trace_json(args: &[&str]) -> serde_json::Value {
 
 /// FR-045-AC-1: a forward query lists the QSL declaration under
 /// `claims.formalizes` only, with `verifies` and `implements` empty.
-#[trace("FR-045-AC-1")]
+#[trace("FR-045-AC-1", "FR-052-AC-1")]
 #[test]
 fn forward_query_lists_the_declaration_under_formalizes_only() {
     let dir = TempDir::new().expect("tmp");
@@ -893,6 +893,10 @@ fn forward_query_lists_the_declaration_under_formalizes_only() {
     assert_eq!(f[0]["trace_id"], "FR-001");
     assert_eq!(f[0]["symbol"], "P1");
     assert_eq!(f[0]["path"], "rules/rules.native");
+    assert_eq!(
+        f[0]["sha256"],
+        json!(sha256_of(&dir.path().join("rules/rules.native")))
+    );
     assert_eq!(v["resolved"], true);
 }
 
