@@ -15,6 +15,9 @@ allow = [
 # workspace-wide license allow-list.
 exceptions = [
     { allow = ["MIT-0"], crate = "borrow-or-share" },
+    # `cap-std` (through `quire-rs`) uses `winx` on Windows, under Apache-2.0
+    # with the LLVM exception: permissive.
+    { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "winx" },
 ]
 confidence-threshold = 0.9
 
