@@ -151,7 +151,9 @@ the version is still 0.x, and no earlier release warned about them.
   `frontmatter_schema_ref` that was absolute, held `..` or named a symbolic link
   leading out was read, and `schema` printed it (PLAT-2562, FR-005-AC-4). The fix
   is in the engine. `validate` and `properties` now say why the engine refused a
-  type at load, after "unknown type". (patch)
+  type at load, after "unknown type". Shown on `quire` 0.54.3, a 0.58.0 build and
+  a build of 0.59.0 made before the fix; releases up to 0.58.0 are affected, and
+  this release has the fix. (patch)
 - `relations --path-query` checked a module file's path and then opened it by
   name. A file that became a link during the query was read wherever it pointed.
   It is now opened through a handle on the module root (FR-005-AC-9).
@@ -195,9 +197,26 @@ are exit-code changes (minor: exit 1 keeps its meaning).
   another header (FR-017-AC-27, FR-026-AC-18, FR-030-AC-31).
 
 The engine move from `quire-rs` `80511330` to `fc22b71b` carries these, and its
-own change to how a trace marker binds: a marker counts from the syntax of its
-test and no longer from its text (a path-qualified `#[ix_trace_rs::trace(..)]`
-binds), so coverage and matrix numbers can change.
+own change to how a trace marker binds (PLAT-2556): a marker counts from the
+syntax of its test and no longer from its text, so coverage and matrix numbers
+can change.
+
+- **Evidence can drop.** Up to 0.58.0, a Rust, Python or TypeScript marker that
+  was commented out, quoted in a string or docstring, or written on a function
+  nested in a test backed a criterion. It does not now, and `coverage --strict`
+  can fail where it passed. Compare `coverage --json` before and after, and for
+  each criterion that lost its backing write the marker on the test itself, as an
+  attribute, a decorator or a call in its body. A comment form binds only from
+  the comment block above a test, when its pattern or `template` writes the
+  comment opener. (minor)
+- A path-qualified attribute such as `#[ix_trace_rs::trace(..)]` now binds.
+
+### Deeply nested source
+
+- A deeply nested valid source file no longer ends the run with a stack overflow
+  and no report for the repository (PLAT-2550, releases up to 0.58.0, in every
+  language but shell). A file with more than 4,096 declarations nested in one
+  another is named as unread. (patch)
 
 ### Added
 
