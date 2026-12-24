@@ -62,8 +62,9 @@ pub struct Args {
     #[arg(long = "severity", value_name = "PACK:CHECK=LEVEL")]
     pub severity: Vec<String>,
 
-    /// Print every diagnostic on a line of its own. By default the human form
-    /// groups the diagnostics of one reason by file (FR-017-AC-29). JSON and
+    /// Print every diagnostic and row finding on a line of its own. By default
+    /// the human form groups diagnostics by reason and file, and row findings by
+    /// kind, reference kind and document (FR-017-AC-29, AC-31). JSON and
     /// TSV output are the same either way.
     #[arg(long)]
     pub all_diagnostics: bool,

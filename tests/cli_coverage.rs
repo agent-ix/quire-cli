@@ -2231,14 +2231,26 @@ fn all_diagnostics_restores_a_line_each_and_machine_forms_do_not_group() {
 #[test]
 fn row_findings_are_grouped_by_kind_and_document() {
     let dir = noisy_fixture();
+    // The self-referencing manifest plus two test types that mint no symbol.
+    let manifest = format!(
+        "{}{}",
+        self_ref_manifest(),
+        "  vocabularies:\n    test_type: [Test, Inspection, Analysis]\n  \
+         \x20 test_type_column: Type\n    no_source_symbol: [Inspection, Analysis]\n"
+    );
+    fs::write(dir.path().join("m/manifest.yaml"), manifest).expect("write manifest");
     fs::write(
         dir.path().join("spec/tests.md"),
         "---\nid: TM-001\ntype: TestMatrix\n---\n# matrix\n\n\
          ## Test Case Summary\n\n\
-         | Test ID | Traces To | Status |\n|---------|-----------|--------|\n\
-         | TC-001 | TC-001 | ✅ |\n\
-         | TC-002 | TC-002 | ✅ |\n\
-         | TC-003 | TC-003 | 🚧 |\n",
+         | Test ID | Type | Traces To | Status |\n|---------|------|-----------|--------|\n\
+         | TC-001 | Test | TC-001 | ✅ |\n\
+         | TC-002 | Test | TC-002 | ✅ nightly |\n\
+         | TC-003 | Test | TC-003 | 🚧 |\n\
+         | TC-004 | Inspection | TC-004 | 🚧 |\n\
+         | TC-005 | Analysis | TC-005 | 🚧 |\n\
+         | TC-006 | Test | TC-006 | 🟡 review-open |\n\
+         | TC-007 | Test | TC-007 | 🔵 waiting |\n",
     )
     .expect("write matrix");
     fs::write(
@@ -2253,18 +2265,29 @@ fn row_findings_are_grouped_by_kind_and_document() {
     let count = |text: &str| err.lines().filter(|l| l.contains(text)).count();
     assert_eq!(count("has no backing symbol"), 1, "{err}");
     assert!(
-        err.contains("[unbacked-row] 3 findings, first: TC-001 (spec/tests.md:"),
+        err.contains("[unbacked-row] 7 findings, first: TC-001 (spec/tests.md:"),
         "{err}"
     );
     assert!(
-        err.contains("[unbacked-row] total: 3 findings in 1 document(s)"),
+        err.contains("[unbacked-row] total: 7 findings in 1 document(s)"),
         "{err}"
     );
-    // The contradicted rows stay reported.
+    // The contradicted rows stay reported, and their status text, which differs,
+    // does not divide them.
     assert!(
         err.contains("[status-lie] 2 findings, first: TC-001 (spec/tests.md:"),
         "{err}"
     );
+    assert_eq!(count("but is not backed"), 1, "{err}");
+    // Each authored status and test-type value is still named.
+    for value in [
+        "has status `🟡 review-open`",
+        "has status `🔵 waiting`",
+        "is verified by `Inspection`",
+        "is verified by `Analysis`",
+    ] {
+        assert_eq!(count(value), 1, "{value}: {err}");
+    }
     assert!(
         err.contains("[untracked-symbol] 2 findings, first: "),
         "{err}"
@@ -2274,7 +2297,7 @@ fn row_findings_are_grouped_by_kind_and_document() {
     let all = coverage_of(&dir, &[], &["--all-diagnostics"]);
     let err = String::from_utf8_lossy(&all.stderr);
     let count = |text: &str| err.lines().filter(|l| l.contains(text)).count();
-    assert_eq!(count("has no backing symbol"), 3, "{err}");
+    assert_eq!(count("has no backing symbol"), 7, "{err}");
     assert_eq!(count("but is not backed"), 2, "{err}");
     assert_eq!(count("matches no declared row"), 2, "{err}");
     assert!(!err.contains("findings"), "{err}");
