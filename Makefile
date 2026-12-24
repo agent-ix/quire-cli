@@ -60,6 +60,12 @@ test-export-real:
 release-report:
 	$(CARGO) run --locked -p quire-qualify -- release-report --known-defects "$(KNOWN_DEFECTS)"
 
+# Rehearse `quire selftest` of this source in a container with no network, then
+# with a seeded fault that it must report (FR-047-AC-16). Needs Docker.
+.PHONY: verify-selftest-container
+verify-selftest-container:
+	$(CARGO) run --locked -j 4 -p quire-qualify -- selftest-container
+
 .PHONY: docs
 docs:
 	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --locked --no-deps --all-features

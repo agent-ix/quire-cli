@@ -8,6 +8,7 @@ pub mod coverage;
 mod error;
 pub mod real_tools;
 pub mod release_report;
+pub mod selftest_container;
 pub mod source;
 pub mod unsafe_comments;
 mod walk;
