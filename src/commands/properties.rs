@@ -295,7 +295,7 @@ fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Result<Registr
     if !args.module.is_empty() {
         return super::load_module_set_registry(ctx, &args.module);
     }
-    if scope.join("manifest.yaml").is_file() {
+    if super::is_module_scope(scope) {
         return super::load_module_registry(ctx, scope);
     }
     let _: PathBuf = scope.to_path_buf();

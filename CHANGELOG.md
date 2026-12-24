@@ -20,6 +20,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   name. A file that became a link during the query was read wherever it pointed.
   It is now opened through a handle on the module root (FR-005-AC-9).
 
+- A `--scope` whose `manifest.yaml` was a directory, a pipe, or a link to a
+  directory or to nothing was passed over without a word, and discovered
+  modules were used in its place. It is now that one module, and the command
+  says it failed to load (PLAT-2562, FR-004-AC-29).
+
 ### Input that was not read
 
 A strict run can fail now that passed before: read the files it names.
