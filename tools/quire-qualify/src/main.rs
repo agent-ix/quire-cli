@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use quire_qualify::{
-    benchmark, coverage, real_tools, release_report, source, unsafe_comments, Error, Result,
+    benchmark, coverage, real_tools, release_report, selftest_container, source, unsafe_comments,
+    Error, Result,
 };
 
 #[derive(Debug, Parser)]
@@ -31,6 +32,12 @@ enum Command {
         /// worktree.
         #[arg(long)]
         known_defects: PathBuf,
+    },
+    /// Rehearse `quire selftest` of this source in a container with no network,
+    /// then with a seeded fault that it must report. Needs Docker.
+    SelftestContainer {
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
     },
     /// Enforce the Rust AST-backed CLI/engine boundary.
     ThinBoundary {
@@ -73,6 +80,9 @@ fn main() -> Result<()> {
         } => {
             let path = release_report::run(&root, &known_defects)?;
             println!("wrote {}", path.display());
+        }
+        Command::SelftestContainer { root } => {
+            println!("{}", selftest_container::run(&root)?);
         }
         Command::ThinBoundary { root } => {
             source::check_thin_boundary(&root)?;

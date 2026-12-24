@@ -178,4 +178,6 @@ pub enum Error {
     },
     #[error("`make test` failed; {path} records it as failed")]
     ReleaseTestsFailed { path: PathBuf },
+    #[error("self-test container rehearsal: {reason}")]
+    SelftestRehearsal { reason: String },
 }
