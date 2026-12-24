@@ -324,15 +324,22 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         }
         match verdict {
             Verdict::Pass => {}
-            Verdict::Empty => reasons.push(
-                "no obligations matched this scope, so nothing was measured".to_string(),
-            ),
+            Verdict::Empty => reasons
+                .push("no obligations matched this scope, so nothing was measured".to_string()),
             Verdict::Gaps {
                 untagged,
                 ignored_only,
-            } => reasons.push(format!(
-                "{untagged} untagged criterion(s) and {ignored_only} criterion(s) tagged only by ignored tests"
-            )),
+                inspected,
+            } => {
+                let record = if inspected == 0 {
+                    String::new()
+                } else {
+                    format!(", and {inspected} criterion(s) with only an inspection record")
+                };
+                reasons.push(format!(
+                    "{untagged} untagged criterion(s) and {ignored_only} criterion(s) tagged only by ignored tests{record}"
+                ));
+            }
         }
         if !gaps.is_empty() {
             reasons.push(format!("{} design gap(s)", gaps.len()));
@@ -396,13 +403,15 @@ enum Verdict {
     Gaps {
         untagged: usize,
         ignored_only: usize,
+        inspected: usize,
     },
 }
 
-#[implements("FR-026-AC-15")]
+#[implements("FR-026-AC-15", "FR-026-AC-19")]
 fn strict_verdict(matrix: &[DesignMatrixEntry]) -> Verdict {
     let mut total = 0usize;
     let (mut untagged, mut ignored_only) = (0usize, 0usize);
+    let mut inspected = 0usize;
     for criterion in matrix.iter().flat_map(|r| &r.criteria) {
         total += 1;
         match criterion.criterion.status {
@@ -412,14 +421,16 @@ fn strict_verdict(matrix: &[DesignMatrixEntry]) -> Verdict {
             | CoverageMatrixStatus::MethodWithoutSymbol => {}
             CoverageMatrixStatus::Untagged => untagged += 1,
             CoverageMatrixStatus::TaggedByIgnoredTest => ignored_only += 1,
+            CoverageMatrixStatus::InspectionRecord => inspected += 1,
         }
     }
     if total == 0 {
         Verdict::Empty
-    } else if untagged + ignored_only > 0 {
+    } else if untagged + ignored_only + inspected > 0 {
         Verdict::Gaps {
             untagged,
             ignored_only,
+            inspected,
         }
     } else {
         Verdict::Pass
@@ -435,6 +446,7 @@ fn status_token(status: CoverageMatrixStatus) -> &'static str {
         CoverageMatrixStatus::Untagged => "untagged",
         CoverageMatrixStatus::TaggedByIgnoredTest => "tagged-by-ignored-test",
         CoverageMatrixStatus::MethodWithoutSymbol => "method-without-symbol",
+        CoverageMatrixStatus::InspectionRecord => "inspection-record",
     }
 }
 
@@ -707,6 +719,7 @@ mod tests {
             CoverageMatrixStatus::Untagged,
             CoverageMatrixStatus::TaggedByIgnoredTest,
             CoverageMatrixStatus::MethodWithoutSymbol,
+            CoverageMatrixStatus::InspectionRecord,
         ] {
             assert_eq!(
                 serde_json::to_value(status).expect("serializes"),
@@ -764,6 +777,7 @@ mod tests {
                 Verdict::Gaps {
                     untagged: 1,
                     ignored_only: 0,
+                    inspected: 0,
                 },
             ),
             (
@@ -771,6 +785,7 @@ mod tests {
                 Verdict::Gaps {
                     untagged: 0,
                     ignored_only: 1,
+                    inspected: 0,
                 },
             ),
         ] {
@@ -819,7 +834,8 @@ mod tests {
             ])]),
             Verdict::Gaps {
                 untagged: 1,
-                ignored_only: 1
+                ignored_only: 1,
+                inspected: 0
             }
         );
     }

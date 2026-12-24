@@ -9,6 +9,21 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Inspection records, frontmatter keys and wrapped statements (quire-rs `7bd1e618`)
+
+- `matrix` has a new status, `inspection-record`, for an untagged criterion that a
+  `Pass` row of an `Inspections` document names and no `Fail` row does. It is not
+  backing: `--strict` fails and counts these (FR-026-AC-19).
+- Frontmatter `1:` beside `1.0:` is now a repeated key (FR-004-AC-31).
+- A frontmatter key whose text does not fit its tag, such as `!!int x:`, now makes
+  the frontmatter unreadable: `validate` fails, and `coverage` names the file as not
+  read, failing under `--strict` (FR-004-AC-31).
+- `validate` findings change: an EARS statement wrapped over several lines is read
+  as one, and an `-ing` word between em dashes no longer opens the oracle span.
+- A reference that names a metric row, such as `NFR-001-M-1`, is no longer
+  reported as dangling where its declaration reads that document's archetype.
+- `clauses` output carries a clause's `notExcludable` reason.
+
 ### Grouped coverage diagnostics
 
 - The human form of `coverage` prints the diagnostics of one reason as one line
