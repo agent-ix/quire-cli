@@ -26,7 +26,7 @@ use quire_rs::{AcClassification, Extraction, PropertySpan, Registry};
 use serde_json::{json, Value};
 
 use crate::commands::validate::{
-    archetype_from_frontmatter, emit_frontmatter_failure, expand_documents,
+    archetype_from_frontmatter, emit_frontmatter_failure, expand_documents, unknown_type_message,
 };
 use crate::commands::Ctx;
 
@@ -127,7 +127,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
                 emit_frontmatter_failure(
                     ctx,
                     &label,
-                    &format!("unknown type '{archetype_name}' (no archetype registered for it)"),
+                    &unknown_type_message(&registry, &archetype_name),
                 );
                 failures += 1;
                 continue;

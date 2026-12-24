@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Security
+
+- A module can no longer make `quire` read a file outside its own root: a
+  `frontmatter_schema_ref` that was absolute, held `..` or named a symbolic link
+  leading out was read, and `schema` printed it (PLAT-2562, FR-005-AC-4). The fix
+  is in the engine. `validate` and `properties` now say why the engine refused a
+  type at load, after "unknown type".
+
 ### Added
 
 - The `quire selftest --run` record carries `expectedTests`, every test the
