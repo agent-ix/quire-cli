@@ -1436,6 +1436,7 @@ mod tests {
                     form: "rust-trace-attribute".to_string(),
                     language: Some("rust".to_string()),
                     confidence: Some("structural"),
+                    sha256: "0".repeat(64),
                 }],
                 implements: Vec::new(),
                 formalizes: Vec::new(),
