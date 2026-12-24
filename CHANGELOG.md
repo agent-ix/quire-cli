@@ -12,8 +12,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 ## [0.59.0] — 2026-12-24
 
 An entry that changes a flag, a subcommand or an exit code ends with its SemVer
-label (NFR-006). The `(major)` changes ship in a minor version because the
-version is still 0.x, and no earlier release warned about them.
+label (NFR-006).
+
+The `(major)` changes deviate from NFR-006, which asks for a major version and
+a one-release deprecation warning for them. They ship in a minor version because
+the version is still 0.x, and no earlier release warned about them.
 
 ### Go source and change impact (quire-rs `93d069f7`)
 
@@ -94,12 +97,13 @@ version is still 0.x, and no earlier release warned about them.
 - `matrix` has a new status, `inspection-record`, for an untagged criterion that a
   `Pass` row of an `Inspections` document names and no `Fail` row does. It is not
   backing: `--strict` fails and counts these (FR-026-AC-19). (minor)
-- Frontmatter `1:` beside `1.0:` is now a repeated key (FR-004-AC-31).
+- Frontmatter `1:` beside `1.0:` is now a repeated key (FR-004-AC-31). (minor)
 - A frontmatter key whose text does not fit its tag, such as `!!int x:`, now makes
   the frontmatter unreadable: `validate` fails, and `coverage` names the file as not
   read, failing under `--strict` (FR-004-AC-31). (patch)
 - `validate` findings change: an EARS statement wrapped over several lines is read
   as one, and an `-ing` word between em dashes no longer opens the oracle span.
+  (patch)
 - A reference that names a metric row, such as `NFR-001-M-1`, is no longer
   reported as dangling where its declaration reads that document's archetype.
 - `clauses` output carries a clause's `notExcludable` reason.
@@ -134,7 +138,7 @@ version is still 0.x, and no earlier release warned about them.
   locator see them (PLAT-2902).
 - `validate` verdicts change with this pin: a required section with text only
   under deeper headings was `empty` and now passes, and a value that starts and
-  ends with a `{{...}}` marker around real text now counts as content.
+  ends with a `{{...}}` marker around real text now counts as content. (patch)
 
 ### Security
 
@@ -142,7 +146,7 @@ version is still 0.x, and no earlier release warned about them.
   `frontmatter_schema_ref` that was absolute, held `..` or named a symbolic link
   leading out was read, and `schema` printed it (PLAT-2562, FR-005-AC-4). The fix
   is in the engine. `validate` and `properties` now say why the engine refused a
-  type at load, after "unknown type".
+  type at load, after "unknown type". (patch)
 - `relations --path-query` checked a module file's path and then opened it by
   name. A file that became a link during the query was read wherever it pointed.
   It is now opened through a handle on the module root (FR-005-AC-9).
@@ -158,7 +162,8 @@ A strict run can fail now that passed before: read the files it names. These
 are exit-code changes (minor: exit 1 keeps its meaning).
 
 - **Unread documents passed `--strict`** (PLAT-2550, shown on 0.54.3, a 0.58.0
-  build and 0.59.0; other releases were not run). `coverage`, `matrix` and
+  build and an earlier build of this release; other releases were not run).
+  `coverage`, `matrix` and
   `relations` passed over a document or source file they could not read or parse.
   They name each one on stderr, and `--strict` exits 1 (FR-017-AC-27,
   FR-026-AC-18, FR-030-AC-31). `impact` lists them in `unread_documents`, its
@@ -169,13 +174,14 @@ are exit-code changes (minor: exit 1 keeps its meaning).
   `unread_documents` and `unread_sources`, and the `relations` and `parse`
   reports hold `repeated_keys`. Each is absent when empty. (minor)
 - **A path query said `complete` over input it had not read** (PLAT-2581,
-  reproduced on 0.59.0 and on the build at `d7eb315e`). A link or a submodule
+  reproduced on an earlier build of this release and on the build at
+  `d7eb315e`). A link or a submodule
   under `spec/`, a tracked document under an ignore rule, a `.MD` document and an
   unclosed frontmatter block were passed over. The ignored and `.MD` documents
   are read; the others are named and the report is `partial` (FR-050-AC-7 to
   AC-10).
 - **A repeated frontmatter key was accepted without a word** (PLAT-2901, every
-  release up to 0.59.0): the last value won. `parse`, `validate`, `coverage`,
+  release up to 0.58.0): the last value won. `parse`, `validate`, `coverage`,
   `matrix` and `relations` name the key and both lines. `validate` exits 3, with
   or without `--strict`. `coverage`, `matrix` and `relations` exit 1 with
   `--strict` (FR-002-AC-6, FR-004-AC-28).
@@ -298,7 +304,7 @@ binds), so coverage and matrix numbers can change.
   which ignored them: more symbols and tags, and new warnings. Where the
   specification declares trace rows and the only tests are C or C++ tests that
   bind no trace id, `coverage` now reports `hollow-denominator`, and
-  `coverage --strict` fails.
+  `coverage --strict` fails. (minor)
 - `quire validate` reports a finding on a nested frontmatter member at that
   member's own line, not at the line of its top-level key.
 - A module that already used the name `x-quire-property-field-reference` can
@@ -306,7 +312,7 @@ binds), so coverage and matrix numbers can change.
   `true` or `"list"`, a mark in a schema position the check does not read, or a
   schema document that holds the name and uses a reference or identifier
   construct the loader cannot follow. A document that validated before can now
-  report a marked value that names no suitable row.
+  report a marked value that names no suitable row. (minor)
 
 ### Fixed
 
@@ -317,15 +323,17 @@ binds), so coverage and matrix numbers can change.
   it was (PLAT-2560, FR-051). A directory that allows no new file now refuses the
   write. `fix --write` names the files it wrote and did not write. The file is
   now a new one, so another hard link to it keeps the earlier content.
-  Writing in place could lose a document in 0.54.3, 0.58.0 and 0.59.0, the
-  versions it was run on. (patch: the write that is now refused exits nonzero)
+  Writing in place could lose a document in 0.54.3, 0.58.0 and an earlier
+  build of this release, the versions it was run on. (patch: the write that is
+  now refused exits nonzero)
 - `quire impact` lists every changed path it does not analyse, with the reason
   (`not_analysed` in JSON, `Not analysed` lines in the human report), and reports
   the selection as incomplete while changed source is among them.
   `--fail-on-tag-findings` then fails. Before this, the tag check could pass over
   changed code that nobody analysed: a file that is not UTF-8, a path under
   `export-ignore`, `--repo` naming a subdirectory, or an extension outside the
-  source list. Shown on 0.54.3, 0.58.0 and 0.59.0, the versions it was run on
+  source list. Shown on 0.54.3, 0.58.0 and an earlier build of this release, the
+  versions it was run on
   (PLAT-2603, FR-049). Source is what the engine reads as a language, plus the
   languages it does not read; a changed symbolic link that may lead to source
   counts; a tree entry that the running system does not read as plain path names, or two entries that
