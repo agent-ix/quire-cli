@@ -23,8 +23,8 @@ its recorded run of the real-converter export tests, and for its release report.
 - An explicit request to regenerate the unsafe-comment baseline, when desired.
 - The Rust source of the export test targets, and the converters and support
   tools on `PATH`.
-- A release version and a file of known defects written by the release owner,
-  for the release report.
+- The package version of `Cargo.toml` and a file of known defects written by the
+  release owner, for the release report.
 
 ## Outputs
 
@@ -83,7 +83,7 @@ directly, not through a shell.
 
 When a release report is requested, the package SHALL run `make test` at the
 checked-out commit and read `quire matrix --format json` and the `quire` and
-`quoin` versions. The report SHALL name that commit, the version, the outcome of
+`quoin` versions. The report SHALL name that commit, the package version, the outcome of
 `make test` with its test result lines, the number of criteria in each matrix
 status, each criterion whose status is neither `tagged`, `qualified-record`,
 `retired` nor `method-without-symbol`, the known defects as the release owner
@@ -112,7 +112,7 @@ fails, the package SHALL write the report as failed and exit nonzero.
 | FR-025-AC-6 | Repository Make targets invoke Rust-owned gates without inline report parsing or source classification | Test |
 | FR-025-AC-7 | The real-converter run selects every ignored test and every named live-tool test with its criterion ids, and refuses a selected test without one and a missing named test | Test |
 | FR-025-AC-8 | A real-converter entry is a pass only for an `ok` result line of its test; a failed test, a test without a result line and a run with a missing tool are recorded as errors and exit nonzero; a run whose `cargo` command exits nonzero exits nonzero, whatever its result lines say | Test |
-| FR-025-AC-9 | A release report names the commit, version, test outcome and result lines, the criteria counted by status, each uncovered criterion, the known defects and the Quire and Quoin versions; a changed worktree, a missing or empty defects file and an existing report write nothing; a failing `make test` writes a failed report and exits nonzero | Test |
+| FR-025-AC-9 | A release report names the commit, package version, test outcome and result lines, the criteria counted by status, each uncovered criterion, the known defects and the Quire and Quoin versions; a changed worktree, a missing or empty defects file and an existing report write nothing; a failing `make test` writes a failed report and exits nonzero | Test |
 
 ## Dependencies
 
