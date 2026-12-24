@@ -9,6 +9,16 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### C# source (quire-rs `f2f2a7da`)
+
+- `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.cs` files and the
+  mark attributes in them, under a module that declares `csharp` tag forms
+  (PLAT-2996, FR-017). `impact` selects C# tests with the filter kind
+  `dotnet_test_filter`, the value of `dotnet test --filter`, and no longer lists
+  a changed `.cs` file as a language it does not cover.
+- `coverage --strict` now exits 1 on a `.cs` file that is not read whole, where
+  the file was ignored before (FR-017-AC-33).
+
 ### JavaScript, `.mts` and `.cts` source (quire-rs `34619ce3`)
 
 - `coverage`, `trace`, `matrix` and `impact` read `.js`, `.jsx`, `.mjs`, `.cjs`,

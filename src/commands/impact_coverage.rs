@@ -114,6 +114,7 @@ pub fn runner_filter(filter: &TestFilter) -> String {
         TestFilter::CpputestArguments(arguments) => {
             format!("arguments of its CppUTest program: {arguments}")
         }
+        TestFilter::DotnetTestFilter(filter) => format!("dotnet test --filter: {filter}"),
         TestFilter::Inexpressible => "no filter selects this test: run the whole file".to_owned(),
     }
 }
