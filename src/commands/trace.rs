@@ -56,6 +56,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use clap::Parser;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use quire_cli::safety;
 use quire_rs::symbols::lean_bindings::LeanManifest;
@@ -204,6 +205,8 @@ struct VerifiesRecord {
     /// never a static per-language table in this crate. `None` exactly when
     /// `language` is `None`.
     confidence: Option<&'static str>,
+    /// SHA-256 of the bytes of the file at `path` (FR-052).
+    sha256: String,
 }
 
 /// An `implements` claim: production code claiming the queried id(s) as
@@ -217,6 +220,8 @@ struct ImplementsRecord {
     form: String,
     language: Option<String>,
     confidence: Option<&'static str>,
+    /// SHA-256 of the bytes of the file at `path` (FR-052).
+    sha256: String,
 }
 
 /// A `formalizes` claim from a QSL declaration or a Lean theorem (FR-094).
@@ -230,6 +235,8 @@ struct FormalizesRecord {
     form: String,
     language: Option<String>,
     confidence: Option<&'static str>,
+    /// SHA-256 of the bytes of the file at `path` (FR-052).
+    sha256: String,
 }
 
 /// The claim kinds under one JSON key (`claims`), each in its own typed
@@ -373,6 +380,16 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         && result.citations.is_empty()
         && result.ambiguous_matches.is_empty());
 
+    let digests = source_digests(
+        &scope,
+        result
+            .verifies
+            .iter()
+            .map(|v| v.path.as_str())
+            .chain(result.implements.iter().map(|i| i.path.as_str()))
+            .chain(result.formalizes.iter().map(|f| f.path.as_str())),
+    )?;
+
     let report = TraceReport {
         query: query_desc,
         resolved,
@@ -380,17 +397,17 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             verifies: result
                 .verifies
                 .iter()
-                .map(|v| verifies_record(v, &extraction))
+                .map(|v| verifies_record(v, &extraction, &digests))
                 .collect(),
             implements: result
                 .implements
                 .iter()
-                .map(|i| implements_record(i, &extraction))
+                .map(|i| implements_record(i, &extraction, &digests))
                 .collect(),
             formalizes: result
                 .formalizes
                 .iter()
-                .map(|f| formalizes_record(f, &extraction))
+                .map(|f| formalizes_record(f, &extraction, &digests))
                 .collect(),
         },
         citations: result.citations.iter().map(citation_record).collect(),
@@ -412,6 +429,26 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         OutputFormat::Human => emit_human(ctx, &report)?,
     }
     Ok(())
+}
+
+/// The SHA-256 of each claimed file under `scope`, keyed by its path as the
+/// claim spells it. A claim whose file cannot be read fails the command: a
+/// claim without its content identity would let a review of older content
+/// stand for it.
+#[implements("FR-052-AC-1", "FR-052-AC-2")]
+fn source_digests<'a>(
+    scope: &Path,
+    paths: impl Iterator<Item = &'a str>,
+) -> Result<BTreeMap<String, String>> {
+    let mut digests = BTreeMap::new();
+    for path in paths {
+        if !digests.contains_key(path) {
+            let bytes = std::fs::read(scope.join(path))
+                .with_context(|| format!("reading traced source '{path}'"))?;
+            digests.insert(path.to_string(), format!("{:x}", Sha256::digest(&bytes)));
+        }
+    }
+    Ok(digests)
 }
 
 #[implements("FR-045-AC-17", "FR-045-AC-18", "FR-045-AC-19")]
@@ -707,7 +744,11 @@ fn prefix_matches(candidate: &str, prefix: &str) -> bool {
         && candidate_segments[..prefix_segments.len()] == prefix_segments[..]
 }
 
-fn verifies_record(v: &VerifiesRelation, extraction: &SymbolExtraction) -> VerifiesRecord {
+fn verifies_record(
+    v: &VerifiesRelation,
+    extraction: &SymbolExtraction,
+    digests: &BTreeMap<String, String>,
+) -> VerifiesRecord {
     let language = symbol_language(extraction, &v.symbol_id).map(str::to_string);
     let confidence = language.as_deref().map(|l| language_confidence(l).as_str());
     VerifiesRecord {
@@ -718,10 +759,15 @@ fn verifies_record(v: &VerifiesRelation, extraction: &SymbolExtraction) -> Verif
         form: v.form.clone(),
         language,
         confidence,
+        sha256: digests[&v.path].clone(),
     }
 }
 
-fn implements_record(i: &ImplementsRelation, extraction: &SymbolExtraction) -> ImplementsRecord {
+fn implements_record(
+    i: &ImplementsRelation,
+    extraction: &SymbolExtraction,
+    digests: &BTreeMap<String, String>,
+) -> ImplementsRecord {
     let language = symbol_language(extraction, &i.symbol_id).map(str::to_string);
     let confidence = language.as_deref().map(|l| language_confidence(l).as_str());
     ImplementsRecord {
@@ -731,11 +777,16 @@ fn implements_record(i: &ImplementsRelation, extraction: &SymbolExtraction) -> I
         form: i.form.clone(),
         language,
         confidence,
+        sha256: digests[&i.path].clone(),
     }
 }
 
 #[implements("FR-045-AC-20")]
-fn formalizes_record(f: &FormalizesRelation, extraction: &SymbolExtraction) -> FormalizesRecord {
+fn formalizes_record(
+    f: &FormalizesRelation,
+    extraction: &SymbolExtraction,
+    digests: &BTreeMap<String, String>,
+) -> FormalizesRecord {
     let language = if f.is_lean() {
         Some("lean")
     } else {
@@ -751,6 +802,7 @@ fn formalizes_record(f: &FormalizesRelation, extraction: &SymbolExtraction) -> F
         form: f.form.clone(),
         language,
         confidence,
+        sha256: digests[&f.path].clone(),
     }
 }
 
@@ -1384,6 +1436,7 @@ mod tests {
                     form: "rust-trace-attribute".to_string(),
                     language: Some("rust".to_string()),
                     confidence: Some("structural"),
+                    sha256: "0".repeat(64),
                 }],
                 implements: Vec::new(),
                 formalizes: Vec::new(),

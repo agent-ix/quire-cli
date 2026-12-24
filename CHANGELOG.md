@@ -21,6 +21,12 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   `matrix`; `impact` does not apply it, so a changed minified file is still
   listed as not analysed.
 
+### Trace output identifies the traced content
+
+- Every claim record of `trace --json` carries `sha256`, the SHA-256 of the
+  source file it was read from, so the output changes when a traced test's body
+  changes (FR-052).
+
 ### Inspection records, frontmatter keys and wrapped statements (quire-rs `7bd1e618`)
 
 - `matrix` has a new status, `inspection-record`, for an untagged criterion that a
