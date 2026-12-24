@@ -159,8 +159,8 @@
         "criteria": [
           {
             "id": "FR-015-AC-2",
-            "checked": "The reference is rewritten and later runs exit 0 with no output.",
-            "notChecked": ""
+            "checked": "The reference is rewritten and later runs exit 0 with no standard output.",
+            "notChecked": "That the second `--write` run leaves the file unchanged."
           }
         ]
       },
@@ -218,7 +218,7 @@
           {
             "id": "FR-004-AC-6",
             "checked": "Exit 3 with `UnknownArchetype` and no standard output.",
-            "notChecked": ""
+            "notChecked": "An unknown type resolved from the document; only `--archetype` is given."
           },
           {
             "id": "FR-007-AC-3",
@@ -291,7 +291,7 @@
           {
             "id": "FR-014-AC-3",
             "checked": "Exit 0 with `[dangling-reference]`.",
-            "notChecked": ""
+            "notChecked": "A broken link under the bundle's own authority; the test declares no package."
           }
         ]
       },
@@ -338,7 +338,7 @@
           {
             "id": "FR-017-AC-7",
             "checked": "`--strict` fails with an unbacked criterion and succeeds once it is backed.",
-            "notChecked": "Contradicted statuses, exempt rows and retired rows."
+            "notChecked": "Contradicted statuses, exempt rows, retired rows, unread status columns, hollow measurements, a model that matches no row, and the census line."
           },
           {
             "id": "FR-017-AC-13",
@@ -370,7 +370,7 @@
           {
             "id": "FR-026-AC-11",
             "checked": "A `method-without-symbol` criterion does not fail `--strict` and renders in Markdown.",
-            "notChecked": "Its rendering in TSV and JSON."
+            "notChecked": "A binder count other than zero, and the rendering in the human, TSV and JSON formats."
           }
         ]
       },
@@ -400,8 +400,8 @@
         "criteria": [
           {
             "id": "FR-019-AC-2",
-            "checked": "The named fields, and identical output from two runs.",
-            "notChecked": ""
+            "checked": "The named fields in the first record, and identical output from two runs.",
+            "notChecked": "One record for each extracted symbol, and the fields of records after the first."
           }
         ]
       },

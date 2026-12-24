@@ -45,7 +45,8 @@ impl std::fmt::Display for PathError {
 
 impl std::error::Error for PathError {}
 
-fn reject_dotdot(argument: &str, raw: &str) -> Result<(), PathError> {
+/// The `..` rule of an output path, under the given `argument` label.
+pub fn reject_dotdot(argument: &str, raw: &str) -> Result<(), PathError> {
     let path = Path::new(raw);
     for component in path.components() {
         if let std::path::Component::ParentDir = component {
@@ -112,16 +113,11 @@ pub fn validate_data_path(raw: &str) -> Result<PathBuf, PathError> {
     validate_input_path("--data", raw)
 }
 
-/// The `..` rule of `--out`, for a command that creates missing directories.
-pub fn reject_out_traversal(raw: &str) -> Result<(), PathError> {
-    reject_dotdot("--out", raw)
-}
-
 /// Validate a `--out <path>` argument. The file may not exist yet; we
 /// only enforce that the parent directory is real and that the path
 /// has no `..` segments.
 pub fn validate_out_path(raw: &str) -> Result<PathBuf, PathError> {
-    reject_out_traversal(raw)?;
+    reject_dotdot("--out", raw)?;
     let p = Path::new(raw);
     if let Some(parent) = p.parent() {
         if !parent.as_os_str().is_empty() {

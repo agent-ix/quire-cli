@@ -92,8 +92,10 @@ pub fn run(_ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     if !args.run {
         bail!("choose either --list or --run");
     }
-    for path in args.out.iter().chain(&args.kit) {
-        safety::reject_out_traversal(&path.to_string_lossy())?;
+    for (argument, path) in [("--out", &args.out), ("--kit", &args.kit)] {
+        if let Some(path) = path {
+            safety::reject_dotdot(argument, &path.to_string_lossy())?;
+        }
     }
     let selected = select_cases(SELF_TEST_CASES, &args.case).map_err(failure::invalid)?;
     ensure_supported_platform(std::env::consts::OS)?;
