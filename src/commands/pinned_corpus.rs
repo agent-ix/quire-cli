@@ -342,10 +342,9 @@ impl ObjectReader<'_> {
         read: &BTreeSet<&Path>,
         walked: &BTreeSet<PathBuf>,
     ) -> anyhow::Result<Option<Diagnostic>> {
-        let target = match self.blob(id)? {
-            Ok(target) => target,
-            Err(reason) => return Ok(Some(not_read(path, false, reason))),
-        };
+        if let Err(reason) = self.blob(id)? {
+            return Ok(Some(not_read(path, false, reason)));
+        }
         let is_named = is_document(path.as_os_str().as_encoded_bytes());
         let hidden = match self.follow(root, &path)? {
             Some((to, EntryKind::Tree | EntryKind::Commit)) => (!walked.contains(&to)).then_some((
@@ -360,17 +359,19 @@ impl ObjectReader<'_> {
                 "a symbolic link to a file that is not read as a document of its own is \
                  not followed",
             )),
-            None => (is_named || path.extension().is_none() || is_document(target.as_bytes()))
-                .then_some((
-                    false,
-                    "the target of this symbolic link is not in the commit",
-                )),
+            // What it leads to cannot be known, so it can be a directory
+            // whatever the link is called.
+            None => Some((
+                false,
+                "the target of this symbolic link is not in the commit",
+            )),
         };
         Ok(hidden.map(|(is_directory, reason)| not_read(path, is_directory, reason)))
     }
 
     /// Where the link at `path` leads within the commit, and what is there.
     /// `None` when it leads out of the commit, to nothing, or in a circle.
+    #[implements("FR-050-AC-7")]
     fn follow(&self, root: &Tree, path: &Path) -> anyhow::Result<Option<(PathBuf, EntryKind)>> {
         let mut parts: VecDeque<String> = path
             .iter()

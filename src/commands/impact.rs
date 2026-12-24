@@ -7,6 +7,7 @@ use std::process::Command;
 use anyhow::{anyhow, Context, Result};
 use clap::Parser;
 use ix_trace_rs::implements;
+use quire_rs::corpus::walk::load_documents;
 use quire_rs::impact::{
     self, DependencyMoveInput, FileChange, ImpactInput, LineRange, SourceSnapshot,
 };
@@ -268,7 +269,9 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
 /// The specification of the head revision, and the directory its paths are
 /// relative to. A `spec/` folder is read from the commit's objects by the rules
 /// of the path query, so that no ignore rule hides a tracked document and each
-/// link and submodule is named. The written-out tree covers the other shapes.
+/// link and submodule is named. A commit with no `spec` entry has no
+/// specification, so nothing in it is unread. The written-out tree covers a
+/// `spec` that is a link or a submodule.
 #[implements("FR-049-AC-27")]
 fn head_spec(repo: &Path, head_id: &str, head: &Revision) -> Result<(Spec, PathBuf)> {
     if head.has_folder("spec") {
@@ -276,6 +279,9 @@ fn head_spec(repo: &Path, head_id: &str, head: &Revision) -> Result<(Spec, PathB
         if let Some(pinned) = pinned_corpus::load_from(&common, "head", head_id)? {
             return Ok((Spec::from_repo(pinned.load), PathBuf::new()));
         }
+    } else if !head.has_entry("spec") {
+        let nothing = Spec::from_repo(load_documents(Vec::new()));
+        return Ok((nothing, PathBuf::new()));
     }
     let root = head.root();
     Ok((Spec::from_path(&root.join("spec")), root))

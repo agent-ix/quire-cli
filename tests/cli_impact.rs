@@ -2626,3 +2626,34 @@ fn what_the_head_specification_leaves_unread_is_listed_and_fails_the_gate() {
     let stdout = String::from_utf8_lossy(&human.stdout);
     assert!(stdout.contains("Not read spec/link.md:"), "{stdout}");
 }
+
+// FR-049-AC-27: a commit with no `spec` entry has nothing unread, and one
+// whose `spec` leads nowhere names it.
+#[cfg(unix)]
+#[test]
+#[trace("FR-049-AC-27")]
+fn a_repository_with_no_spec_folder_has_nothing_unread() {
+    let dir = TempDir::new().expect("temporary repository");
+    let root = dir.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["config", "user.name", "Impact test"]);
+    git(
+        root,
+        &["config", "user.email", "impact-test@example.invalid"],
+    );
+    write(root, "manifest.yaml", module_manifest());
+    write(root, "README.md", "one\n");
+    commit(root);
+    write(root, "README.md", "two\n");
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["selection_complete"], true, "{report}");
+    assert_eq!(report["unread_documents"], Value::Null, "{report}");
+
+    std::os::unix::fs::symlink("nowhere", root.join("spec")).unwrap();
+    commit(root);
+    let (code, report) = gate(root);
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(report["unread_documents"][0]["path"], "spec", "{report}");
+}

@@ -29,8 +29,12 @@ A strict run can fail now that passed before: read the files it names.
   AC-10).
 - **A repeated frontmatter key was accepted without a word** (PLAT-2901, every
   release up to 0.59.0): the last value won. `parse`, `validate`, `coverage`,
-  `matrix` and `relations` name the key and both lines. `validate` exits 3 and
-  `--strict` exits 1 (FR-002-AC-6).
+  `matrix` and `relations` name the key and both lines. `validate` exits 3, with
+  or without `--strict`. `coverage`, `matrix` and `relations` exit 1 with
+  `--strict` (FR-002-AC-6, FR-004-AC-28).
+- **A criteria row that no count holds now fails `--strict`** in `coverage`,
+  `matrix` and `relations`, for example a row of a table whose id column has
+  another header (FR-017-AC-27, FR-026-AC-18, FR-030-AC-31).
 
 The engine move from `quire-rs` `80511330` to `fc22b71b` carries these, and its
 own change to how a trace marker binds: a marker counts from the syntax of its

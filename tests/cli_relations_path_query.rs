@@ -854,6 +854,18 @@ fn a_link_that_leads_nowhere_in_the_commit_is_named() {
     assert_names_unread(&rig, &request, "spec/loop");
 }
 
+// A dot in the name of a linked directory does not make it a file.
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-7")]
+fn a_linked_directory_outside_the_commit_is_named_with_a_dot_in_its_name() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    write(rig.temp.path(), "shared.v1/source.md", WHOLE);
+    link("../../shared.v1", &rig.source.join("spec/shared.v1"));
+    assert_names_unread(&rig, &pinned_now(&rig), "spec/shared.v1");
+}
+
 #[cfg(unix)]
 #[test]
 #[trace("FR-050-AC-7")]

@@ -138,24 +138,32 @@ fn stderr_writes(source: &str) -> Vec<&str> {
         "eprintln!",
         "dbg!",
         "io::stderr",
+        "stderr as ",
+        "/dev/stderr",
         "Stdio::inherit",
         ".print()",
     ];
+    // A call of `stderr` imported by name. A method of another type, and a
+    // longer name that ends the same way, are not one.
+    let calls_stderr = |line: &str| {
+        line.match_indices("stderr(").any(|(at, _)| {
+            !line[..at].ends_with(|c: char| c == '.' || c == '_' || c.is_alphanumeric())
+        })
+    };
     source
         .lines()
         .map(str::trim)
         .filter(|line| !line.starts_with("//"))
-        .filter(|line| WRITES.iter().any(|write| line.contains(write)))
+        .filter(|line| WRITES.iter().any(|write| line.contains(write)) || calls_stderr(line))
         .collect()
 }
 
-// NFR-005-M-1: every write to stderr in `src/` is a diagnostic record. The two
-// lines listed here are the whole of the exception: the argument-parsing print
-// that FR-006 permits, and the path query's `Diagnostic`, which is written to a
-// locked stream.
-#[trace("NFR-005-M-1")]
+// FR-006 permits free-form text on stderr only for argument-parsing errors, so
+// every line of `src/` that writes there is listed: that print, and the locked
+// stream the path query writes its structured diagnostic to. No criterion says
+// this, so the test carries no trace tag.
 #[test]
-fn tc_nfr005_every_stderr_write_in_src_is_a_diagnostic() {
+fn every_stderr_write_in_src_is_listed() {
     let permitted = [
         ("main.rs", "if error.print().is_err() {"),
         ("main.rs", "let mut stderr = std::io::stderr().lock();"),
@@ -185,9 +193,17 @@ fn tc_nfr005_every_stderr_write_in_src_is_a_diagnostic() {
         permitted.map(|(file, line)| (file.to_owned(), line.to_owned()))
     );
 
-    // The audit sees a write of the kind it is there to refuse.
+    // The audit sees the writes it is there to refuse.
+    let refused = "    eprintln!(\"x\");\n// eprintln!\n\
+                   use std::io::{stderr, Write};\n    writeln!(stderr(), \"x\")?;\n\
+                   use std::io::{stderr as err};\n    command.stderr(Stdio::piped());\n\
+                   error.use_stderr();\n";
     assert_eq!(
-        stderr_writes("    eprintln!(\"x\");\n// eprintln!\n"),
-        ["eprintln!(\"x\");"]
+        stderr_writes(refused),
+        [
+            "eprintln!(\"x\");",
+            "writeln!(stderr(), \"x\")?;",
+            "use std::io::{stderr as err};"
+        ]
     );
 }

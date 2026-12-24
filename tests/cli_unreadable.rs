@@ -474,10 +474,13 @@ fn relations_names_an_unread_document_and_strict_fails_on_it() {
 
 // A table whose id column has another header states a criterion that no count
 // holds.
-#[trace("FR-026-AC-18", "FR-030-AC-31")]
+#[trace("FR-017-AC-27", "FR-026-AC-18", "FR-030-AC-31")]
 #[test]
 fn strict_fails_on_a_criteria_row_that_is_in_no_count() {
+    const COVERAGE_OF_RULES: &[&str] =
+        &["coverage", "--scope", ".", "--module", "module", "--strict"];
     let dir = rule_corpus();
+    assert_passes(&run(dir.path(), COVERAGE_OF_RULES));
     assert_passes(&run(dir.path(), MATRIX));
     assert_passes(&run(dir.path(), RELATIONS));
     let rule = fs::read_to_string(dir.path().join("spec/R-001.md")).expect("read");
@@ -488,6 +491,11 @@ fn strict_fails_on_a_criteria_row_that_is_in_no_count() {
     );
     assert_fails_naming(&run(dir.path(), MATRIX), REPORT, &["in no count"]);
     assert_fails_naming(&run(dir.path(), RELATIONS), REPORT, &["in no count"]);
+    assert_fails_naming(
+        &run(dir.path(), COVERAGE_OF_RULES),
+        REPORT,
+        &["in no count"],
+    );
 }
 
 // A key that one mapping gives twice is named by each command that reads the
