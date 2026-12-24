@@ -15,12 +15,15 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use clap::Parser;
+use ix_cli_kit::streams::DiagnosticsFormat;
 use ix_trace_rs::implements;
 use quire_cli::safety;
 use quire_rs::grammar::{GrammarSeverityLevel, GrammarSeverityMap};
 use quire_rs::symbols::trace::SymbolGraph;
-use quire_rs::{compute_coverage, Registry, Spec};
+use quire_rs::symbols::{DiagnosticSeverity, SymbolDiagnostic};
+use quire_rs::{compute_coverage, FindingNextMove, Registry, Spec};
 
+use crate::commands::diagnostic_groups::{self, Entry};
 use crate::commands::{unread, Ctx};
 
 #[derive(Debug, Parser)]
@@ -58,6 +61,12 @@ pub struct Args {
     /// outside the pack's four — is rejected before any document is read.
     #[arg(long = "severity", value_name = "PACK:CHECK=LEVEL")]
     pub severity: Vec<String>,
+
+    /// Print every diagnostic on a line of its own. By default the human form
+    /// groups the diagnostics of one reason by file (FR-017-AC-29). JSON and
+    /// TSV output are the same either way.
+    #[arg(long)]
+    pub all_diagnostics: bool,
 }
 
 /// Where a coverage computation reads from: the scope and the module set.
@@ -135,6 +144,7 @@ pub enum OutputFormat {
 #[implements("FR-017-AC-9")]
 #[implements("FR-017-AC-19")]
 #[implements("FR-017-AC-27", "FR-007-AC-12")]
+#[implements("FR-017-AC-30")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let (scope, registry) = args.target.load(ctx)?;
     // FR-017-AC-13 (#53): layer `--severity` over the module-declared
@@ -147,7 +157,17 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     // and silently not project what the operator asked for.
     reject_unknown_pack_checks(&args.severity)?;
     let registry = super::validate::apply_severity_overrides(&registry, &args.severity)?;
-    let report = compute_report(ctx, &scope, &registry)?;
+    let format = match args.format {
+        Some(f) => f,
+        None if args.json => OutputFormat::Json,
+        None => OutputFormat::Human,
+    };
+    // Grouping is for a person: JSON diagnostics stay one record each.
+    let grouped = format == OutputFormat::Human
+        && ctx.diagnostics.format == DiagnosticsFormat::Human
+        && !args.all_diagnostics;
+    let mut collisions = Vec::new();
+    let report = compute_report(ctx, &scope, &registry, grouped.then_some(&mut collisions))?;
 
     // FR-017-AC-13 (#53): the coverage severity pack. Counts are captured on
     // the FULL computation, before projection — `--strict` and `error`
@@ -183,11 +203,6 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     unread::emit(ctx, &report.unread_documents, &report.unread_sources);
     let report = project_by_severity(ctx, report, &severity);
 
-    let format = match args.format {
-        Some(f) => f,
-        None if args.json => OutputFormat::Json,
-        None => OutputFormat::Human,
-    };
     match format {
         // Compact by default, indented under the global `--pretty`
         // (FR-008-AC-1, FR-017-AC-15): `to_json()` is unconditionally pretty
@@ -207,7 +222,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
             ix_cli_kit::json::encode(&quire_cli::engine::attach(&report), ctx.pretty)?
         ),
         OutputFormat::Tsv => primary!("{}", render_tsv(&report)),
-        OutputFormat::Human => emit_human(ctx, &report)?,
+        OutputFormat::Human => emit_human(ctx, &report, grouped, &collisions)?,
     }
 
     // An `error`-promoted kind fails the run even without --strict — the
@@ -259,11 +274,13 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 /// The one `CoverageReport` computation every coverage view renders: the
 /// traceability-model refusal, the two-roots split, the scoped symbol walk
 /// and the engine call. `coverage` and `matrix` are two views over this, never
-/// two computations.
+/// two computations. With `collisions`, symbol id collisions are handed back
+/// there for the caller to print.
 pub(super) fn compute_report(
     ctx: &Ctx,
     scope: &Path,
     registry: &Registry,
+    collisions: Option<&mut Vec<SymbolDiagnostic>>,
 ) -> anyhow::Result<quire_rs::CoverageReport> {
     // FR-050: the model is module data. Without it there is nothing to
     // reconcile against, and guessing would be exactly the agent-grep behaviour
@@ -271,7 +288,7 @@ pub(super) fn compute_report(
     // refusal (`super::require_traceability_model`) — checked and returned in
     // one call rather than checked here and re-derived with a second
     // `.expect()` below.
-    super::require_traceability_model(registry)?;
+    let model = super::require_traceability_model(registry)?;
 
     // Two roots, one scope (CR-045): the document walk is bounded to
     // `<scope>/spec`; the code walk covers `<scope>` minus the document
@@ -279,7 +296,7 @@ pub(super) fn compute_report(
     // report paths keep their `spec/` prefix and output is byte-identical
     // for a compliant repo.
     let spec = load_spec(scope)?;
-    compute_report_over(ctx, scope, registry, &spec)
+    compute_report_over_model(ctx, scope, registry, &spec, model, false, collisions)
 }
 
 /// Load the documents under `<scope>/spec`, with path-safety on the derived
@@ -324,7 +341,7 @@ pub(super) fn compute_report_over(
     spec: &Spec,
 ) -> anyhow::Result<quire_rs::CoverageReport> {
     let model = super::require_traceability_model(registry)?;
-    compute_report_over_model(ctx, scope, registry, spec, model, false)
+    compute_report_over_model(ctx, scope, registry, spec, model, false, None)
 }
 
 /// Matrix is the one view that can report required-relation load errors while
@@ -347,7 +364,7 @@ pub(super) fn compute_report_over_for_matrix(
     } else {
         super::require_traceability_model(registry)?
     };
-    compute_report_over_model(ctx, scope, registry, spec, model, true)
+    compute_report_over_model(ctx, scope, registry, spec, model, true, None)
 }
 
 #[implements("FR-026-AC-17", "FR-043-AC-27")]
@@ -358,6 +375,7 @@ fn compute_report_over_model(
     spec: &Spec,
     model: &quire_rs::traceability::TraceabilityModel,
     allow_dropped_required_relations: bool,
+    collisions: Option<&mut Vec<SymbolDiagnostic>>,
 ) -> anyhow::Result<quire_rs::CoverageReport> {
     // The exclusion is derived from the same constant the root is, rather
     // than a second literal `"spec"` that can drift from it
@@ -383,7 +401,18 @@ fn compute_report_over_model(
     // file used to be computed and dropped here — a walk that silently read
     // less than the operator declared. Stderr on every format: diagnostics
     // are the progress/finding stream, never part of the stdout payload.
-    super::emit_extraction_diagnostics(ctx, &extraction.diagnostics);
+    match collisions {
+        Some(held) => {
+            for diagnostic in &extraction.diagnostics {
+                if is_collision(diagnostic) {
+                    held.push(diagnostic.clone());
+                } else {
+                    super::emit_extraction_diagnostics(ctx, std::slice::from_ref(diagnostic));
+                }
+            }
+        }
+        None => super::emit_extraction_diagnostics(ctx, &extraction.diagnostics),
+    }
     let graph = quire_rs::symbols::trace::bind(&extraction, model);
 
     let report = if allow_dropped_required_relations {
@@ -392,6 +421,74 @@ fn compute_report_over_model(
         compute_coverage(spec, registry, &graph, scope)
     };
     report.map_err(|e| invalid_error!("{e}"))
+}
+
+/// The reason of a symbol id collision, which the engine writes at the head of
+/// the diagnostic's text.
+const COLLISION_REASON: &str = "symbol-id-collision";
+
+/// Whether an extraction diagnostic is a collision that grouping may hold back:
+/// a warning about a file that was read.
+fn is_collision(diagnostic: &SymbolDiagnostic) -> bool {
+    diagnostic.severity == DiagnosticSeverity::Warning
+        && diagnostic.unread.is_none()
+        && diagnostic.reason.starts_with(COLLISION_REASON)
+}
+
+/// The collisions and the report's diagnostics as the human form prints them:
+/// each with its severity, in the lines of [`diagnostic_groups::group`] when
+/// `grouped`.
+#[implements("FR-017-AC-29", "FR-017-AC-30")]
+fn emit_diagnostics(
+    ctx: &Ctx,
+    report: &quire_rs::CoverageReport,
+    grouped: bool,
+    collisions: &[SymbolDiagnostic],
+) {
+    let collisions: Vec<Entry<'_>> = collisions
+        .iter()
+        .map(|d| Entry {
+            reason: COLLISION_REASON,
+            path: Some(&d.path),
+            message: &d.reason,
+            line: format!("{}: {}", d.path, d.reason),
+            advice: None,
+        })
+        .collect();
+    // Held only when grouped, so this is empty otherwise.
+    for line in diagnostic_groups::group(&collisions) {
+        super::emit_source_diagnostic(ctx, DiagnosticSeverity::Warning, &line);
+    }
+    let entries: Vec<Entry<'_>> = report
+        .diagnostics
+        .iter()
+        .map(|d| {
+            let locus = match &d.path {
+                Some(path) => format!(" ({path})"),
+                None => String::new(),
+            };
+            Entry {
+                reason: &d.reason,
+                path: d.path.as_deref(),
+                message: &d.message,
+                line: format!("[{}] {}{locus}", d.reason, d.message),
+                advice: d.guidance.as_ref().map(|g| match &g.next_move {
+                    FindingNextMove::Remedy { remedy } => format!("remedy: {remedy}"),
+                    FindingNextMove::NextDiagnosticStep {
+                        next_diagnostic_step,
+                    } => format!("next step: {next_diagnostic_step}"),
+                }),
+            }
+        })
+        .collect();
+    let lines = if grouped {
+        diagnostic_groups::group(&entries)
+    } else {
+        entries.into_iter().map(|entry| entry.line).collect()
+    };
+    for line in lines {
+        ix_cli_kit::streams::Record::error("CoverageDiagnostic", &line).emit(ctx.diagnostics);
+    }
 }
 
 /// The four checks the `coverage` severity pack owns (FR-017-AC-13). The
@@ -746,7 +843,12 @@ fn metric_lines(report: &quire_rs::CoverageReport) -> Vec<String> {
 }
 
 #[implements("FR-006-AC-5")]
-fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()> {
+fn emit_human(
+    ctx: &Ctx,
+    report: &quire_rs::CoverageReport,
+    grouped: bool,
+    collisions: &[SymbolDiagnostic],
+) -> anyhow::Result<()> {
     // CR-012: the census goes to **stdout**. It is what a caller redirecting
     // with `>` came for, and it is not a diagnostic — `N/M rows backed
     // (P%)` rendered in error red was the whole of defect 2 in #59.
@@ -816,17 +918,7 @@ fn emit_human(ctx: &Ctx, report: &quire_rs::CoverageReport) -> anyhow::Result<()
     // `quire-cli` and every `no-symbol-bound` were invisible to anyone who ran
     // the command the normal way. Same field selection as the TSV row, so the
     // two surfaces cannot disagree about what a diagnostic says.
-    for d in &report.diagnostics {
-        let locus = match &d.path {
-            Some(path) => format!(" ({path})"),
-            None => String::new(),
-        };
-        ix_cli_kit::streams::Record::error(
-            "CoverageDiagnostic",
-            &format!("[{}] {}{locus}", d.reason, d.message),
-        )
-        .emit(ctx.diagnostics);
-    }
+    emit_diagnostics(ctx, report, grouped, collisions);
     // Suspicions keep their advisory framing (FR-064): a suspicion is a thing
     // that LOOKS wrong with the measurement that made it look wrong, and the
     // evidence is not decoration — one a reader cannot check in a glance is one

@@ -9,6 +9,21 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Grouped coverage diagnostics
+
+- The human form of `coverage` prints the diagnostics of one reason as one line
+  per file, then one line with the total and the remedy, and groups
+  `symbol-id-collision` the same way. `--all-diagnostics` prints a line each, as
+  before. JSON and TSV output, `--diagnostics-format json` and exit codes are
+  unchanged (FR-017-AC-29, AC-30).
+
+### Module manifests that are not files (quire-rs `423bdbee`)
+
+- A module in a search root whose `manifest.yaml` is a directory, a pipe, or a
+  link to a directory or to nothing was skipped. The command now fails and names
+  it (FR-004-AC-30).
+- A refused `$ref` under a module's schema base is quoted as the module wrote it.
+
 ### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
 
 - A module can declare a `syntax: c_macro` trace form, a macro mark above a C or
