@@ -22,6 +22,9 @@ relationships:
 > code raises and covered only a symbolic link. The refusal is a module load
 > failure from the engine (quire-rs FR-013-AC-24 to AC-28), and it covers every
 > form of schema reference that leaves the root.
+> A `frontmatter_schema_ref` into another module of the load is the engine's
+> exception (quire-rs FR-013-AC-32, AC-33). `schema` reads one module, and the
+> path query checks each module by itself, so both refuse it.
 > AC-9 covers the path query's own reader, which judged a path and then opened it
 > by name.
 
@@ -62,7 +65,7 @@ The check SHALL run **before** any file is opened.
 | FR-005-AC-1 | `quire validate doc.md --module ../escape` exits 2 with a diagnostic naming `--module` | Test |
 | FR-005-AC-2 | Withdrawn: a `..` segment in a positional document is no longer refused; see FR-005-AC-7 (id not reused). | Withdrawn |
 | FR-005-AC-3 | Withdrawn: `quire render` was removed; the `--out` rule is FR-005-AC-8 (id not reused). | Withdrawn |
-| FR-005-AC-4 | A schema reference in a `--module` manifest that is absolute, holds `..`, or ends outside the module root through a symbolic link is refused when the module loads: `schema` and `validate` fail, name the reference on stderr and print nothing of the outside file. A link that ends inside the root is read | Test |
+| FR-005-AC-4 | A schema reference in a `--module` manifest that is absolute, holds `..`, or ends outside the module root through a symbolic link is refused when the module loads: `schema` and `validate` fail, name the reference on stderr and print nothing of the outside file. A link that ends inside the root is read. One exception: `validate` reads a `frontmatter_schema_ref` that names a file inside another module given to the same command | Test |
 | FR-005-AC-5 | A positional `-` (stdin) is never subject to path-safety checks; it cannot escape the filesystem | Test |
 | FR-005-AC-6 | `quire trace --repo ORG/REPO=DIR --module ../escape` rejects the explicit module path before probing or reading `DIR/spec`, including when `DIR/spec` is absent. | Test |
 | FR-005-AC-7 | A positional document or `--content` holding `..` is read by `parse`, `lookup`, `edit`, `extract`, `validate`, `lint` and `properties` | Test |

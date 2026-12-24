@@ -9,6 +9,29 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Unread pages, trace markers and shared schemas (quire-rs `c013f2b9`)
+
+- A TypeScript call in a helper that is assigned to a name or an object
+  property, or in the constructor of an unnamed class, no longer backs the test
+  around it. Coverage can drop, and `matrix --strict` or `coverage --strict`
+  can fail where it passed: put the marker in the test body. 0.59.0 and earlier releases count
+  such a call. (minor)
+- A Python comment above the first statement of a class or block, or trailing a
+  decorator, is read as part of that declaration, so a marker there backs its
+  test. A comment above the first statement is not read by 0.54.3 through
+  0.59.0. A comment trailing a decorator is not read by 0.59.0 alone. (patch)
+- Where no module declares an `id_pattern`, a page without frontmatter such as
+  `ISO-9001.md` is no longer named as not read, so it no longer fails
+  `--strict`. 0.59.0 is affected. (patch)
+- The `trace-id-outside-marker` finding writes a comment marker with a bare id,
+  so the line it gives binds, and names the marker for an id on a function that
+  a `fuzz_target!` calls. 0.54.3 through 0.59.0 write a quoted id in a comment
+  marker, which binds nothing. (patch)
+- A `frontmatter_schema_ref` may name a file of another module of the same load,
+  such as `../<module>/schemas/shared.json`. 0.59.0 refuses the module. `schema`
+  reads one module and `relations --path-query` checks each module by itself, so
+  both still refuse such a reference. (patch)
+
 ### Tool evidence kit
 
 - Each release attaches the kit and its run record for each Linux target, beside
