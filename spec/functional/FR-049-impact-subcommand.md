@@ -123,8 +123,7 @@ the selected tests or building the analyzed project.
   whose ending is listed here, or a file without an ending that starts with
   `#!`. Endings are compared without case.
 - The endings of the source languages the engine does not read are `ipp`,
-  `inl`, `tpp`, `tcc`, `c++`, `cppm`, `cs`, `go`, `java`, `js`, `jsx`, `mjs`,
-  `cjs`, `mts`, `cts`, `pyi`, `pyw`, `pyx`, `rb`, `swift`, `kt`, `kts`,
+  `inl`, `tpp`, `tcc`, `c++`, `cppm`, `cs`, `go`, `java`, `pyi`, `pyw`, `pyx`, `rb`, `swift`, `kt`, `kts`,
   `scala`, `bash`, `zsh`, `ksh`, `csh`, `fish`, `ps1`, `psm1`, `bat`, `cmd`,
   `php`, `pl`, `pm`, `tcl`, `awk`, `lua`, `hs`, `ml`, `mli`, `ex`, `exs`,
   `erl`, `hrl`, `zig`, `nim`, `cr`, `d`, `m`, `mm`, `dart`, `jl`, `r`, `sql`,
@@ -227,7 +226,7 @@ the selected tests or building the analyzed project.
 | FR-049-AC-15 | A tree entry with a part that is not one plain path component on the running system (a backslash separates on Windows and is part of a name elsewhere), and two entries that would be one file in the snapshot, stop the command with an error that names them. | Test |
 | FR-049-AC-16 | An unchanged source file of a language that impact analysis covers, whose name or content is not UTF-8, is listed with its reason and `selection_complete` is false; it does not fail the command. An unchanged shell file that is not UTF-8 is listed only when it names an id that the selection looks up. | Test |
 | FR-049-AC-17 | A `--dependency-move` that names a crate folder of a repository reports the package of that folder and the changes of that folder only. | Test |
-| FR-049-AC-18 | Given changed code in Rust, TypeScript, Python, C or C++, the C and C++ headers included, that implements an exact id, `quire impact` selects the tests that verify this id in each of these languages, with `filter_kind` and `filter`. The human report names the runner of each filter, and says of a test without a filter that its whole file is to be run. A pattern that holds `*` is quoted there, a disabled GoogleTest test comes with the option that runs it, and a CppUTest test with the arguments of its program. The shipped build reads all five languages. | Test |
+| FR-049-AC-18 | Given changed code in Rust, TypeScript (JavaScript, `.mts` and `.cts` included), Python, C or C++, the C and C++ headers included, that implements an exact id, `quire impact` selects the tests that verify this id in each of these languages, with `filter_kind` and `filter`. The human report names the runner of each filter, and says of a test without a filter that its whole file is to be run. A pattern that holds `*` is quoted there, a disabled GoogleTest test comes with the option that runs it, and a CppUTest test with the arguments of its program. The shipped build reads all five languages. | Test |
 | FR-049-AC-19 | A changed TypeScript, Python, C or C++ file with a tag that names no requirement gives an `invalid_id` entry under `--check-tags` and a nonzero status under `--fail-on-tag-findings`; the same file with an existing id gives no entry and passes. | Test |
 | FR-049-AC-20 | With `--check-tags`, a changed source path that was not checked is listed in `tag_check.not_checked` (JSON) and on a `Tag check: not checked` line (human) with its reason, the human report does not say `no findings`, and `--fail-on-tag-findings` gives a nonzero status. This holds for a path that is not analysed, for a file read only in part, and for a file in whose language the model declares no form of a tag relation. | Test |
 | FR-049-AC-21 | With `--caller-depth`, the human report says of a changed symbol in a language other than Rust that its callers were not searched. | Test |

@@ -9,6 +9,18 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### JavaScript, `.mts` and `.cts` source (quire-rs `34619ce3`)
+
+- `coverage`, `trace`, `matrix` and `impact` read `.js`, `.jsx`, `.mjs`, `.cjs`,
+  `.mts` and `.cts` files as TypeScript (PLAT-1667). Tags in them now count, and
+  `impact` no longer lists a change to one as a language it does not cover.
+- Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not
+  read and is named as not read with the reason `source-kind-not-read`, so a
+  strict run over such a tree now fails.
+  A module `source_exclude` glob is the way out for `coverage`, `trace` and
+  `matrix`; `impact` does not apply it, so a changed minified file is still
+  listed as not analysed.
+
 ### Trace output identifies the traced content
 
 - Every claim record of `trace --json` carries `sha256`, the SHA-256 of the
