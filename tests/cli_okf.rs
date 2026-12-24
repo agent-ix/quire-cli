@@ -617,3 +617,30 @@ fn okf_vault_reads_the_scope_in_place_and_requires_okf() {
         .code(3)
         .stderr(predicate::str::contains("--okf"));
 }
+
+// FR-014-AC-11: a module's required trace target whose archetype no document
+// in the bundle has is not a finding when the bundle holds no requirement or
+// test document, so a finding-free bundle exits 0 under `--strict`.
+#[trace("FR-014-AC-11")]
+#[test]
+fn okf_strict_passes_a_bundle_without_requirement_documents() {
+    let module = bundle(&[(
+        "manifest.yaml",
+        "name: m\nmanifest_version: 1.0.0\nversion: 0.0.1\nartifact_types:\n\
+         - name: FR\n\
+         - name: note\n\
+         traceability:\n  trace_targets:\n  - name: acceptance-criterion\n\
+         \x20   archetype: FR\n    section: Acceptance Criteria\n\
+         \x20   id_column: ID\n",
+    )]);
+    let dir = bundle(&[("N-1.md", "---\nid: N-1\ntype: note\n---\n# N-1\nbody\n")]);
+    quire()
+        .arg("validate")
+        .arg("--okf")
+        .arg("--strict")
+        .arg(dir.path())
+        .arg("--module")
+        .arg(module.path())
+        .assert()
+        .success();
+}
