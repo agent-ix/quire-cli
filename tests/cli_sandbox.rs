@@ -167,7 +167,6 @@ fn a_schema_link_that_stays_inside_the_module_is_read() {
 #[trace("FR-005-AC-4")]
 #[cfg(unix)]
 #[test]
-#[ignore = "PLAT-2562: a schema reference with `..` leaves the module root"]
 fn a_schema_reference_with_dotdot_out_of_the_module_is_refused() {
     let dir = module_beside_a_secret();
     point_schema_ref_at(dir.path(), "../secret.json");
@@ -177,7 +176,6 @@ fn a_schema_reference_with_dotdot_out_of_the_module_is_refused() {
 #[trace("FR-005-AC-4")]
 #[cfg(unix)]
 #[test]
-#[ignore = "PLAT-2562: an absolute schema reference leaves the module root"]
 fn an_absolute_schema_reference_out_of_the_module_is_refused() {
     let dir = module_beside_a_secret();
     let outside = dir.path().join("secret.json");
@@ -189,7 +187,6 @@ fn an_absolute_schema_reference_out_of_the_module_is_refused() {
 #[trace("FR-005-AC-4")]
 #[cfg(unix)]
 #[test]
-#[ignore = "PLAT-2562: a symlink in the module leads out of its root"]
 fn a_symlink_out_of_the_module_is_refused() {
     let dir = module_beside_a_secret();
     let link = dir.path().join("mod").join(SCHEMA_REF);

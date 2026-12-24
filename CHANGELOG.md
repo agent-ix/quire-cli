@@ -9,6 +9,17 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Security
+
+- A module can no longer make `quire` read a file outside its own root: a
+  `frontmatter_schema_ref` that was absolute, held `..` or named a symbolic link
+  leading out was read, and `schema` printed it (PLAT-2562, FR-005-AC-4). The fix
+  is in the engine. `validate` and `properties` now say why the engine refused a
+  type at load, after "unknown type".
+- `relations --path-query` checked a module file's path and then opened it by
+  name. A file that became a link during the query was read wherever it pointed.
+  It is now opened through a handle on the module root (FR-005-AC-9).
+
 ### Input that was not read
 
 A strict run can fail now that passed before: read the files it names.

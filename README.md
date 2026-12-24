@@ -442,7 +442,9 @@ Path safety is part of the CLI contract:
 - A positional document and `--content` may hold `..`.
 - `--module` and `--out` reject `..`, and so do `--scope`, `--repo` roots, the
   `fix` directory, `check-lock` lock files, `--path-query` and `--lean-traces`.
-- Symlink escapes are rejected.
+- A module reads no file outside its own root. A schema reference that is
+  absolute or holds `..`, and a symbolic link that ends outside the root, are
+  refused. A link that stays inside is followed.
 - A positional `-` reads from stdin by design (path-safety-exempt).
 - The CLI opens no network connection itself; tests audit this with `strace`.
   One command reaches the network through another program: when `validate` finds
