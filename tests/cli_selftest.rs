@@ -548,7 +548,7 @@ mod runners {
         let output = install.run(&["--out", "run.json", "--kit", "kit.md"]);
         assert!(output.status.success(), "{output:?}");
         let kit = fs::read_to_string(install.dir.path().join("kit.md")).expect("kit");
-        let record = install.record("run.json");
+        let record = install.record();
         let version = env!("CARGO_PKG_VERSION");
         assert!(
             kit.starts_with(&format!("# Quire CLI {version} (engine ")),
