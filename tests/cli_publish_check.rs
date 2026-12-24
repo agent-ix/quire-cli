@@ -40,6 +40,7 @@ fn set(id: &str, text: TextRights) -> ClauseSet {
             obligated_actors: Vec::new(),
             approval_roles: Vec::new(),
             styles: BTreeMap::new(),
+            not_excludable: None,
             applicability: None,
             expected_outputs: Vec::new(),
         }],

@@ -1019,7 +1019,14 @@ fn it109_human_finding_lines_lead_with_the_row_id() {
     .expect("write matrix");
 
     let out = quire()
-        .args(["coverage", "--scope", &scope, "--module", &m])
+        .args([
+            "coverage",
+            "--scope",
+            &scope,
+            "--module",
+            &m,
+            "--all-diagnostics",
+        ])
         .output()
         .expect("run");
     assert_eq!(
@@ -1614,7 +1621,14 @@ fn it113_human_finding_locus_is_document_colon_line() {
     .expect("write matrix");
 
     let out = quire()
-        .args(["coverage", "--scope", &scope, "--module", &m])
+        .args([
+            "coverage",
+            "--scope",
+            &scope,
+            "--module",
+            &m,
+            "--all-diagnostics",
+        ])
         .output()
         .expect("run");
     assert_eq!(
@@ -1695,7 +1709,14 @@ fn it114_no_symbol_rows_render_in_the_human_census() {
     .expect("write matrix");
 
     let out = quire()
-        .args(["coverage", "--scope", &scope, "--module", &m])
+        .args([
+            "coverage",
+            "--scope",
+            &scope,
+            "--module",
+            &m,
+            "--all-diagnostics",
+        ])
         .output()
         .expect("run");
     assert_eq!(
@@ -2065,4 +2086,220 @@ fn it144_ignored_source_count_reaches_coverage_and_symbols_human_views() {
             "{command} with an ignore file: {with}"
         );
     }
+}
+
+/// Two files with ids in comments, three in `src/a.rs` and one in `src/b.rs`,
+/// and two symbol id collisions in `src/c.rs`.
+fn noisy_fixture() -> TempDir {
+    let dir = TempDir::new().expect("tempdir");
+    fs::create_dir_all(dir.path().join("m")).expect("mkdir m");
+    fs::write(dir.path().join("m/manifest.yaml"), self_ref_manifest()).expect("write manifest");
+    fs::create_dir_all(dir.path().join("spec")).expect("mkdir spec");
+    fs::write(
+        dir.path().join("spec/tests.md"),
+        "---\nid: TM-001\ntype: TestMatrix\n---\n# matrix\n\n\
+         ## Test Case Summary\n\n\
+         | Test ID | Traces To | Status |\n|---------|-----------|--------|\n\
+         | TC-001 | TC-001 | 🚧 |\n",
+    )
+    .expect("write matrix");
+    fs::create_dir_all(dir.path().join("src")).expect("mkdir src");
+    fs::write(
+        dir.path().join("src/a.rs"),
+        "/// Covers TC-001.\n#[test]\nfn one() {}\n\n\
+         /// Covers TC-001.\n#[test]\nfn two() {}\n\n\
+         /// Covers TC-001.\n#[test]\nfn three() {}\n",
+    )
+    .expect("write a");
+    fs::write(
+        dir.path().join("src/b.rs"),
+        "/// Covers TC-001.\n#[test]\nfn four() {}\n",
+    )
+    .expect("write b");
+    fs::write(
+        dir.path().join("src/c.rs"),
+        "#[cfg(unix)]\nfn rec() {}\n#[cfg(windows)]\nfn rec() {}\n\
+         #[cfg(unix)]\nfn put() {}\n#[cfg(windows)]\nfn put() {}\n",
+    )
+    .expect("write c");
+    dir
+}
+
+fn coverage_of(dir: &TempDir, global: &[&str], extra: &[&str]) -> std::process::Output {
+    quire()
+        .args(global)
+        .args(["coverage", "--scope"])
+        .arg(dir.path())
+        .arg("--module")
+        .arg(dir.path().join("m"))
+        .args(extra)
+        .output()
+        .expect("run coverage")
+}
+
+#[trace("FR-017-AC-29")]
+#[test]
+fn diagnostics_of_one_reason_are_grouped_by_file() {
+    let dir = noisy_fixture();
+    let out = coverage_of(&dir, &[], &[]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let of = |reason: &str| -> Vec<&str> { err.lines().filter(|l| l.contains(reason)).collect() };
+
+    let outside = of("trace-id-outside-marker");
+    assert_eq!(outside.len(), 3, "two files and a total: {err}");
+    assert!(
+        outside[0].contains("src/a.rs: 3 diagnostics, first: `TC-001`")
+            && outside[0].contains("`one`")
+            && !outside[0].contains("never binds"),
+        "{err}"
+    );
+    assert!(
+        outside[1].contains("src/b.rs: 1 diagnostic: `TC-001`"),
+        "{err}"
+    );
+    assert!(
+        outside[2].contains("total: 4 diagnostics in 2 file(s); remedy: "),
+        "{err}"
+    );
+    assert_eq!(err.matches("remedy: ").count(), 1, "{err}");
+    assert!(
+        outside[2].contains("for the first of them, a comment never binds; write `#[trace("),
+        "{err}"
+    );
+
+    let collisions = of("symbol-id-collision");
+    assert_eq!(collisions.len(), 2, "one file and a total: {err}");
+    assert!(
+        collisions[0].contains("src/c.rs: 2 diagnostics, first: 2 declarations of"),
+        "{err}"
+    );
+    assert!(
+        collisions[1].contains("total: 2 diagnostics in 1 file(s)"),
+        "{err}"
+    );
+}
+
+#[trace("FR-017-AC-30")]
+#[test]
+fn all_diagnostics_restores_a_line_each_and_machine_forms_do_not_group() {
+    let dir = noisy_fixture();
+    let all = coverage_of(&dir, &[], &["--all-diagnostics"]);
+    let err = String::from_utf8_lossy(&all.stderr);
+    let count = |reason: &str| err.lines().filter(|l| l.contains(reason)).count();
+    assert_eq!(count("trace-id-outside-marker"), 4, "{err}");
+    assert_eq!(count("never binds"), 4, "{err}");
+    assert_eq!(count("symbol-id-collision"), 2, "{err}");
+    assert!(!err.contains("total: "), "{err}");
+    assert_eq!(coverage_of(&dir, &[], &[]).status.code(), all.status.code());
+    assert_eq!(
+        coverage_of(&dir, &[], &["--strict"]).status.code(),
+        coverage_of(&dir, &[], &["--strict", "--all-diagnostics"])
+            .status
+            .code()
+    );
+
+    for (global, extra) in [
+        (&[][..], &["--json"][..]),
+        (&[][..], &["--format", "tsv"][..]),
+        (&["--diagnostics-format", "json"][..], &[][..]),
+    ] {
+        let plain = coverage_of(&dir, global, extra);
+        let mut with_flag = extra.to_vec();
+        with_flag.push("--all-diagnostics");
+        let flagged = coverage_of(&dir, global, &with_flag);
+        assert_eq!(plain.stdout, flagged.stdout, "{global:?} {extra:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&plain.stderr),
+            String::from_utf8_lossy(&flagged.stderr),
+            "{global:?} {extra:?}"
+        );
+        assert_eq!(plain.status.code(), flagged.status.code());
+        let stderr = String::from_utf8_lossy(&plain.stderr);
+        assert_eq!(
+            stderr
+                .lines()
+                .filter(|l| l.contains("symbol-id-collision"))
+                .count(),
+            2,
+            "{stderr}"
+        );
+    }
+}
+
+#[trace("FR-017-AC-31")]
+#[test]
+fn row_findings_are_grouped_by_kind_and_document() {
+    let dir = noisy_fixture();
+    // The self-referencing manifest plus two test types that mint no symbol.
+    let manifest = format!(
+        "{}{}",
+        self_ref_manifest(),
+        "  vocabularies:\n    test_type: [Test, Inspection, Analysis]\n  \
+         \x20 test_type_column: Type\n    no_source_symbol: [Inspection, Analysis]\n"
+    );
+    fs::write(dir.path().join("m/manifest.yaml"), manifest).expect("write manifest");
+    fs::write(
+        dir.path().join("spec/tests.md"),
+        "---\nid: TM-001\ntype: TestMatrix\n---\n# matrix\n\n\
+         ## Test Case Summary\n\n\
+         | Test ID | Type | Traces To | Status |\n|---------|------|-----------|--------|\n\
+         | TC-001 | Test | TC-001 | ✅ |\n\
+         | TC-002 | Test | TC-002 | ✅ nightly |\n\
+         | TC-003 | Test | TC-003 | 🚧 |\n\
+         | TC-004 | Inspection | TC-004 | 🚧 |\n\
+         | TC-005 | Analysis | TC-005 | 🚧 |\n\
+         | TC-006 | Test | TC-006 | 🟡 review-open |\n\
+         | TC-007 | Test | TC-007 | 🔵 waiting |\n",
+    )
+    .expect("write matrix");
+    fs::write(
+        dir.path().join("src/d.rs"),
+        "#[trace(\"TC-901\")]\n#[test]\nfn stray_one() {}\n\n\
+         #[trace(\"TC-902\")]\n#[test]\nfn stray_two() {}\n",
+    )
+    .expect("write d");
+
+    let grouped = coverage_of(&dir, &[], &[]);
+    let err = String::from_utf8_lossy(&grouped.stderr);
+    let count = |text: &str| err.lines().filter(|l| l.contains(text)).count();
+    assert_eq!(count("has no backing symbol"), 1, "{err}");
+    assert!(
+        err.contains("[unbacked-row] 7 findings, first: TC-001 (spec/tests.md:"),
+        "{err}"
+    );
+    assert!(
+        err.contains("[unbacked-row] total: 7 findings in 1 document(s)"),
+        "{err}"
+    );
+    // The contradicted rows stay reported, and their status text, which differs,
+    // does not divide them.
+    assert!(
+        err.contains("[status-lie] 2 findings, first: TC-001 (spec/tests.md:"),
+        "{err}"
+    );
+    assert_eq!(count("but is not backed"), 1, "{err}");
+    // Each authored status and test-type value is still named.
+    for value in [
+        "has status `🟡 review-open`",
+        "has status `🔵 waiting`",
+        "is verified by `Inspection`",
+        "is verified by `Analysis`",
+    ] {
+        assert_eq!(count(value), 1, "{value}: {err}");
+    }
+    assert!(
+        err.contains("[untracked-symbol] 2 findings, first: "),
+        "{err}"
+    );
+    assert_eq!(count("matches no declared row"), 1, "{err}");
+
+    let all = coverage_of(&dir, &[], &["--all-diagnostics"]);
+    let err = String::from_utf8_lossy(&all.stderr);
+    let count = |text: &str| err.lines().filter(|l| l.contains(text)).count();
+    assert_eq!(count("has no backing symbol"), 7, "{err}");
+    assert_eq!(count("but is not backed"), 2, "{err}");
+    assert_eq!(count("matches no declared row"), 2, "{err}");
+    assert!(!err.contains("findings"), "{err}");
+    assert_eq!(grouped.status.code(), all.status.code());
 }

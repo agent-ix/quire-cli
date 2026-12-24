@@ -1158,9 +1158,6 @@ pub(crate) fn archetype_from_frontmatter(text: &str) -> Option<String> {
     quire_rs::concept_type(&doc).map(str::to_string)
 }
 
-/// Surface a missing/unknown-`type` resolution failure in the same
-/// line-numbered shape as a `quire_rs::ValidationError` with reason
-/// `frontmatter`, so callers see one consistent diagnostic vocabulary.
 /// The message for a `type` no archetype is registered for. When the engine
 /// refused that archetype while loading the module, it says why.
 #[implements("FR-005-AC-4")]
@@ -1176,6 +1173,9 @@ pub(crate) fn unknown_type_message(registry: &Registry, name: &str) -> String {
     }
 }
 
+/// Surface a missing/unknown-`type` resolution failure in the same
+/// line-numbered shape as a `quire_rs::ValidationError` with reason
+/// `frontmatter`, so callers see one consistent diagnostic vocabulary.
 pub(crate) fn emit_frontmatter_failure(ctx: &Ctx, label: &str, message: &str) {
     let subject = format!("document frontmatter for {label}");
     let fields = ix_cli_kit::streams::DiagnosticFields {

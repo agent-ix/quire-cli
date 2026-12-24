@@ -249,7 +249,7 @@ from any other part of the same `CoverageReport`.
   `untagged` or `tagged-by-ignored-test`, or when the population is zero
   criteria (§B); it exits 0 only when there is **at
   least one** criterion and every one computes `qualified-record`, `tagged`, `retired`, or
-  `method-without-symbol`. `method-without-symbol` **never** fails `--strict`
+  `method-without-symbol`; an `inspection-record` criterion is not backed and fails (AC-19). `method-without-symbol` **never** fails `--strict`
   on its own, regardless of its binder count: FR-050-AC-49 defines it as the
   declared-method exemption (mirroring `coverage`'s `no_source_symbol`
   exemption, FR-050-AC-16) and wins over every other case — a criterion
@@ -303,6 +303,7 @@ non-strict zero-population and fully-tagged cases), 1 for every refusal above
 | FR-026-AC-16 | In every output format, `matrix` SHALL emit engine coverage diagnostics and unmatched annotation IDs on stderr with the authored file and line when available. A forbidden source-tag range retains its `range-in-trace-tag` explanation; an ID not read by the module's declared trace grammar is named with the symbol and guidance to write it in the declared marker form. These advisories do not alter the engine's bindings, stdout matrix payload, or strict verdict. Correct marker controls emit neither range nor unmatched-tag warnings. | Test |
 | FR-026-AC-17 | When `design_matrix` returns a dropped-relation error beside valid entries, JSON preserves the engine's `DesignMatrix` with unchanged `entries` and `errors` arrays; human prints `error: dropped relation <item> from module <module>: <reason>` before entries; Markdown preserves stdout shape and writes that exact human-readable line to stderr; TSV preserves stdout schema and writes `error\tdropped relation\t<item>\t<module>\t<reason>` on stderr with tabs, CRs and LFs in fields replaced by spaces; every format retains all valid entries and exits 1 with and without `--strict`. | Test |
 | FR-026-AC-18 | In every output format, `matrix` names on stderr each document and source file that the design matrix lists as not read. With `--strict` it exits 1 when there is one, or when a member's coverage report has a repeated frontmatter key or a criteria row that no count holds. Without `--strict` the exit status is unchanged. | Test |
+| FR-026-AC-19 | A criterion the engine computes `inspection-record` (quire-rs FR-050-AC-85) renders that status in Markdown, human, JSON and TSV. It is not backing: `--strict` exits 1 and names the count of such criteria, also when every other criterion passes. | Test |
 
 > **PLAT-1150 change note (2026-10-05):** At quire-driver `e7f6e89`, the
 > engine already records source ranges and IDs dropped after `and`, but matrix

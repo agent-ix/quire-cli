@@ -645,3 +645,43 @@ fn a_repeated_nested_key_is_shown_by_validate_and_matrix() {
         &["meta.note"],
     );
 }
+
+#[trace("FR-004-AC-31")]
+#[test]
+fn number_keys_of_one_value_are_a_repeated_key() {
+    let dir = case_corpus();
+    let path = dir.path().join("spec/tests.md");
+    let text_of_matrix = fs::read_to_string(&path).expect("read");
+    let edited = text_of_matrix.replacen("---\n", "---\n1: a\n1.0: b\n", 1);
+    fs::write(&path, edited).expect("write");
+    assert_fails_naming(
+        &run(
+            dir.path(),
+            &["validate", "--scope", ".", "spec/tests.md", "--module", "m"],
+        ),
+        INVALID,
+        &["is given twice"],
+    );
+    assert_fails_naming(&run(dir.path(), COVERAGE), REPORT, &["is given twice"]);
+}
+
+#[trace("FR-004-AC-31")]
+#[test]
+fn a_key_that_does_not_fit_its_tag_leaves_the_document_unread() {
+    let dir = case_corpus();
+    let path = dir.path().join("spec/tests.md");
+    let text_of_matrix = fs::read_to_string(&path).expect("read");
+    let edited = text_of_matrix.replacen("---\n", "---\n!!int x: 1\n", 1);
+    fs::write(&path, edited).expect("write");
+    assert_fails_naming(
+        &run(
+            dir.path(),
+            &["validate", "--scope", ".", "spec/tests.md", "--module", "m"],
+        ),
+        INVALID,
+        &["tests.md"],
+    );
+    assert_fails_naming(&run(dir.path(), COVERAGE), REPORT, &["tests.md"]);
+    let lenient = &COVERAGE[..COVERAGE.len() - 1];
+    assert_passes_naming(&run(dir.path(), lenient), "tests.md");
+}

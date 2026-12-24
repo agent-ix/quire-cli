@@ -41,6 +41,7 @@ pub mod check_lock;
 pub mod clauses;
 pub mod corpus_input;
 pub mod coverage;
+mod diagnostic_groups;
 pub mod edit;
 pub mod export;
 pub mod extract;
@@ -437,10 +438,17 @@ fn semantic_metadata(module_root: &Path) -> Option<ModuleSemanticMetadata> {
     })
 }
 
+/// Load the one module at `module`. A manifest the engine cannot read is a
+/// failed module load, the same as a module that yields nothing.
+#[implements("FR-004-AC-29")]
 pub fn load_module_registry(ctx: &Ctx, module: &Path) -> anyhow::Result<Registry> {
-    let registry = Registry::load_module(module)
-        .map_err(failure::invalid)
-        .context("loading module registry")?;
+    let registry = Registry::load_module(module).map_err(|error| {
+        let context = match error {
+            quire_rs::QuireError::ManifestError { .. } => "module load failed",
+            _ => "loading module registry",
+        };
+        failure::invalid(error).context(context)
+    })?;
     emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
     if registry.module_names().count() == 0 {
         if let Some(f) = registry.failures().first() {
