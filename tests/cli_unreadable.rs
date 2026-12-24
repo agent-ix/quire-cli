@@ -685,3 +685,17 @@ fn a_key_that_does_not_fit_its_tag_leaves_the_document_unread() {
     let lenient = &COVERAGE[..COVERAGE.len() - 1];
     assert_passes_naming(&run(dir.path(), lenient), "tests.md");
 }
+
+// With no `id_pattern` in any module, the loaded documents say which id kinds
+// count, so a page named after a standard is not a lost document.
+#[trace("FR-017-AC-27")]
+#[test]
+fn coverage_strict_passes_a_page_named_after_a_standard() {
+    let dir = case_corpus();
+    write(dir.path(), "spec/ISO-9001.md", "# ISO-9001\n");
+    let output = run(dir.path(), COVERAGE);
+    assert_passes(&output);
+    assert!(!text(&output).contains("ISO-9001"), "{}", text(&output));
+    write(dir.path(), "spec/TM-002.md", "# TM-002\n");
+    assert_fails_naming(&run(dir.path(), COVERAGE), REPORT, &["TM-002.md"]);
+}

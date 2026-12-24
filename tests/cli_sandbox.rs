@@ -245,3 +245,40 @@ fn a_module_path_behind_a_folder_without_permission_exits_2() {
     assert_eq!(out.status.code(), Some(2), "{stderr}");
     assert!(stderr.contains("module"), "{stderr}");
 }
+
+// A `frontmatter_schema_ref` may name a file of another module of the same
+// load, and only then.
+#[trace("FR-005-AC-4")]
+#[cfg(unix)]
+#[test]
+fn a_frontmatter_schema_of_another_loaded_module_is_used() {
+    let dir = module_beside_a_secret();
+    let shared = dir.path().join("shared");
+    std::fs::create_dir_all(shared.join("schemas")).unwrap();
+    std::fs::write(
+        shared.join("manifest.yaml"),
+        "name: shared\nversion: 0.1.0\n",
+    )
+    .unwrap();
+    std::fs::write(
+        shared.join("schemas/front.json"),
+        r#"{"type": "object", "required": ["owner"]}"#,
+    )
+    .unwrap();
+    point_schema_ref_at(dir.path(), "../shared/schemas/front.json");
+    let validate = |modules: &[&std::path::Path]| {
+        let mut command = quire();
+        command.arg("validate").arg(validate_doc("valid-fr.md"));
+        for module in modules {
+            command.arg("--module").arg(module);
+        }
+        command.assert()
+    };
+
+    validate(&[&dir.path().join("mod"), &shared])
+        .code(3)
+        .stderr(predicate::str::contains("owner"));
+    validate(&[&dir.path().join("mod")])
+        .failure()
+        .stderr(predicate::str::contains("leaves the module root"));
+}
