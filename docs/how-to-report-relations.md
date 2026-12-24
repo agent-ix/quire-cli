@@ -44,6 +44,10 @@ Install Quire CLI 0.53.5 and make `quire` available on `PATH`. Run the example f
 
    The full report is written before strict mode exits 1 for an incomplete result.
 
+## Path reports and module content
+
+A `quire relations --path-query` report names each member's commit and the policy id and version. It does not identify the content of the loaded modules. Two reports with the same commits and policy version can differ because a module changed. When you compare reports, load the modules from the same revision of their repository.
+
 ## Result
 
 Each row reports relation coverage and test verification separately. A row can be `covered` while its linked documents remain `not-tracked` by tests.

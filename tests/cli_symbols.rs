@@ -13,6 +13,7 @@ mod common;
 
 use ix_trace_rs::trace;
 use std::fs;
+use std::path::Path;
 
 use tempfile::TempDir;
 
@@ -313,5 +314,54 @@ fn every_form_prints_each_diagnostic_of_the_report() {
                 "{path}: {reason} is missing: {stderr}"
             );
         }
+    }
+}
+
+// The command analyses nothing itself: what it prints is the table the engine
+// builds over the same tree, with and without bound ids. A second scanner in
+// the CLI would differ from it in a symbol, a kind, a count or a diagnostic.
+#[trace("FR-019-CON-1")]
+#[test]
+fn the_report_is_the_engines_table_unchanged() {
+    let dir = TempDir::new().expect("tempdir");
+    let module = module(&dir);
+    let scope = tree(&dir);
+    fs::write(
+        dir.path().join("src/more.py"),
+        "class TestThing:\n    def test_one(self):\n        pass\n\ndef helper():\n    pass\n",
+    )
+    .expect("write python");
+    fs::write(
+        dir.path().join("src/more.ts"),
+        "it('does a thing', () => {});\nfunction helper() {}\n",
+    )
+    .expect("write typescript");
+    fs::write(dir.path().join("src/unread.rs"), [0xff, 0xfe, 0x00]).expect("write bytes");
+
+    let root = Path::new(&scope).canonicalize().expect("scope");
+    let registry = quire_rs::Registry::load_module_set(&[Path::new(&module)]).expect("registry");
+    let model = registry.traceability().expect("traceability model");
+    let extraction =
+        quire_rs::symbols::extract_tree_scoped(&root, &[Path::new("spec")], &model.source_exclude);
+    let graph = quire_rs::symbols::trace::bind(&extraction, model);
+
+    for (arguments, bound) in [
+        (vec!["symbols", "--scope", &scope, "--json"], None),
+        (
+            vec!["symbols", "--scope", &scope, "--module", &module, "--json"],
+            Some(&graph),
+        ),
+    ] {
+        let expected = quire_rs::build_symbol_table(&extraction, bound);
+        assert!(!expected.symbols.is_empty() && !expected.diagnostics.is_empty());
+        let out = run(&arguments);
+        assert_eq!(out.code, Some(0), "{}", out.stderr);
+        let mut printed: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
+        assert!(printed
+            .as_object_mut()
+            .expect("an object")
+            .remove("engine")
+            .is_some());
+        assert_eq!(printed, serde_json::to_value(&expected).expect("encode"));
     }
 }

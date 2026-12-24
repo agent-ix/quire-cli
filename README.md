@@ -477,6 +477,7 @@ registry check; this repository carries no npm packaging code. Set the version
 in `Cargo.toml`, refresh the lock with `cargo update --workspace`, commit, and
 dispatch the workflow with `publish` left false for a dry run first. Each built
 binary is checked with `quire-dist verify-binary --version X.Y.Z --binary <path>`.
+[Release quire-cli](docs/how-to-release.md) lists the records a release keeps.
 
 ## Spec And Plan
 

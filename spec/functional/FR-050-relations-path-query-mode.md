@@ -82,6 +82,15 @@ quire relations --path-query <FILE|-> --module <PATH> [--module <PATH>]...
 - Source paths in a report are repository-relative. A report contains no
   current timestamp, temporary pathname or local checkout root.
 
+A report identifies its documents by commit and its policy by id and version.
+It does not identify the content of the modules it was computed with: two
+reports with equal member revisions, request and policy version can differ when
+module content changed, and neither report shows it. The `quire.path-report/v1`
+object is closed by quire-rs
+[FR-103](ix://agent-ix/quire-rs/spec/functional/FR-103), so the CLI adds no
+member to it. A consumer that compares reports must keep the module content
+fixed itself.
+
 ## Behavior
 
 The CLI SHALL use the existing corpus loading and path safety rules
