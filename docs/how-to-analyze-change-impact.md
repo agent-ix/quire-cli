@@ -9,7 +9,9 @@ Use `quire impact` to see which tests and related implementations may be affecte
 
 ## Languages it reads
 
-Impact analysis reads Rust, TypeScript, JavaScript, Python, C#, Java, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
+Impact analysis reads Rust, TypeScript, JavaScript, Python, C#, Java, Go, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Caller following (`--caller-depth`) reads Rust and Go only, and dependency moves read Rust only.
+
+A `.go` file with a syntax error anywhere is not read, and neither are Go 1.26 `new(value)` and Go 1.27 generic methods, which the grammar does not know: a changed one is listed as not analysed. A Go file that the `go` command ignores (under `vendor`, `testdata` or a name that starts with `_`) is not read either.
 
 A `.java` file with a syntax error anywhere is not read: a changed one is listed as not analysed, and `selection_complete` is false. Valid Java 25 with a statement before `super(...)` is also not read: it is reported as a syntax error, and `coverage --strict` exits 1. A module `source_exclude` glob takes such a file out of `coverage`, `trace` and `matrix`, but `impact` does not apply the glob.
 
@@ -49,7 +51,10 @@ HEAD=$(git -C "$REPO" rev-parse HEAD)
    | `cpputest_arguments` | the CppUTest program, as its arguments |
    | `dotnet_test_filter` | `dotnet test --filter <filter>`; it can match more tests |
    | `java_method` | `mvn test -Dtest='<filter>'` of Maven Surefire; with Gradle, `gradle test --tests '<filter>'` with `.` in place of `#` |
-   | `inexpressible` | no `filter` is given: run the whole file. Unity tests are of this kind, and so are Java tests of an abstract class or an interface |
+   | `go_test` | `go test <filter>`, run at the repository root; the filter is already quoted for a shell. Put your own flags after it: `go` requires `-C` to be first |
+   | `inexpressible` | no `filter` is given. For a Unity test, and for a Java test of an abstract class or an interface, run the whole file. A Go test that no `go test` argument can run is of this kind too: `not_runnable` says why, and running its file as it is does not run it |
+
+   A Go filter names the package and the test, with `-C` for a module below the root or in a repository with several modules, `-tags` for a build constraint, and `-bench` for a benchmark, for example `-C tools ./gauge -run '^TestRead$'`.
 
    A Java filter is `<package>.<class>#<method>`, with `$` before the name of a nested class, so keep the quotes. For `plant.PumpTest#starts`:
 

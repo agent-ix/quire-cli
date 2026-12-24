@@ -92,8 +92,11 @@ the selected tests or building the analyzed project.
 - The CLI SHALL NOT assign a numeric extraction-confidence score.
 - The CLI SHALL name in the human report each language in which changed files were
   analysed, with their number, or say that there is none.
-- When the engine reports that a selected test has no filter, the CLI SHALL say in
-  the human report to run the whole file of the test.
+- When the engine reports that a selected test has no filter and gives no
+  `not_runnable` reason, the CLI SHALL say in the human report to run the whole file
+  of the test.
+- When the engine gives a `not_runnable` reason for a selected test, the CLI SHALL say
+  in the human report that the test is not runnable as given, with that reason.
 - When a selected GoogleTest test is disabled, the CLI SHALL name in the human report
   the option with which its program runs it.
 - When the engine reports a test tag that it did not read, the CLI SHALL give in the
@@ -123,7 +126,7 @@ the selected tests or building the analyzed project.
   whose ending is listed here, or a file without an ending that starts with
   `#!`. Endings are compared without case.
 - The endings of the source languages the engine does not read are `ipp`,
-  `inl`, `tpp`, `tcc`, `c++`, `cppm`, `go`, `pyi`, `pyw`, `pyx`, `rb`, `swift`, `kt`, `kts`,
+  `inl`, `tpp`, `tcc`, `c++`, `cppm`, `pyi`, `pyw`, `pyx`, `rb`, `swift`, `kt`, `kts`,
   `scala`, `bash`, `zsh`, `ksh`, `csh`, `fish`, `ps1`, `psm1`, `bat`, `cmd`,
   `php`, `pl`, `pm`, `tcl`, `awk`, `lua`, `hs`, `ml`, `mli`, `ex`, `exs`,
   `erl`, `hrl`, `zig`, `nim`, `cr`, `d`, `m`, `mm`, `dart`, `jl`, `r`, `sql`,
@@ -226,16 +229,18 @@ the selected tests or building the analyzed project.
 | FR-049-AC-15 | A tree entry with a part that is not one plain path component on the running system (a backslash separates on Windows and is part of a name elsewhere), and two entries that would be one file in the snapshot, stop the command with an error that names them. | Test |
 | FR-049-AC-16 | An unchanged source file of a language that impact analysis covers, whose name or content is not UTF-8, is listed with its reason and `selection_complete` is false; it does not fail the command. An unchanged shell file that is not UTF-8 is listed only when it names an id that the selection looks up. | Test |
 | FR-049-AC-17 | A `--dependency-move` that names a crate folder of a repository reports the package of that folder and the changes of that folder only. | Test |
-| FR-049-AC-18 | Given changed code in Rust, TypeScript (JavaScript, `.mts` and `.cts` included), Python, C#, Java, C or C++, the C and C++ headers included, that implements an exact id, `quire impact` selects the tests that verify this id in each of these languages, with `filter_kind` and `filter`. The human report names the runner of each filter, and says of a test without a filter that its whole file is to be run. A pattern that holds `*` is quoted there, a disabled GoogleTest test comes with the option that runs it, a CppUTest test with the arguments of its program, a C# test with `dotnet test --filter` before its filter, and a Java test with the Maven Surefire option `-Dtest` holding its filter, quoted. The shipped build reads all seven languages. A changed Java file that is not read whole is listed as not analysed and `selection_complete` is false. | Test |
-| FR-049-AC-19 | A changed TypeScript, Python, C#, Java, C or C++ file with a tag that names no requirement gives an `invalid_id` entry under `--check-tags` and a nonzero status under `--fail-on-tag-findings`; the same file with an existing id gives no entry and passes. | Test |
+| FR-049-AC-18 | Given changed code in Rust, TypeScript (JavaScript, `.mts` and `.cts` included), Python, C#, Java, Go, C or C++, the C and C++ headers included, that implements an exact id, `quire impact` selects the tests that verify this id in each of these languages, with `filter_kind` and `filter`. The human report names the runner of each filter, and says of a test that has no filter and no `not_runnable` reason that its whole file is to be run. A pattern that holds `*` is quoted there, a disabled GoogleTest test comes with the option that runs it, a CppUTest test with the arguments of its program, a C# test with `dotnet test --filter` before its filter, a Java test with the Maven Surefire option `-Dtest` holding its filter, quoted, and a Go test with `go test` before its filter. The shipped build reads all eight languages. A changed Java file that is not read whole is listed as not analysed and `selection_complete` is false. | Test |
+| FR-049-AC-19 | A changed TypeScript, Python, C#, Java, Go, C or C++ file with a tag that names no requirement gives an `invalid_id` entry under `--check-tags` and a nonzero status under `--fail-on-tag-findings`; the same file with an existing id gives no entry and passes. | Test |
 | FR-049-AC-20 | With `--check-tags`, a changed source path that was not checked is listed in `tag_check.not_checked` (JSON) and on a `Tag check: not checked` line (human) with its reason, the human report does not say `no findings`, and `--fail-on-tag-findings` gives a nonzero status. This holds for a path that is not analysed, for a file read only in part, and for a file in whose language the model declares no form of a tag relation. | Test |
-| FR-049-AC-21 | With `--caller-depth`, the human report says of a changed symbol in a language other than Rust that its callers were not searched. | Test |
+| FR-049-AC-21 | With `--caller-depth`, the human report says of a changed symbol in a language other than Rust and Go that its callers were not searched. | Test |
 | FR-049-AC-22 | A changed local source file in a language other than Rust makes each `--dependency-move` unresolved, and a changed upstream source file in such a language is listed in the `not_analysed` of its move. | Test |
 | FR-049-AC-23 | Two edits in one file, with an unlinked function or a blank line between them, give no changed symbol, unmapped change or tag finding for what is between them. An empty file that is added, and a file of which only the mode changed, leave the selection complete. A symbol without a link that changed in two places gives one `missing_link` entry. | Test |
 | FR-049-AC-24 | An unchanged test whose tag for a looked-up id was not read, a language without a declared `verifies` form in which the head revision holds tests, and an unchanged source file in a language that impact analysis does not cover, a script without an ending and a `bats`, `robot` or `feature` file included, that names a looked-up id each make `selection_complete` false and are named in the human report, the first with its id, path, line and symbol. The file is also in `not_analysed`. An unchanged data file that names the id is not named. None of them is in `tag_check` or fails `--fail-on-tag-findings`. | Test |
 | FR-049-AC-25 | A changed line of a fixture outside every test selects the tests found to run it, with a `shared_test_code` reason. For a fixture of a Python class the report also has a `shared_test_code_changed` finding, `selection_complete` is false, the human report says once to run the whole suite, `tag_check` has no entry and `--fail-on-tag-findings` passes. A hook of a TypeScript `describe` block that shows all its tests leaves the selection complete. A changed constant in a C++ namespace is an unmapped change on its own line and `selection_complete` is false. | Test |
 | FR-049-AC-26 | A change that only deletes lines, after which the head file is read only in part, is listed as not checked and fails `--fail-on-tag-findings`. | Test |
 | FR-049-AC-27 | `impact` reads the head revision's `spec/` tree by the rules of FR-050-AC-7 to FR-050-AC-9. Each document and directory that was not read is listed in `unread_documents` and on a `Not read` line, `selection_complete` is false, and `--fail-on-tag-findings` exits 1. A head revision with no `spec` entry has an empty specification: nothing is listed for it. | Test |
+| FR-049-AC-28 | A selected Go test (quire-rs [FR-099](ix://agent-ix/quire-rs/FR-099)) has the filter kind `go_test`, and `go test <filter>`, run at the repository root, runs it. The revision snapshots hold every `go.mod` file of the repository, so that a test of a module below the root gets `-C` with that module, and a call into another package of the same module is followed with `--caller-depth`. | Test |
+| FR-049-AC-29 | A selected Go test that no `go test` argument can run has no filter. The JSON report gives the reason of the engine in `not_runnable`, and the human report says of the test that it is not runnable as given, with that reason. | Test |
 
 ## Dependencies
 

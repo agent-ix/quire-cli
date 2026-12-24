@@ -202,7 +202,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
                     "Selected test {}#{} ({}) reasons={:?}\n",
                     test.path,
                     test.name,
-                    impact_coverage::runner_filter(&test.filter),
+                    impact_coverage::runner_filter(&test.filter, test.not_runnable.as_deref()),
                     test.reasons
                 );
             }
