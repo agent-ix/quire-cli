@@ -54,3 +54,35 @@ pub(crate) fn rust_files(
     files.sort();
     Ok(files)
 }
+
+/// The Rust files that lie in the repository root itself, the build scripts,
+/// without following symlinks.
+pub(crate) fn root_rust_files(repository: &Path) -> Result<Vec<PathBuf>> {
+    let entries = fs::read_dir(repository).map_err(|source| Error::ReadDirectory {
+        path: repository.to_path_buf(),
+        source,
+    })?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|source| Error::ReadDirectoryEntry {
+            path: repository.to_path_buf(),
+            source,
+        })?;
+        let path = entry.path();
+        if path.extension().and_then(OsStr::to_str) != Some("rs") {
+            continue;
+        }
+        let file_type = entry.file_type().map_err(|source| Error::InspectPath {
+            path: path.clone(),
+            source,
+        })?;
+        if file_type.is_symlink() {
+            return Err(Error::SymlinkSource { path });
+        }
+        if file_type.is_file() {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
