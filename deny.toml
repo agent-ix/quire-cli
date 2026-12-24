@@ -15,8 +15,7 @@ allow = [
 # workspace-wide license allow-list.
 exceptions = [
     { allow = ["MIT-0"], crate = "borrow-or-share" },
-    # `cap-std` (the confining open of a module's files) uses `winx` on Windows,
-    # under Apache-2.0 with the LLVM exception: permissive.
+    # `cap-std`, which the engine opens module files with, uses `winx` on Windows.
     { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "winx" },
 ]
 confidence-threshold = 0.9

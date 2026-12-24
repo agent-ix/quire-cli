@@ -20,20 +20,6 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   name. A file that became a link during the query was read wherever it pointed.
   It is now opened through a handle on the module root (FR-005-AC-9).
 
-### C, C++ and Ada source
-
-The engine move from `quire-rs` `fc22b71b` to `f997a612` carries these.
-
-- **A tree that holds an `.ads` or `.adb` file is now refused.** This build has no
-  Ada adapter, so `coverage`, `matrix` and `relations` exit 3 and `trace --id`
-  exits 4, each naming `ada`. Before, those files were passed over without a word
-  and the counts left them out (FR-017-AC-28). A module that excludes them with
-  `traceability.source_exclude` gets the old result back.
-- A C or C++ file with a macro name in a class head, alone in a class body or
-  among a function's specifiers is now read. Such a file was not read, or lost the
-  class, so `coverage`, `matrix`, `relations`, `trace` and `symbols` numbers can go
-  up, and a `--strict` run that failed on it can pass.
-
 ### Input that was not read
 
 A strict run can fail now that passed before: read the files it names.
@@ -68,6 +54,15 @@ binds), so coverage and matrix numbers can change.
 
 ### Added
 
+- `symbols`, `coverage`, `trace`, `matrix`, `relations` and `assurance` read Ada and
+  SPARK sources (`.ads`, `.adb`) and the tags in the comment block above a declaration,
+  under a module that declares `ada` tag forms (PLAT-2672, FR-017). An Ada file that is
+  not read whole is named as unread. `impact` does not analyse Ada and lists a changed
+  Ada file as `uncovered_language`.
+- The engine moves to quire-rs `f997a612`, which also reads C and C++ files that have a
+  macro name in a class head, in a class body or among the specifiers of a declaration,
+  so coverage and matrix numbers for those trees can change, and refuses a module
+  reference that leaves the module root (PLAT-2562).
 - The `quire selftest --run` record carries `expectedTests`, every test the
   binary ships, also when `--case` picks some (PLAT-2719, FR-047).
 - `quire impact` analyses TypeScript (`.ts`, `.tsx`), Python (`.py`), C and C++ as
