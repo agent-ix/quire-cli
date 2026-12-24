@@ -447,7 +447,9 @@ Path safety is part of the CLI contract:
   `fix` directory, `check-lock` lock files, `--path-query` and `--lean-traces`.
 - A module reads no file outside its own root. A schema reference that is
   absolute or holds `..`, and a symbolic link that ends outside the root, are
-  refused. A link that stays inside is followed.
+  refused. A link that stays inside is followed. One exception: `validate` reads
+  a `frontmatter_schema_ref` of the form `../<module>/file` that names a file
+  inside another module given to the same command.
 - A positional `-` reads from stdin by design (path-safety-exempt).
 - The CLI opens no network connection itself; tests audit this with `strace`.
   One command reaches the network through another program: when `validate` finds
