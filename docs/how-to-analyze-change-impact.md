@@ -9,7 +9,7 @@ Use `quire impact` to see which tests and related implementations may be affecte
 
 ## Languages it reads
 
-Impact analysis reads Rust, TypeScript, JavaScript, Python, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
+Impact analysis reads Rust, TypeScript, JavaScript, Python, C#, C and C++, headers included. A changed function in one language selects the tests in the others that verify the same requirement id. Source in another language, shell for example, is listed as not analysed. Ada and SPARK (`.ads`, `.adb`) are among them: `coverage`, `trace` and `matrix` read their tags, but a changed Ada file is listed with the status `uncovered_language` and selects no tests. Two parts read Rust only: caller following (`--caller-depth`) and dependency moves.
 
 Minified JavaScript (`*.min.js`, or a line longer than 50,000 bytes) is not read. A module `source_exclude` glob takes such a file out of `coverage`, `trace` and `matrix`, but `impact` does not apply the glob: a changed minified file is still listed as not analysed.
 
@@ -45,6 +45,7 @@ HEAD=$(git -C "$REPO" rev-parse HEAD)
    | `google_test_name` | `--gtest_filter='<filter>'` of the GoogleTest program; for a parameterized or typed test it holds `*` and can match more tests |
    | `disabled_google_test_name` | the same, with `--gtest_also_run_disabled_tests` |
    | `cpputest_arguments` | the CppUTest program, as its arguments |
+   | `dotnet_test_filter` | `dotnet test --filter <filter>`; it can match more tests |
    | `inexpressible` | no `filter` is given: run the whole file. Unity tests are of this kind |
 
    Each test has its `reasons`: it changed itself (`direct_test_change`), it verifies an id that changed code implements (`implemented_id`), it runs a fixture, suite or hook that changed (`shared_test_code`), or it was reached through callers (`caller_following`).
