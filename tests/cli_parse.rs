@@ -78,3 +78,21 @@ fn it_019_parse_output_is_valid_json_roundtrip() {
     let v2: serde_json::Value = serde_json::from_str(&re_encoded).unwrap();
     assert_eq!(v, v2);
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn a_wrong_frontmatter_id_fails_the_parse_check() {
+    common::fault_check::require_failure(
+        "it_002_parse_emits_quire_document_json",
+        r#"left: String("FR-999")"#,
+        &common::fault_check::altered_output("parse", "FR-001", "FR-999"),
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_parse");
+}

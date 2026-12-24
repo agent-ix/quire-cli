@@ -524,6 +524,99 @@ mod runners {
             );
         }
     }
+
+    /// The rows of the kit's function table.
+    const FUNCTIONS: [&str; 8] = [
+        "Self-test and version",
+        "Parse",
+        "Lookup",
+        "Edit and fix",
+        "Validation",
+        "OKF bundle validation",
+        "Coverage and matrix",
+        "Symbols and trace",
+    ];
+
+    fn row(function: &str, result: &str) -> String {
+        format!("| {function} | {result} |")
+    }
+
+    #[trace("FR-053-AC-1")]
+    #[test]
+    fn a_run_with_every_test_passing_writes_a_kit_with_each_function_passed() {
+        let install = Install::with_body(PASS);
+        let output = install.run(&["--out", "run.json", "--kit", "kit.md"]);
+        assert!(output.status.success(), "{output:?}");
+        let kit = fs::read_to_string(install.dir.path().join("kit.md")).expect("kit");
+        let record = install.record();
+        let version = env!("CARGO_PKG_VERSION");
+        assert!(
+            kit.starts_with(&format!("# Quire CLI {version} (engine ")),
+            "{kit}"
+        );
+        for function in FUNCTIONS {
+            assert!(kit.contains(&row(function, "pass")), "{function}: {kit}");
+        }
+        for (_, test) in configured() {
+            assert!(kit.contains(&format!("| `{test}` |")), "{test} is absent");
+        }
+        assert!(kit.contains(record["timestamp"].as_str().expect("timestamp")));
+        assert!(kit.contains("| Run record | run.json |"));
+        assert!(kit.contains("`selftest-tests.txt` at the release tag"));
+        assert_eq!(
+            ix_cli_kit::evidence_kit::wording_findings(&kit),
+            Vec::<String>::new()
+        );
+    }
+
+    #[trace("FR-053-AC-2")]
+    #[test]
+    fn a_failed_test_marks_only_its_function_as_failed() {
+        let failing = "it_002_parse_emits_quire_document_json";
+        let install = Install::with_body(&format!(
+            "if [ \"$2\" = {failing} ]; then echo 'test result: FAILED. 0 passed; 1 failed;'; \
+             exit 101; fi\n{PASS}"
+        ));
+        let output = install.run(&["--out", "run.json", "--kit", "kit.md"]);
+        assert!(!output.status.success(), "{output:?}");
+        let kit = fs::read_to_string(install.dir.path().join("kit.md")).expect("kit");
+        for function in FUNCTIONS {
+            let result = if function == "Parse" { "fail" } else { "pass" };
+            assert!(kit.contains(&row(function, result)), "{function}: {kit}");
+        }
+    }
+
+    #[trace("FR-053-AC-3")]
+    #[test]
+    fn a_kit_path_that_is_taken_refuses_the_run_and_keeps_the_file() {
+        let marker = tempfile::tempdir().expect("temporary directory");
+        let started = marker.path().join("started");
+        let install = Install::with_body(&format!("touch '{}'", started.display()));
+        let kept = install.dir.path().join("kept.md");
+        fs::write(&kept, "kept").expect("file");
+        for kit in ["kept.md", "run.json"] {
+            let output = install.run(&["--out", "run.json", "--kit", kit]);
+            assert_eq!(output.status.code(), Some(3), "{kit}: {output:?}");
+            assert!(String::from_utf8_lossy(&output.stderr).contains("name a new file"));
+            assert!(!install.dir.path().join("run.json").exists(), "{kit}");
+            assert!(!started.exists(), "{kit}: a test started");
+        }
+        assert_eq!(fs::read_to_string(&kept).expect("file"), "kept");
+    }
+
+    #[trace("FR-053-AC-4")]
+    #[test]
+    fn a_kit_that_cannot_be_written_fails_the_command_and_the_record_stays() {
+        let install = Install::with_body(PASS);
+        fs::write(install.dir.path().join("file"), "").expect("file");
+        let output = install.run(&["--out", "run.json", "--kit", "file/kit.md"]);
+        assert!(!output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("writing the tool evidence kit"),
+            "{output:?}"
+        );
+        assert!(install.dir.path().join("run.json").is_file());
+    }
 }
 
 #[cfg(not(selftest_runner))]
@@ -628,4 +721,23 @@ fn validation_embedding_preserves_nested_documents_and_path_order() {
             "];\n",
         )
     );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn a_list_that_drops_tests_fails_the_self_test_check() {
+    common::fault_check::require_failure(
+        "list_prints_the_configured_normal_suite_tests",
+        r#"left: "list_prints_the_configured_normal_suite_tests\nunknown_case_is_rejected_before_a_result_file_is_created\n""#,
+        r#"[ "$1 $2" = "selftest --list" ] || exec "$REAL" "$@"
+"$REAL" "$@" | head -n 2"#,
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_selftest");
 }

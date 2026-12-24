@@ -365,3 +365,10 @@ fn the_report_is_the_engines_table_unchanged() {
         assert_eq!(printed, serde_json::to_value(&expected).expect("encode"));
     }
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_symbols");
+}

@@ -4,6 +4,7 @@
 //! that produced an output is the provenance, and the lockfile records what
 //! Cargo actually linked.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 mod build_documents;
@@ -72,6 +73,10 @@ fn configure_selftest(manifest_dir: &Path) {
     })
     .unwrap_or_else(|error| panic!("{}: {error}", list.display()));
 
+    let criteria = tests
+        .iter()
+        .flat_map(|test| test.criteria.iter().cloned())
+        .collect();
     let mut generated = String::from("const SELF_TEST_CASES: &[SelfTestCase] = &[\n");
     for test in tests {
         generated.push_str(&format!(
@@ -82,6 +87,25 @@ fn configure_selftest(manifest_dir: &Path) {
     generated.push_str("];\n");
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out_dir.join("selftest_cases.rs"), generated).expect("writing self-test table");
+    embed_statements(manifest_dir, &out_dir, criteria);
+}
+
+/// Embed the statement of each traced criterion, which the tool evidence kit
+/// prints (FR-053).
+fn embed_statements(manifest_dir: &Path, out_dir: &Path, criteria: BTreeSet<String>) {
+    let spec = manifest_dir.join("spec");
+    for directory in ["functional", "non-functional"] {
+        println!("cargo:rerun-if-changed={}", spec.join(directory).display());
+    }
+    let statements = ix_cli_kit::evidence_kit::criterion_statements(&spec, &criteria)
+        .unwrap_or_else(|error| panic!("criterion statements: {error}"));
+    let mut generated = String::from("const CRITERION_STATEMENTS: &[(&str, &str)] = &[\n");
+    for (id, statement) in &statements {
+        generated.push_str(&format!("    ({id:?}, {statement:?}),\n"));
+    }
+    generated.push_str("];\n");
+    std::fs::write(out_dir.join("criterion_statements.rs"), generated)
+        .expect("writing criterion statements");
 }
 
 /// The `version` of the last `[[package]]` named `quire-rs`.

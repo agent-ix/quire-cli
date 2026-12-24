@@ -183,3 +183,21 @@ fn lookup_rejects_multiple_selectors_as_argv_error() {
         .code(3)
         .stderr(predicate::str::contains("cannot be used with"));
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-5")]
+#[test]
+fn a_wrong_section_fails_the_lookup_check() {
+    common::fault_check::require_failure(
+        "lookup_by_block_id_returns_stable_block",
+        r#"left: String("9. Behavior")"#,
+        &common::fault_check::altered_output("lookup", "1. Behavior", "9. Behavior"),
+    );
+}
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_lookup");
+}

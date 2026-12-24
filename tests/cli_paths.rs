@@ -112,6 +112,11 @@ fn every_module_and_out_argument_refuses_a_parent_directory() {
         assert_eq!(code, Some(2), "{args}: {stderr}");
         assert!(stderr.contains("PathTraversal"), "{args}: {stderr}");
     }
+    let (code, stderr) = work.run("selftest --run --out run.json --kit ../kit.md", None);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("PathTraversal"), "{stderr}");
+    assert!(stderr.contains("--kit"), "{stderr}");
+    assert!(!stderr.contains("--out"), "{stderr}");
     assert_eq!(fs::read_dir(work.path()).expect("directory").count(), 0);
 }
 

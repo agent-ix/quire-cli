@@ -492,3 +492,10 @@ fn strict_fails_on_a_contradicted_status_when_no_unbacked_row_counts() {
     assert!(String::from_utf8_lossy(&strict.stderr)
         .contains("0 unbacked row(s) and 1 contradicted status(es)"));
 }
+
+#[cfg(unix)]
+#[trace("FR-053-AC-6")]
+#[test]
+fn every_shipped_test_fails_against_a_silent_program() {
+    common::fault_check::require_silent_programs_fail("cli_coverage_strict");
+}
