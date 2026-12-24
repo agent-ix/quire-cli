@@ -126,8 +126,9 @@ out of discovery. If no bounded scope can be inferred (for example, stdin or
 paths spanning repository boundaries), the current directory remains the
 default. Relative document paths still resolve from the current directory
 unless `--scope` was explicit. An explicit
-`--scope` always takes precedence. If the scope itself contains
-`manifest.yaml`, it is loaded as one exact module; otherwise
+`--scope` always takes precedence. If the scope itself holds an entry named
+`manifest.yaml`, whatever that entry is, it is loaded as one exact module
+(AC-29); otherwise
 Quire loads module search roots from the scope, `--scope/.ix/modules`, the
 `IX_FILAMENT_MODULES_PATH` / `IX_SCHEMA_PATH` env vars, and the default install
 root `~/.ix/filament/modules`. If that search yields **zero** modules, `validate`
@@ -207,6 +208,7 @@ silently ignored the flag.
 | FR-004-AC-26 | When one of two explicit `--module` roots has a missing or unloadable manifest, `validate` reports its manifest path and load reason on stderr in either argument order, including in JSON diagnostics. The reason and path match the failure reported when that root is supplied alone. The mixed run still validates documents with the successfully loaded root and uses the resulting validation exit status. The failing root supplied alone exits **3**. | Test |
 | FR-004-AC-27 | When a module with a `semantic` block marks a data-schema member `x-quire-property-field-reference` (quire-rs [FR-069](ix://agent-ix/quire-rs/FR-069)), `validate` exits **3** with `semantic.record-invalid` naming the member when its value names no `## Properties` row, and, for the value `"list"`, when the named row holds no list; a record whose marked members name suitable rows exits **0**. A mark with any other value refuses the archetype at load: `validate` exits non-zero and reports `semantic.invalid-value`. | Test |
 | FR-004-AC-28 | A repeated frontmatter key fails `validate` and `validate --okf` with exit **3**, naming the file, the key and its lines. With `--strict`, a file or directory that the project glossary scan or the bundle walk cannot read is named and fails the run, with exit **2** for no read permission and **3** otherwise. | Test |
+| FR-004-AC-29 | A scope that holds an entry named `manifest.yaml` is that one module, whatever the entry is or ends at. Where the entry is a directory, a pipe, or a link to a directory or to nothing, `validate`, and `coverage` and `properties`, which resolve the scope's module the same way, exit **3** with `module load failed` naming the scope's `manifest.yaml` on stderr and empty stdout; the scope is not passed over in favour of discovered modules | Test |
 
 ## Dependencies
 
