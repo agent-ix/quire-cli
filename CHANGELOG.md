@@ -43,6 +43,15 @@ binds), so coverage and matrix numbers can change.
 
 ### Added
 
+- `symbols`, `coverage`, `trace`, `matrix`, `relations` and `assurance` read Ada and
+  SPARK sources (`.ads`, `.adb`) and the tags in the comment block above a declaration,
+  under a module that declares `ada` tag forms (PLAT-2672, FR-017). An Ada file that is
+  not read whole is named as unread. `impact` does not analyse Ada and lists a changed
+  Ada file as `uncovered_language`.
+- The engine moves to quire-rs `f997a612`, which also reads C and C++ files that have a
+  macro name in a class head, in a class body or among the specifiers of a declaration,
+  so coverage and matrix numbers for those trees can change, and refuses a module
+  reference that leaves the module root (PLAT-2562).
 - The `quire selftest --run` record carries `expectedTests`, every test the
   binary ships, also when `--case` picks some (PLAT-2719, FR-047).
 - `quire impact` analyses TypeScript (`.ts`, `.tsx`), Python (`.py`), C and C++ as
