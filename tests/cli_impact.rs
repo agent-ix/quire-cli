@@ -1951,7 +1951,7 @@ fn it_impact_selects_the_tests_of_every_covered_language() {
         ),
         (
             "src/Lamp.cs",
-            "public static class Lamp\n{\n    [Implements(\"FR-900-AC-1\")]\n    public static int Level() => V;\n}\n",
+            "[Implements(\"FR-900-AC-1\")]\npublic static class Lamp\n{\n    [Implements(\"FR-900-AC-1\")]\n    public static int Level() => V;\n}\n",
         ),
     ];
     for (path, source) in implementations {
