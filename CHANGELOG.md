@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Records without requirement documents, and Float32 and Float64 (quire-rs `a6e0e774`)
+
+- `validate` and `coverage` no longer report `archetype-matches-nothing` for a
+  corpus that holds no requirement or test document, so `validate --okf --strict`
+  over such records exits 0 (PLAT-3039). An archetype that no loaded module
+  declares is still reported.
+- `Float32` and `Float64` are kernel scalar types and take a unit (PLAT-3040).
+
 ### C# source (quire-rs `f2f2a7da`)
 
 - `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.cs` files and the
