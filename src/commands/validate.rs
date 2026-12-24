@@ -25,7 +25,9 @@ use glob::glob;
 use ix_trace_rs::implements;
 use quire_cli::io;
 use quire_cli::safety;
-use quire_rs::{BundlePosture, BundleReport, Registry, ValidationReason, ValidationResult};
+use quire_rs::{
+    BundlePosture, BundleReport, Diagnostic, Registry, ValidationReason, ValidationResult,
+};
 
 use super::Ctx;
 
@@ -269,7 +271,10 @@ pub(crate) fn run_with(ctx: &Ctx, args: Args, source: Source<'_>) -> anyhow::Res
     // and compose the combined (module ∪ project) lexicon the EARS grammar
     // check consumes for every validated file. Empty when the repo has none.
     // Scans only glossary-bearing docs — never a full-corpus parse.
-    let project_terms = quire_rs::glossary_terms_from_path(&scope);
+    let (project_terms, scan) =
+        quire_rs::corpus::glossary::glossary_terms_from_path_with_diagnostics(&scope);
+    // FR-004-AC-28: a file the scan cannot read is named, and fails --strict.
+    let unread = name_unread(ctx, &scan);
     let lexicon = registry.lexicon_with(&project_terms);
     let bundle_package = match committed {
         Some(_) => None,
@@ -395,6 +400,9 @@ pub(crate) fn run_with(ctx: &Ctx, args: Args, source: Source<'_>) -> anyhow::Res
         emit_property_summary(ctx, criteria_seen, criteria_extractable, criteria_candidate)?;
     }
 
+    if args.strict {
+        fail_on_unread(&unread)?;
+    }
     if failures > 0 {
         invalid_request!("{failures} document(s) failed structural validation");
     }
@@ -517,6 +525,7 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
     };
     let mut errors = 0usize;
     let mut warnings = 0usize;
+    let mut unread = Vec::new();
     for (document_root, reference_root) in roots {
         let document_root =
             safety::validate_document_dir("bundle", &document_root.display().to_string())
@@ -536,9 +545,10 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
         surface_bundle(ctx, &report);
         errors += report.errors.len();
         warnings += report.warnings.len();
+        unread.extend(unread_paths(spec.diagnostics()));
     }
 
-    okf_verdict(args, errors, warnings)
+    okf_verdict(args, errors, warnings, &unread)
 }
 
 /// `validate --okf --repo` (quire-rs FR-085): every member's documents are
@@ -554,7 +564,12 @@ fn run_okf_corpus(ctx: &Ctx, args: &Args, registry: &Registry) -> anyhow::Result
     let report = quire_rs::validate_corpus(&corpus.spec, registry, posture, &corpus.root_pairs())
         .map_err(|e| invalid_error!("{e}"))?;
     surface_bundle(ctx, &report);
-    okf_verdict(args, report.errors.len(), report.warnings.len())
+    okf_verdict(
+        args,
+        report.errors.len(),
+        report.warnings.len(),
+        &unread_paths(corpus.spec.diagnostics()),
+    )
 }
 
 /// How `--okf` reads its bundles: as vaults under `--vault`.
@@ -567,7 +582,15 @@ fn layout_of(args: &Args) -> super::corpus_input::Layout {
 }
 
 /// The OKF exit verdict: any error fails; under `--strict` any warning does.
-fn okf_verdict(args: &Args, errors: usize, warnings: usize) -> anyhow::Result<()> {
+fn okf_verdict(
+    args: &Args,
+    errors: usize,
+    warnings: usize,
+    unread: &[PathBuf],
+) -> anyhow::Result<()> {
+    if args.strict {
+        fail_on_unread(unread)?;
+    }
     if errors > 0 {
         invalid_request!("{errors} OKF bundle validation error(s)");
     }
@@ -575,6 +598,57 @@ fn okf_verdict(args: &Args, errors: usize, warnings: usize) -> anyhow::Result<()
         invalid_request!("{warnings} OKF bundle warning(s) (--strict)");
     }
     Ok(())
+}
+
+/// The files and directories that a load or a scan could not read.
+#[implements("FR-004-AC-28", "FR-007-AC-12")]
+fn unread_paths(diagnostics: &[Diagnostic]) -> Vec<PathBuf> {
+    diagnostics
+        .iter()
+        .filter_map(|diagnostic| match diagnostic {
+            Diagnostic::DocumentUnreadable { path, .. }
+            | Diagnostic::SearchPathUnreadable { path, .. }
+            | Diagnostic::DocumentWithoutFrontmatter {
+                path,
+                malformed: true,
+                ..
+            } => Some(path.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Name on stderr each input of the glossary scan that was not read.
+#[implements("FR-004-AC-28")]
+fn name_unread(ctx: &Ctx, diagnostics: &[Diagnostic]) -> Vec<PathBuf> {
+    let unread = unread_paths(diagnostics);
+    for path in &unread {
+        let message = format!("not read: {}", path.display());
+        ix_cli_kit::streams::Record::warning("UnreadInput", &message).emit(ctx.diagnostics);
+    }
+    unread
+}
+
+/// The strict verdict on unread input: a refusal when a permission kept one
+/// from being read, else an invalid request (FR-007-AC-12).
+#[implements("FR-004-AC-28", "FR-007-AC-12")]
+fn fail_on_unread(unread: &[PathBuf]) -> anyhow::Result<()> {
+    if unread.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<_> = unread
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    let names = names.join(", ");
+    let is_refused = |path: &PathBuf| {
+        std::fs::File::open(path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+    };
+    if unread.iter().any(is_refused) {
+        policy_refusal!("no permission to read: {names} (--strict)");
+    }
+    invalid_request!("not read: {names} (--strict)");
 }
 
 /// Surface a [`BundleReport`] on stderr: warnings first (non-fatal),

@@ -21,7 +21,7 @@ use quire_rs::grammar::{GrammarSeverityLevel, GrammarSeverityMap};
 use quire_rs::symbols::trace::SymbolGraph;
 use quire_rs::{compute_coverage, Registry, Spec};
 
-use crate::commands::Ctx;
+use crate::commands::{unread, Ctx};
 
 #[derive(Debug, Parser)]
 pub struct Args {
@@ -134,6 +134,7 @@ pub enum OutputFormat {
 #[implements("FR-026-AC-7")]
 #[implements("FR-017-AC-9")]
 #[implements("FR-017-AC-19")]
+#[implements("FR-017-AC-27", "FR-007-AC-12")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let (scope, registry) = args.target.load(ctx)?;
     // FR-017-AC-13 (#53): layer `--severity` over the module-declared
@@ -177,6 +178,9 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         .collect();
     unread_measurements.sort();
     unread_measurements.dedup();
+    // FR-017-AC-27: judged on the full computation, like the gates above.
+    let left_out = unread::left_out(&report);
+    unread::emit(ctx, &report.unread_documents, &report.unread_sources);
     let report = project_by_severity(ctx, report, &severity);
 
     let format = match args.format {
@@ -219,6 +223,12 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     }
 
     if args.strict {
+        if !left_out.is_empty() {
+            partial_report!(
+                "coverage left input out: {} (--strict)",
+                unread::describe(&left_out)
+            );
+        }
         if !unread_measurements.is_empty() {
             partial_report!(
                 "coverage could not evaluate its declared input: {} (--strict)",

@@ -7,6 +7,7 @@ use std::process::Command;
 use anyhow::{anyhow, Context, Result};
 use clap::Parser;
 use ix_trace_rs::implements;
+use quire_rs::corpus::walk::load_documents;
 use quire_rs::impact::{
     self, DependencyMoveInput, FileChange, ImpactInput, LineRange, SourceSnapshot,
 };
@@ -21,7 +22,7 @@ use crate::commands::impact_coverage;
 use crate::commands::impact_dependency;
 use crate::commands::impact_snapshot::{self, NotAnalysed, Revision};
 use crate::commands::impact_tags::{self, is_tag_finding};
-use crate::commands::Ctx;
+use crate::commands::{pinned_corpus, Ctx};
 
 #[derive(Debug, Parser)]
 pub struct Args {
@@ -71,6 +72,7 @@ enum Format {
 #[implements("FR-049-AC-13")]
 #[implements("FR-049-AC-18", "FR-049-AC-19", "FR-049-AC-20", "FR-049-AC-22")]
 #[implements("FR-049-AC-23", "FR-049-AC-24", "FR-049-AC-25", "FR-049-AC-26")]
+#[implements("FR-049-AC-27")]
 pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     let repo = std::fs::canonicalize(&args.repo)
         .with_context(|| format!("opening repository {}", args.repo.display()))
@@ -111,7 +113,9 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     let registry = super::coverage::load_registry_for(ctx, &[], head_tree)
         .context("loading head revision traceability model")?;
     let model = super::require_traceability_model(&registry)?;
-    let spec = Spec::from_path(&head_tree.join("spec"));
+    let (spec, spec_base) = head_spec(&repo, &head_id, &head_revision)?;
+    // FR-049-AC-27: what the specification of the head revision leaves unread.
+    let unread = spec.unread_documents(Some(&registry), &[&spec_base]);
     let available = available_spec_ids(&spec);
     let unavailable = unavailable_spec_ids(&spec);
     let mut report = impact::analyze(ImpactInput {
@@ -128,7 +132,7 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
     not_analysed.extend(unread_neighbours);
     not_analysed.sort_by(|a, b| a.path.cmp(&b.path));
     let has_gaps = not_analysed.iter().any(|gap| gap.incomplete);
-    report.selection_complete &= !has_gaps;
+    report.selection_complete &= !has_gaps && unread.is_empty();
     let tag_findings = report.findings.iter().any(is_tag_finding);
     let tag_check = args
         .check_tags
@@ -149,6 +153,9 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
             let mut value = serde_json::to_value(&report)?;
             if let Some(object) = value.as_object_mut() {
                 object.insert("not_analysed".into(), serde_json::to_value(&not_analysed)?);
+                if !unread.is_empty() {
+                    object.insert("unread_documents".into(), serde_json::to_value(&unread)?);
+                }
                 if let Some(v) = object.remove("caller_searches") {
                     object.insert("caller_search".into(), v);
                 }
@@ -223,6 +230,9 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
             for NotAnalysed { path, reason, .. } in &not_analysed {
                 primary_line!("Not analysed {path}: {reason}\n");
             }
+            for entry in &unread {
+                primary_line!("Not read {}: {}\n", entry.path, entry.message);
+            }
             for unmapped in &report.unmapped_changes {
                 primary_line!(
                     "Unmapped {} {:?} lines {}-{}\n",
@@ -249,21 +259,49 @@ pub fn run(ctx: &Ctx, args: Args) -> Result<()> {
         if tag_check.is_some_and(|check| !check.not_checked.is_empty()) {
             partial_report!("requirement links were not checked in some changed source");
         }
+        if !unread.is_empty() {
+            partial_report!("some of the head revision's specification was not read");
+        }
     }
     Ok(())
 }
 
+/// The specification of the head revision, and the directory its paths are
+/// relative to. A `spec/` folder is read from the commit's objects by the rules
+/// of the path query, so that no ignore rule hides a tracked document and each
+/// link and submodule is named. A commit with no `spec` entry has no
+/// specification, so nothing in it is unread. The written-out tree covers a
+/// `spec` that is a link or a submodule.
+#[implements("FR-049-AC-27")]
+fn head_spec(repo: &Path, head_id: &str, head: &Revision) -> Result<(Spec, PathBuf)> {
+    if head.has_folder("spec") {
+        let common = repo.join(git(repo, &["rev-parse", "--git-common-dir"])?);
+        if let Some(pinned) = pinned_corpus::load_from(&common, "head", head_id)? {
+            return Ok((Spec::from_repo(pinned.load), PathBuf::new()));
+        }
+    } else if !head.has_entry("spec") {
+        let nothing = Spec::from_repo(load_documents(Vec::new()));
+        return Ok((nothing, PathBuf::new()));
+    }
+    let root = head.root();
+    Ok((Spec::from_path(&root.join("spec")), root))
+}
+
 #[implements("FR-049-AC-5")]
 fn unavailable_spec_ids(spec: &Spec) -> BTreeSet<String> {
+    let stem = |path: &Path| path.file_stem()?.to_str().map(str::to_owned);
     spec.diagnostics()
         .iter()
-        .filter_map(|diagnostic| match diagnostic {
-            Diagnostic::DocumentUnreadable { path, .. }
-            | Diagnostic::DocumentWithoutFrontmatter { path, .. } => {
-                path.file_stem()?.to_str().map(str::to_owned)
-            }
-            _ => None,
+        .flat_map(|diagnostic| match diagnostic {
+            // The file name, and the id the document states when the engine
+            // found one.
+            Diagnostic::DocumentWithoutFrontmatter {
+                path, stated_id, ..
+            } => [stem(path), stated_id.clone()],
+            Diagnostic::DocumentUnreadable { path, .. } => [stem(path), None],
+            _ => [None, None],
         })
+        .flatten()
         .collect()
 }
 

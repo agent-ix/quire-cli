@@ -733,7 +733,7 @@ fn conflicts_name_path_query_and_the_other_mode() {
 #[trace("FR-050-AC-6")]
 fn selected_commit_controls_paths_and_worktree_is_untouched() {
     let rig = Rig::new();
-    write(&rig.source, "spec/source.md", SEED);
+    fs::remove_file(rig.source.join("spec/source.md")).unwrap();
     write(&rig.source, "spec/tracked-but-ignored.md", SOURCE);
     write(&rig.source, ".gitignore", "/spec/tracked-but-ignored.md\n");
     write(&rig.source, "spec/.hidden.md", SOURCE);
@@ -752,14 +752,176 @@ fn selected_commit_controls_paths_and_worktree_is_untouched() {
     );
     request["members"][0]["revision"] = json!(next);
     let next_report = report(&rig.run(&request, &["--json"]), 0);
-    assert_eq!(next_report["paths"], json!([]));
-    assert_eq!(next_report["status"], "complete");
+    // The hidden and the template documents are outside the corpus; the ignore
+    // rule does not apply to the tracked one.
+    assert_eq!(
+        witness_documents(&next_report),
+        ["spec/tracked-but-ignored.md", "spec/tracked-but-ignored.md"]
+    );
     assert_eq!(head, fs::read(rig.source.join(".git/HEAD")).unwrap());
     assert_eq!(index, fs::read(rig.source.join(".git/index")).unwrap());
     assert_eq!(
         porcelain,
         git(&rig.source, &["status", "--porcelain"], None)
     );
+}
+
+/// The document that holds the reference of each path.
+fn witness_documents(report: &Value) -> Vec<&str> {
+    report["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|witness| witness["hops"][0]["occurrence"]["path"].as_str().unwrap())
+        .collect()
+}
+
+/// One reference and nothing that is dangling, so a strict run over it passes.
+const WHOLE: &str = "---\nid: READER\ntype: node\ntitle: Reader\nrelationships:\n  \
+                     - type: reads\n    target: ix://test/destination/DATASET\n---\n";
+
+/// The request that pins the source member as its work tree now stands.
+fn pinned_now(rig: &Rig) -> Value {
+    let pin = commit(&rig.source, Some(&rig.source_revision));
+    let mut request = rig.request();
+    request["members"][0]["revision"] = json!(pin);
+    request
+}
+
+/// Requires a strict run to fail on a report that names `path` as not read.
+fn assert_names_unread(rig: &Rig, request: &Value, path: &str) {
+    let value = report(&rig.run(request, &["--json", "--strict"]), 1);
+    assert_eq!(value["status"], "partial", "{value}");
+    assert_eq!(value["members"][1]["coverage"], "partial", "{value}");
+    assert!(
+        value["gaps"].as_array().unwrap().iter().any(|gap| {
+            gap["code"] == "partial_source"
+                && gap["repo"] == "test/source"
+                && gap["reference"] == path
+        }),
+        "{path} is not named: {value}"
+    );
+}
+
+/// Requires a strict run to pass with the one path that `document` holds.
+fn assert_reads(rig: &Rig, request: &Value, document: &str) {
+    let value = report(&rig.run(request, &["--json", "--strict"]), 0);
+    assert_eq!(value["status"], "complete", "{value}");
+    assert_eq!(witness_documents(&value), [document], "{value}");
+}
+
+#[cfg(unix)]
+fn link(target: &str, path: &Path) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(target, path).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-7")]
+fn a_linked_document_is_named_and_the_query_is_partial() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    write(&rig.source, "shared/source.md", WHOLE);
+    link("../shared/source.md", &rig.source.join("spec/link.md"));
+    assert_names_unread(&rig, &pinned_now(&rig), "spec/link.md");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-7")]
+fn a_linked_directory_is_named_and_the_query_is_partial() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    write(&rig.source, "shared/source.md", WHOLE);
+    link("../shared", &rig.source.join("spec/folder"));
+    assert_names_unread(&rig, &pinned_now(&rig), "spec/folder");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-7")]
+fn a_link_that_leads_nowhere_in_the_commit_is_named() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    link(
+        "/outside/the/commit.md",
+        &rig.source.join("spec/absolute.md"),
+    );
+    link("loop", &rig.source.join("spec/loop"));
+    let request = pinned_now(&rig);
+    assert_names_unread(&rig, &request, "spec/absolute.md");
+    assert_names_unread(&rig, &request, "spec/loop");
+}
+
+// A dot in the name of a linked directory does not make it a file.
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-7")]
+fn a_linked_directory_outside_the_commit_is_named_with_a_dot_in_its_name() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    write(rig.temp.path(), "shared.v1/source.md", WHOLE);
+    link("../../shared.v1", &rig.source.join("spec/shared.v1"));
+    assert_names_unread(&rig, &pinned_now(&rig), "spec/shared.v1");
+}
+
+#[cfg(unix)]
+#[test]
+#[trace("FR-050-AC-7")]
+fn a_link_to_what_is_read_under_its_own_name_is_not_named() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/a/source.md", WHOLE);
+    fs::remove_file(rig.source.join("spec/source.md")).unwrap();
+    link("a/source.md", &rig.source.join("spec/alias.md"));
+    link("a", &rig.source.join("spec/alias-folder"));
+    link("alias-folder/source.md", &rig.source.join("spec/chain.md"));
+    // A link to a file of another type hides no document.
+    link("../shared/logo.png", &rig.source.join("spec/logo.png"));
+    write(&rig.source, "shared/logo.png", "png");
+    assert_reads(&rig, &pinned_now(&rig), "spec/a/source.md");
+}
+
+#[test]
+#[trace("FR-050-AC-8")]
+fn a_submodule_is_named_and_the_query_is_partial() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    let submodule = rig.source.join("spec/vendor");
+    init(&submodule, "sha1");
+    write(&submodule, "source.md", WHOLE);
+    commit(&submodule, None);
+    assert_names_unread(&rig, &pinned_now(&rig), "spec/vendor");
+}
+
+#[test]
+#[trace("FR-050-AC-9")]
+fn a_tracked_document_under_an_ignore_rule_is_read() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", WHOLE);
+    write(&rig.source, ".gitignore", "/spec/source.md\n");
+    assert_reads(&rig, &pinned_now(&rig), "spec/source.md");
+    write(&rig.source, ".gitignore", "/spec/\n");
+    assert_reads(&rig, &pinned_now(&rig), "spec/source.md");
+}
+
+#[test]
+#[trace("FR-050-AC-9")]
+fn a_document_with_an_upper_case_extension_is_read() {
+    let rig = Rig::new();
+    fs::remove_file(rig.source.join("spec/source.md")).unwrap();
+    write(&rig.source, "spec/upper.MD", WHOLE);
+    assert_reads(&rig, &pinned_now(&rig), "spec/upper.MD");
+}
+
+#[test]
+#[trace("FR-050-AC-10")]
+fn an_unclosed_frontmatter_block_is_named_and_the_query_is_partial() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", SEED);
+    let unclosed = WHOLE.strip_suffix("---\n").unwrap();
+    write(&rig.source, "spec/unclosed.md", unclosed);
+    assert_names_unread(&rig, &pinned_now(&rig), "spec/unclosed.md");
 }
 
 #[test]

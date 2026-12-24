@@ -129,3 +129,81 @@ fn tc093_self_update_engine_is_package_agnostic() {
     quire_qualify::source::check_thin_boundary(&repo_root())
         .expect("AST-backed self-update and CLI boundary audit");
 }
+
+/// The lines of `source`, comments left out, that write to stderr by other
+/// means than a diagnostic record.
+fn stderr_writes(source: &str) -> Vec<&str> {
+    const WRITES: &[&str] = &[
+        "eprint!",
+        "eprintln!",
+        "dbg!",
+        "io::stderr",
+        "stderr as ",
+        "/dev/stderr",
+        "Stdio::inherit",
+        ".print()",
+    ];
+    // A call of `stderr` imported by name. A method of another type, and a
+    // longer name that ends the same way, are not one.
+    let calls_stderr = |line: &str| {
+        line.match_indices("stderr(").any(|(at, _)| {
+            !line[..at].ends_with(|c: char| c == '.' || c == '_' || c.is_alphanumeric())
+        })
+    };
+    source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+        .filter(|line| WRITES.iter().any(|write| line.contains(write)) || calls_stderr(line))
+        .collect()
+}
+
+// FR-006 permits free-form text on stderr only for argument-parsing errors, so
+// every line of `src/` that writes there is listed: that print, and the locked
+// stream the path query writes its structured diagnostic to. No criterion says
+// this, so the test carries no trace tag.
+#[test]
+fn every_stderr_write_in_src_is_listed() {
+    let permitted = [
+        ("main.rs", "if error.print().is_err() {"),
+        ("main.rs", "let mut stderr = std::io::stderr().lock();"),
+    ];
+    let src = repo_root().join("src");
+    let mut directories = vec![src.clone()];
+    let mut found = Vec::new();
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                directories.push(path);
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let name = path.strip_prefix(&src).unwrap().display().to_string();
+            found.extend(
+                stderr_writes(&source)
+                    .into_iter()
+                    .map(|line| (name.clone(), line.to_owned())),
+            );
+        }
+    }
+    found.sort();
+    assert_eq!(
+        found,
+        permitted.map(|(file, line)| (file.to_owned(), line.to_owned()))
+    );
+
+    // The audit sees the writes it is there to refuse.
+    let refused = "    eprintln!(\"x\");\n// eprintln!\n\
+                   use std::io::{stderr, Write};\n    writeln!(stderr(), \"x\")?;\n\
+                   use std::io::{stderr as err};\n    command.stderr(Stdio::piped());\n\
+                   error.use_stderr();\n";
+    assert_eq!(
+        stderr_writes(refused),
+        [
+            "eprintln!(\"x\");",
+            "writeln!(stderr(), \"x\")?;",
+            "use std::io::{stderr as err};"
+        ]
+    );
+}

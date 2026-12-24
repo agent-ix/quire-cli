@@ -43,7 +43,6 @@ fn it_012_malformed_frontmatter_still_parses() {
 // The frontmatter is lines 1 to 4 of this document.
 #[trace("FR-002-AC-3")]
 #[test]
-#[ignore = "PLAT-2550: parse gives no diagnostic on broken frontmatter"]
 fn parse_names_the_line_of_broken_frontmatter() {
     let dir = tempfile::tempdir().unwrap();
     let doc = dir.path().join("broken.md");
@@ -213,4 +212,39 @@ fn properties_on_a_document_that_is_not_utf8_exits_3() {
         .assert()
         .failure()
         .code(3);
+}
+
+// FR-002-AC-6: a repeated key is named with both lines, at the top level and
+// nested, and the payload holds the last value.
+#[trace("FR-002-AC-6")]
+#[test]
+fn parse_names_a_repeated_key_with_both_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = dir.path().join("twice.md");
+    std::fs::write(
+        &doc,
+        "---\nid: FR-1\ntitle: first\ntitle: second\nrelationships:\n  - target: x\n    \
+         type: a\n    type: b\n---\n# body\n",
+    )
+    .unwrap();
+    let out = quire().arg("parse").arg(&doc).output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let parsed: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(parsed["frontmatter"]["title"], "second");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    for named in [
+        "twice.md: the key 'title' is given twice in one mapping, on line 3 and again on line 4",
+        "the key 'relationships[0].type' is given twice in one mapping, on line 7 and again on \
+         line 8",
+    ] {
+        assert!(stderr.contains(named), "{named:?} is not in {stderr}");
+    }
+
+    std::fs::write(&doc, "---\nid: FR-1\ntitle: once\n---\n# body\n").unwrap();
+    let out = quire().arg("parse").arg(&doc).output().unwrap();
+    assert!(
+        out.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }

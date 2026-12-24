@@ -286,28 +286,24 @@ fn coverage_names_the_damaged_document(how: Damage) {
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: coverage --strict drops a document that is not UTF-8"]
 fn coverage_strict_names_a_document_that_is_not_utf8() {
     coverage_names_the_damaged_document(Damage::NotUtf8);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: coverage --strict drops an unreadable document"]
 fn coverage_strict_names_a_document_without_read_permission() {
     coverage_names_the_damaged_document(Damage::Mode000);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: coverage --strict drops a document with broken frontmatter"]
 fn coverage_strict_names_a_document_with_broken_frontmatter() {
     coverage_names_the_damaged_document(Damage::BrokenFrontmatter);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: coverage --strict drops a symlinked document"]
 fn coverage_strict_reads_or_names_a_symlinked_document() {
     coverage_names_the_damaged_document(Damage::Symlink);
 }
@@ -322,28 +318,24 @@ fn matrix_names_the_damaged_document(how: Damage, names: &[&str]) {
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: matrix --strict drops a document that is not UTF-8"]
 fn matrix_strict_names_a_document_that_is_not_utf8() {
     matrix_names_the_damaged_document(Damage::NotUtf8, &["R-002.md"]);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: matrix --strict drops an unreadable document"]
 fn matrix_strict_names_a_document_without_read_permission() {
     matrix_names_the_damaged_document(Damage::Mode000, &["R-002.md"]);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: matrix --strict drops a document with broken frontmatter"]
 fn matrix_strict_names_a_document_with_broken_frontmatter() {
     matrix_names_the_damaged_document(Damage::BrokenFrontmatter, &["R-002.md"]);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: matrix --strict drops a symlinked document"]
 fn matrix_strict_reads_or_names_a_symlinked_document() {
     matrix_names_the_damaged_document(Damage::Symlink, &["R-002.md", "R-002-AC-1"]);
 }
@@ -360,28 +352,24 @@ fn relations_names_the_damaged_documents(how: Damage, names: &[&str]) {
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: relations --strict drops documents that are not UTF-8"]
 fn relations_strict_names_a_document_that_is_not_utf8() {
     relations_names_the_damaged_documents(Damage::NotUtf8, &["R-002.md", "C-002.md"]);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: relations --strict drops unreadable documents"]
 fn relations_strict_names_a_document_without_read_permission() {
     relations_names_the_damaged_documents(Damage::Mode000, &["R-002.md", "C-002.md"]);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: relations --strict drops documents with broken frontmatter"]
 fn relations_strict_names_a_document_with_broken_frontmatter() {
     relations_names_the_damaged_documents(Damage::BrokenFrontmatter, &["R-002.md", "C-002.md"]);
 }
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: relations --strict drops symlinked documents"]
 fn relations_strict_reads_or_names_a_symlinked_document() {
     relations_names_the_damaged_documents(Damage::Symlink, &["R-002", "C-002"]);
 }
@@ -390,7 +378,6 @@ fn relations_strict_reads_or_names_a_symlinked_document() {
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: validate --okf --strict is silent on a document that is not UTF-8"]
 fn validate_okf_strict_names_a_document_that_is_not_utf8() {
     let dir = case_corpus_with_open_row();
     damage(dir.path(), "spec/extra.md", Damage::NotUtf8);
@@ -399,7 +386,6 @@ fn validate_okf_strict_names_a_document_that_is_not_utf8() {
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: validate --okf --strict is silent on an unreadable document"]
 fn validate_okf_strict_names_a_document_without_read_permission() {
     let dir = case_corpus_with_open_row();
     damage(dir.path(), "spec/extra.md", Damage::Mode000);
@@ -422,9 +408,240 @@ fn validate_okf_strict_names_an_untyped_document() {
 
 #[trace("FR-007-AC-12")]
 #[test]
-#[ignore = "PLAT-2550: validate --okf --strict drops a symlinked document"]
 fn validate_okf_strict_reads_or_names_a_symlinked_document() {
     let dir = untyped_corpus();
     damage(dir.path(), "spec/extra.md", Damage::Symlink);
     assert_fails_naming(&run(dir.path(), OKF), INVALID, &["extra.md"]);
+}
+
+// Without `--strict` the report is written and the input is still named
+// (FR-017-AC-27, FR-026-AC-18, FR-030-AC-31).
+
+const MATRIX_REPORT: &[&str] = &["matrix", "--scope", ".", "--module", "module"];
+const RELATIONS_REPORT: &[&str] = &["relations", "--scope", ".", "--module", "module"];
+const COVERAGE_REPORT: &[&str] = &["coverage", "--scope", ".", "--module", "m"];
+
+fn assert_passes_naming(output: &Output, name: &str) {
+    assert_passes(output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(name), "{name} is not named: {stderr}");
+}
+
+#[trace("FR-017-AC-27")]
+#[test]
+fn coverage_names_an_unread_document_in_every_format() {
+    let dir = case_corpus();
+    write(dir.path(), "spec/extra.md", "---\nid: [\n---\n");
+    for format in ["human", "json", "tsv"] {
+        let args = [COVERAGE_REPORT, &["--format", format]].concat();
+        assert_passes_naming(&run(dir.path(), &args), "not read: spec/extra.md");
+    }
+}
+
+#[trace("FR-017-AC-27")]
+#[test]
+fn coverage_strict_fails_on_a_source_file_that_was_not_read() {
+    let dir = case_corpus();
+    assert_passes(&run(dir.path(), COVERAGE));
+    fs::write(dir.path().join("src/latin.rs"), b"// caf\xe9\n").expect("write");
+    assert_passes_naming(&run(dir.path(), COVERAGE_REPORT), "latin.rs");
+    assert_fails_naming(&run(dir.path(), COVERAGE), REPORT, &["latin.rs"]);
+}
+
+#[trace("FR-026-AC-18")]
+#[test]
+fn matrix_names_an_unread_document_and_strict_fails_on_it() {
+    let dir = rule_corpus();
+    write(dir.path(), "spec/broken.md", "---\nid: [\n---\n");
+    for format in ["markdown", "json", "tsv", "human"] {
+        let args = [MATRIX_REPORT, &["--format", format]].concat();
+        assert_passes_naming(&run(dir.path(), &args), "not read: spec/broken.md");
+    }
+    assert_fails_naming(&run(dir.path(), MATRIX), REPORT, &["broken.md"]);
+}
+
+#[trace("FR-030-AC-31")]
+#[test]
+fn relations_names_an_unread_document_and_strict_fails_on_it() {
+    let dir = rule_corpus();
+    write(dir.path(), "spec/broken.md", "---\nid: [\n---\n");
+    assert_passes_naming(
+        &run(dir.path(), RELATIONS_REPORT),
+        "not read: spec/broken.md",
+    );
+    assert_fails_naming(&run(dir.path(), RELATIONS), REPORT, &["broken.md"]);
+}
+
+// A table whose id column has another header states a criterion that no count
+// holds.
+#[trace("FR-017-AC-27", "FR-026-AC-18", "FR-030-AC-31")]
+#[test]
+fn strict_fails_on_a_criteria_row_that_is_in_no_count() {
+    const COVERAGE_OF_RULES: &[&str] =
+        &["coverage", "--scope", ".", "--module", "module", "--strict"];
+    let dir = rule_corpus();
+    assert_passes(&run(dir.path(), COVERAGE_OF_RULES));
+    assert_passes(&run(dir.path(), MATRIX));
+    assert_passes(&run(dir.path(), RELATIONS));
+    let rule = fs::read_to_string(dir.path().join("spec/R-001.md")).expect("read");
+    write(
+        dir.path(),
+        "spec/R-001.md",
+        &format!("{rule}\n| Id no. | Criteria |\n|----|----|\n| R-001-AC-2 | Another. |\n"),
+    );
+    assert_fails_naming(&run(dir.path(), MATRIX), REPORT, &["in no count"]);
+    assert_fails_naming(&run(dir.path(), RELATIONS), REPORT, &["in no count"]);
+    assert_fails_naming(
+        &run(dir.path(), COVERAGE_OF_RULES),
+        REPORT,
+        &["in no count"],
+    );
+}
+
+// A key that one mapping gives twice is named by each command that reads the
+// document, with the exit code of frontmatter that cannot be parsed
+// (PLAT-2901).
+
+fn repeat_key(root: &Path, relative: &str) {
+    let path = root.join(relative);
+    let text = fs::read_to_string(&path).expect("read");
+    let repeated = text.replacen("---\n", "---\nnote: first\nnote: second\n", 1);
+    fs::write(&path, repeated).expect("write");
+}
+
+const NAMED_KEY: &str =
+    "the key 'note' is given twice in one mapping, on line 2 and again on line 3";
+
+#[trace("FR-017-AC-27")]
+#[test]
+fn coverage_shows_a_repeated_key_and_strict_fails_on_it() {
+    let dir = case_corpus();
+    repeat_key(dir.path(), "spec/tests.md");
+    let output = run(dir.path(), COVERAGE_REPORT);
+    assert_passes(&output);
+    assert!(text(&output).contains(NAMED_KEY), "{}", text(&output));
+    assert_fails_naming(&run(dir.path(), COVERAGE), REPORT, &[NAMED_KEY]);
+}
+
+#[trace("FR-026-AC-18")]
+#[test]
+fn matrix_shows_a_repeated_key_and_strict_fails_on_it() {
+    let dir = rule_corpus();
+    repeat_key(dir.path(), "spec/R-001.md");
+    assert_passes_naming(&run(dir.path(), MATRIX_REPORT), NAMED_KEY);
+    assert_fails_naming(&run(dir.path(), MATRIX), REPORT, &[NAMED_KEY]);
+}
+
+#[trace("FR-030-AC-31")]
+#[test]
+fn relations_shows_a_repeated_key_and_strict_fails_on_it() {
+    let dir = rule_corpus();
+    repeat_key(dir.path(), "spec/C-001.md");
+    assert_passes_naming(&run(dir.path(), RELATIONS_REPORT), NAMED_KEY);
+    assert_fails_naming(
+        &run(dir.path(), RELATIONS),
+        REPORT,
+        &["repeated frontmatter keys"],
+    );
+}
+
+#[trace("FR-004-AC-28")]
+#[test]
+fn validate_fails_on_a_repeated_key() {
+    let dir = case_corpus();
+    repeat_key(dir.path(), "spec/tests.md");
+    for args in [
+        &["validate", "--scope", ".", "spec/tests.md", "--module", "m"][..],
+        &["validate", "--okf", "--scope", ".", "--module", "m"],
+    ] {
+        assert_fails_naming(&run(dir.path(), args), INVALID, &["note"]);
+    }
+}
+
+// A document with a glossary that the scan for project terms cannot read is
+// named, although it is not one of the validated documents.
+#[trace("FR-004-AC-28")]
+#[test]
+fn validate_strict_names_what_the_glossary_scan_cannot_read() {
+    let dir = case_corpus();
+    let args = [
+        "validate",
+        "--scope",
+        ".",
+        "spec/tests.md",
+        "--module",
+        "m",
+        "--strict",
+    ];
+    assert_passes(&run(dir.path(), &args));
+    write(
+        dir.path(),
+        "notes/terms.md",
+        "---\nid: [\n---\n\n## Terms\n",
+    );
+    assert_fails_naming(&run(dir.path(), &args), INVALID, &["terms.md"]);
+    let lenient = &args[..args.len() - 1];
+    assert_passes_naming(&run(dir.path(), lenient), "terms.md");
+    fs::set_permissions(
+        dir.path().join("notes/terms.md"),
+        fs::Permissions::from_mode(0o000),
+    )
+    .expect("chmod");
+    assert_fails_naming(&run(dir.path(), &args), REFUSED, &["terms.md"]);
+}
+
+// `assurance` has no record for an unread source file, so it refuses.
+#[trace("FR-020-AC-10")]
+#[test]
+fn assurance_refuses_a_source_file_that_was_not_read() {
+    let dir = case_corpus();
+    fs::write(dir.path().join("src/latin.rs"), b"// caf\xe9\n").expect("write");
+    write(
+        dir.path(),
+        "m/manifest.yaml",
+        &format!("{MATRIX_MODULE}version: 1.0.0\n"),
+    );
+    let output = run(
+        dir.path(),
+        &[
+            "assurance",
+            "--scope",
+            ".",
+            "--module",
+            "m",
+            "--expect-module",
+            "m@1.0.0",
+        ],
+    );
+    assert_fails_naming(&output, INVALID, &["latin.rs"]);
+    assert!(output.stdout.is_empty(), "{}", text(&output));
+}
+
+// The same for a mapping below the top level.
+#[trace("FR-004-AC-28", "FR-026-AC-18")]
+#[test]
+fn a_repeated_nested_key_is_shown_by_validate_and_matrix() {
+    let dir = rule_corpus();
+    let path = dir.path().join("spec/R-001.md");
+    let text_of_rule = fs::read_to_string(&path).expect("read");
+    let repeated = text_of_rule.replacen("---\n", "---\nmeta:\n  note: a\n  note: b\n", 1);
+    fs::write(&path, repeated).expect("write");
+    let named = "the key 'meta.note' is given twice in one mapping, on line 3 and again on line 4";
+    assert_passes_naming(&run(dir.path(), MATRIX_REPORT), named);
+    assert_fails_naming(&run(dir.path(), MATRIX), REPORT, &[named]);
+    assert_fails_naming(
+        &run(
+            dir.path(),
+            &[
+                "validate",
+                "--scope",
+                ".",
+                "spec/R-001.md",
+                "--module",
+                "module",
+            ],
+        ),
+        INVALID,
+        &["meta.note"],
+    );
 }
