@@ -299,7 +299,9 @@ fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Result<Registr
         return super::load_module_registry(ctx, scope);
     }
     let _: PathBuf = scope.to_path_buf();
-    let registry = Registry::from_env().context("loading modules")?;
+    let registry = Registry::from_env()
+        .map_err(super::failure::invalid)
+        .context("loading modules")?;
     io::emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
     Ok(registry)
 }

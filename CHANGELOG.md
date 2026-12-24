@@ -22,6 +22,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - A module in a search root whose `manifest.yaml` is a directory, a pipe, or a
   link to a directory or to nothing was skipped. The command now fails and names
   it (FR-004-AC-30).
+- `properties` exits 3, not 4, when a discovered module's manifest cannot be
+  read, as `validate` and `coverage` do.
 - A refused `$ref` under a module's schema base is quoted as the module wrote it.
 
 ### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
