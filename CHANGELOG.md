@@ -9,6 +9,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Tool evidence kit
+
+- Each release attaches the kit and its run record for each Linux target, beside
+  the self-test runner archive.
+
 ## [0.59.0] — 2026-12-24
 
 An entry that changes a flag, a subcommand or an exit code ends with its SemVer

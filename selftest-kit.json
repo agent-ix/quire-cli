@@ -233,8 +233,8 @@
         "criteria": [
           {
             "id": "FR-010-AC-2",
-            "checked": "The missing section is rejected with reason `missing` and named.",
-            "notChecked": "The stated exit status 1 (the program and the test use 3), and the line number."
+            "checked": "Exit 3; the missing section is rejected with reason `missing` and named.",
+            "notChecked": "The line number."
           }
         ]
       },
