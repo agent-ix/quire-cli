@@ -214,7 +214,7 @@ can change.
 ### Deeply nested source
 
 - A deeply nested valid source file no longer ends the run with a stack overflow
-  and no report for the repository (PLAT-2550, releases up to 0.58.0, in every
+  and no report for the repository (PLAT-2550, releases 0.33.0 to 0.58.0, in every
   language but shell). A file with more than 4,096 declarations nested in one
   another is named as unread. (patch)
 
