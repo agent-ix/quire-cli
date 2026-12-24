@@ -13,9 +13,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 - The human form of `coverage` prints the diagnostics of one reason as one line
   per file, then one line with the total and the remedy, and groups
-  `symbol-id-collision` the same way. `--all-diagnostics` prints a line each, as
-  before. JSON and TSV output, `--diagnostics-format json` and exit codes are
-  unchanged (FR-017-AC-29, AC-30).
+  `symbol-id-collision` the same way. Row and symbol findings print one line per
+  kind, reference kind, document and value, with a count, the first one and a
+  total. `--all-diagnostics` prints a line each, as before. JSON and TSV output,
+  `--diagnostics-format json` and exit codes are unchanged (FR-017-AC-29 to
+  AC-31).
 
 ### Module manifests that are not files (quire-rs `423bdbee`)
 
@@ -24,6 +26,9 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   it (FR-004-AC-30).
 - `properties` exits 3, not 4, when a discovered module's manifest cannot be
   read, as `validate` and `coverage` do.
+- `coverage`, `matrix`, `relations` and `properties` with a bad module root
+  (`manifest.yaml` is a directory) beside a good one now exit 3; `validate` keeps
+  FR-004-AC-26.
 - A refused `$ref` under a module's schema base is quoted as the module wrote it.
 
 ### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)

@@ -1,7 +1,7 @@
-//! The human form of many diagnostics of one reason: a line per file and one
-//! line per reason, in place of a line per diagnostic (FR-017-AC-29).
+//! The human form of many diagnostics and findings: a line per group and a
+//! total, in place of a line each (FR-017-AC-29, AC-31).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ix_trace_rs::implements;
 
@@ -51,10 +51,64 @@ pub(super) fn group(entries: &[Entry<'_>]) -> Vec<String> {
             .into_iter()
             .map(|advice| format!("; {advice}"))
             .collect();
+        // Its remedy speaks of "the marker named in the finding", which a
+        // grouped line cuts off.
+        let example = of_reason()
+            .find(|entry| entry.path.is_some())
+            .filter(|_| reason == "trace-id-outside-marker")
+            .and_then(|entry| entry.message.split_once("; "))
+            .map(|(_, instruction)| format!("; for the first of them, {instruction}"))
+            .unwrap_or_default();
         lines.push(format!(
-            "[{reason}] total: {named} diagnostics in {} file(s){advice} \
+            "[{reason}] total: {named} diagnostics in {} file(s){advice}{example} \
              (--all-diagnostics prints each one)",
             files.len()
+        ));
+    }
+    lines
+}
+
+/// One row or symbol finding, as far as grouping reads it.
+pub(super) struct Finding<'a> {
+    pub document: &'a str,
+    /// The reference kind; empty where the finding has none.
+    pub reference: &'a str,
+    /// The authored status or test-type value; empty where the kind has none.
+    pub value: &'a str,
+    /// The line it prints as when it is not grouped.
+    pub line: String,
+}
+
+/// The lines for the findings of one kind: one for each document, reference
+/// kind and value, in the order first met, then a total when any line stands
+/// for two or more.
+#[implements("FR-017-AC-31")]
+pub(super) fn group_findings(kind: &str, findings: &[Finding<'_>]) -> Vec<String> {
+    let mut groups: Vec<(usize, &str)> = Vec::new();
+    let mut at = BTreeMap::new();
+    let mut documents = BTreeSet::new();
+    for finding in findings {
+        documents.insert(finding.document);
+        let key = (finding.document, finding.reference, finding.value);
+        let index = *at.entry(key).or_insert(groups.len());
+        match groups.get_mut(index) {
+            Some((count, _)) => *count += 1,
+            None => groups.push((1, &finding.line)),
+        }
+    }
+    let grouped = groups.len() < findings.len();
+    let mut lines: Vec<String> = groups
+        .into_iter()
+        .map(|(count, first)| match count {
+            1 => first.to_owned(),
+            _ => format!("[{kind}] {count} findings, first: {first}"),
+        })
+        .collect();
+    if grouped {
+        lines.push(format!(
+            "[{kind}] total: {} findings in {} document(s) (--all-diagnostics prints each one)",
+            findings.len(),
+            documents.len()
         ));
     }
     lines
@@ -114,6 +168,41 @@ mod tests {
                 "[mixed] no file; detail",
                 "[mixed] b.md: 2 diagnostics, first: first",
                 "[mixed] total: 2 diagnostics in 1 file(s); remedy: fix it \
+                 (--all-diagnostics prints each one)",
+            ]
+        );
+    }
+
+    /// Findings join only when document, reference kind and value agree, and
+    /// each distinct one is still named.
+    #[trace("FR-017-AC-31")]
+    #[test]
+    fn findings_join_by_document_reference_and_value() {
+        let finding =
+            |document: &'static str, reference: &'static str, value: &'static str, id| Finding {
+                document,
+                reference,
+                value,
+                line: format!("{id} ({document})"),
+            };
+        let lines = group_findings(
+            "status-lie",
+            &[
+                finding("a.md", "traces-to", "done", "TC-1"),
+                finding("a.md", "traces-to", "done", "TC-2"),
+                finding("a.md", "traces-to", "other", "TC-3"),
+                finding("a.md", "verification", "done", "TC-4"),
+                finding("b.md", "traces-to", "done", "TC-5"),
+            ],
+        );
+        assert_eq!(
+            lines,
+            [
+                "[status-lie] 2 findings, first: TC-1 (a.md)",
+                "TC-3 (a.md)",
+                "TC-4 (a.md)",
+                "TC-5 (b.md)",
+                "[status-lie] total: 5 findings in 2 document(s) \
                  (--all-diagnostics prints each one)",
             ]
         );

@@ -23,7 +23,7 @@ use quire_rs::symbols::trace::SymbolGraph;
 use quire_rs::symbols::{DiagnosticSeverity, SymbolDiagnostic};
 use quire_rs::{compute_coverage, FindingNextMove, Registry, Spec};
 
-use crate::commands::diagnostic_groups::{self, Entry};
+use crate::commands::diagnostic_groups::{self, Entry, Finding};
 use crate::commands::{unread, Ctx};
 
 #[derive(Debug, Parser)]
@@ -421,6 +421,26 @@ fn compute_report_over_model(
         compute_coverage(spec, registry, &graph, scope)
     };
     report.map_err(|e| invalid_error!("{e}"))
+}
+
+/// Print the findings of one kind as records of type `record`, in the lines of
+/// [`diagnostic_groups::group_findings`] when `grouped`.
+#[implements("FR-017-AC-30", "FR-017-AC-31")]
+fn emit_findings(
+    ctx: &Ctx,
+    record: &'static str,
+    kind: &str,
+    grouped: bool,
+    findings: Vec<Finding<'_>>,
+) {
+    let lines = if grouped {
+        diagnostic_groups::group_findings(kind, &findings)
+    } else {
+        findings.into_iter().map(|finding| finding.line).collect()
+    };
+    for line in lines {
+        ix_cli_kit::streams::Record::error(record, &line).emit(ctx.diagnostics);
+    }
 }
 
 /// The reason of a symbol id collision, which the engine writes at the head of
@@ -942,61 +962,93 @@ fn emit_human(
     // row_id-carrying record kind renders here (AC-12/AC-17), and
     // `UntrackedSymbol` carries no `row_id` by construction — it is a symbol
     // matching no declared row, and its `trace_id` already prints.
-    for r in &report.unbacked_rows {
+    let unbacked = report.unbacked_rows.iter().map(|r| {
         let (lead, kind) = finding_identity(r.row_id.as_deref(), r.line, &r.reference, &r.document);
-        ix_cli_kit::streams::Record::error(
-            "UnbackedRow",
-            &format!("{lead} has no backing symbol{kind}"),
-        )
-        .emit(ctx.diagnostics);
-    }
-    for l in &report.status_lies {
+        Finding {
+            document: &r.document,
+            reference: &r.reference,
+            value: "",
+            line: format!("{lead} has no backing symbol{kind}"),
+        }
+    });
+    emit_findings(
+        ctx,
+        "UnbackedRow",
+        "unbacked-row",
+        grouped,
+        unbacked.collect(),
+    );
+    let lies = report.status_lies.iter().map(|l| {
         let (lead, kind) = finding_identity(l.row_id.as_deref(), l.line, &l.reference, &l.document);
-        ix_cli_kit::streams::Record::error(
-            "StatusLie",
-            &format!("{lead} claims `{}` but is not backed{kind}", l.status),
-        )
-        .emit(ctx.diagnostics);
-    }
+        Finding {
+            document: &l.document,
+            reference: &l.reference,
+            value: &l.status,
+            line: format!("{lead} claims `{}` but is not backed{kind}", l.status),
+        }
+    });
+    emit_findings(ctx, "StatusLie", "status-lie", grouped, lies.collect());
     // FR-017-AC-17 (#51): rendered like every other row-id-carrying kind. It
     // was JSON/TSV-only — but the record is the *explanation* for an unbacked
     // row the census does print, and an explanation only the machine surface
     // carries is one nobody reads (the CR-083 argument, unchanged).
-    for n in &report.no_symbol_rows {
+    let no_symbol = report.no_symbol_rows.iter().map(|n| {
         let (lead, kind) = finding_identity(n.row_id.as_deref(), n.line, &n.reference, &n.document);
-        ix_cli_kit::streams::Record::error(
-            "NoSymbolRow",
-            &format!(
+        Finding {
+            document: &n.document,
+            reference: &n.reference,
+            value: &n.test_type,
+            line: format!(
                 "{lead} is verified by `{}`, which mints no source symbol{kind}",
                 n.test_type
             ),
-        )
-        .emit(ctx.diagnostics);
-    }
+        }
+    });
+    emit_findings(
+        ctx,
+        "NoSymbolRow",
+        "no-symbol-row",
+        grouped,
+        no_symbol.collect(),
+    );
     // CR-083. Rendered rather than left to `--json`, because a finding only the
     // machine surface carries is a finding nobody reads: the whole defect this
     // class reports is a value the engine had an opinion about and never said.
-    for s in &report.undeclared_statuses {
+    let undeclared = report.undeclared_statuses.iter().map(|s| {
         let (lead, kind) = finding_identity(s.row_id.as_deref(), s.line, &s.reference, &s.document);
-        ix_cli_kit::streams::Record::error(
-            "UndeclaredStatus",
-            &format!(
+        Finding {
+            document: &s.document,
+            reference: &s.reference,
+            value: &s.status,
+            line: format!(
                 "{lead} has status `{}`, which the declared vocabulary classes as nothing{kind}",
                 s.status
             ),
-        )
-        .emit(ctx.diagnostics);
-    }
-    for u in &report.untracked_symbols {
-        ix_cli_kit::streams::Record::error(
-            "UntrackedSymbol",
-            &format!(
-                "{} in {} traces to `{}`, which matches no declared row",
-                u.symbol, u.path, u.trace_id
-            ),
-        )
-        .emit(ctx.diagnostics);
-    }
+        }
+    });
+    emit_findings(
+        ctx,
+        "UndeclaredStatus",
+        "undeclared-status",
+        grouped,
+        undeclared.collect(),
+    );
+    let untracked = report.untracked_symbols.iter().map(|u| Finding {
+        document: &u.path,
+        reference: "",
+        value: "",
+        line: format!(
+            "{} in {} traces to `{}`, which matches no declared row",
+            u.symbol, u.path, u.trace_id
+        ),
+    });
+    emit_findings(
+        ctx,
+        "UntrackedSymbol",
+        "untracked-symbol",
+        grouped,
+        untracked.collect(),
+    );
     Ok(())
 }
 

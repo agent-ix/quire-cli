@@ -1019,7 +1019,14 @@ fn it109_human_finding_lines_lead_with_the_row_id() {
     .expect("write matrix");
 
     let out = quire()
-        .args(["coverage", "--scope", &scope, "--module", &m])
+        .args([
+            "coverage",
+            "--scope",
+            &scope,
+            "--module",
+            &m,
+            "--all-diagnostics",
+        ])
         .output()
         .expect("run");
     assert_eq!(
@@ -1614,7 +1621,14 @@ fn it113_human_finding_locus_is_document_colon_line() {
     .expect("write matrix");
 
     let out = quire()
-        .args(["coverage", "--scope", &scope, "--module", &m])
+        .args([
+            "coverage",
+            "--scope",
+            &scope,
+            "--module",
+            &m,
+            "--all-diagnostics",
+        ])
         .output()
         .expect("run");
     assert_eq!(
@@ -1695,7 +1709,14 @@ fn it114_no_symbol_rows_render_in_the_human_census() {
     .expect("write matrix");
 
     let out = quire()
-        .args(["coverage", "--scope", &scope, "--module", &m])
+        .args([
+            "coverage",
+            "--scope",
+            &scope,
+            "--module",
+            &m,
+            "--all-diagnostics",
+        ])
         .output()
         .expect("run");
     assert_eq!(
@@ -2142,6 +2163,10 @@ fn diagnostics_of_one_reason_are_grouped_by_file() {
         "{err}"
     );
     assert_eq!(err.matches("remedy: ").count(), 1, "{err}");
+    assert!(
+        outside[2].contains("for the first of them, a comment never binds; write `#[trace("),
+        "{err}"
+    );
 
     let collisions = of("symbol-id-collision");
     assert_eq!(collisions.len(), 2, "one file and a total: {err}");
@@ -2200,4 +2225,58 @@ fn all_diagnostics_restores_a_line_each_and_machine_forms_do_not_group() {
             "{stderr}"
         );
     }
+}
+
+#[trace("FR-017-AC-31")]
+#[test]
+fn row_findings_are_grouped_by_kind_and_document() {
+    let dir = noisy_fixture();
+    fs::write(
+        dir.path().join("spec/tests.md"),
+        "---\nid: TM-001\ntype: TestMatrix\n---\n# matrix\n\n\
+         ## Test Case Summary\n\n\
+         | Test ID | Traces To | Status |\n|---------|-----------|--------|\n\
+         | TC-001 | TC-001 | ✅ |\n\
+         | TC-002 | TC-002 | ✅ |\n\
+         | TC-003 | TC-003 | 🚧 |\n",
+    )
+    .expect("write matrix");
+    fs::write(
+        dir.path().join("src/d.rs"),
+        "#[trace(\"TC-901\")]\n#[test]\nfn stray_one() {}\n\n\
+         #[trace(\"TC-902\")]\n#[test]\nfn stray_two() {}\n",
+    )
+    .expect("write d");
+
+    let grouped = coverage_of(&dir, &[], &[]);
+    let err = String::from_utf8_lossy(&grouped.stderr);
+    let count = |text: &str| err.lines().filter(|l| l.contains(text)).count();
+    assert_eq!(count("has no backing symbol"), 1, "{err}");
+    assert!(
+        err.contains("[unbacked-row] 3 findings, first: TC-001 (spec/tests.md:"),
+        "{err}"
+    );
+    assert!(
+        err.contains("[unbacked-row] total: 3 findings in 1 document(s)"),
+        "{err}"
+    );
+    // The contradicted rows stay reported.
+    assert!(
+        err.contains("[status-lie] 2 findings, first: TC-001 (spec/tests.md:"),
+        "{err}"
+    );
+    assert!(
+        err.contains("[untracked-symbol] 2 findings, first: "),
+        "{err}"
+    );
+    assert_eq!(count("matches no declared row"), 1, "{err}");
+
+    let all = coverage_of(&dir, &[], &["--all-diagnostics"]);
+    let err = String::from_utf8_lossy(&all.stderr);
+    let count = |text: &str| err.lines().filter(|l| l.contains(text)).count();
+    assert_eq!(count("has no backing symbol"), 3, "{err}");
+    assert_eq!(count("but is not backed"), 2, "{err}");
+    assert_eq!(count("matches no declared row"), 2, "{err}");
+    assert!(!err.contains("findings"), "{err}");
+    assert_eq!(grouped.status.code(), all.status.code());
 }
