@@ -66,7 +66,7 @@ pub struct Args {
 
     /// Report only symbols in this language (`rust`, `python`, `typescript`,
     /// `shell`, `c`, `cpp`, `csharp`, `java`,
-    /// `ada`).
+    /// `go`, `ada`).
     #[arg(long, value_name = "LANG")]
     pub language: Option<String>,
 }

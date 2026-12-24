@@ -26,16 +26,16 @@ const SUBMODULE: &str = "160000";
 /// Extensions of source languages the engine does not read, as FR-049 lists
 /// them.
 const UNREAD_SOURCE: &[&str] = &[
-    "ipp", "inl", "tpp", "tcc", "c++", "cppm", "go", "pyi", "pyw", "pyx", "rb", "swift", "kt",
-    "kts", "scala", "bash", "zsh", "ksh", "csh", "fish", "ps1", "psm1", "bat", "cmd", "php", "pl",
-    "pm", "tcl", "awk", "lua", "hs", "ml", "mli", "ex", "exs", "erl", "hrl", "zig", "nim", "cr",
-    "d", "m", "mm", "dart", "jl", "r", "sql", "proto", "vue", "svelte", "adb", "ads", "f", "for",
-    "ftn", "fpp", "f77", "f90", "f95", "f03", "f08", "sv", "svh", "v", "vhd", "vhdl", "s", "asm",
-    "cu", "cl", "groovy", "gradle", "st", "scl", "pas", "vb", "fs", "fsi", "fsx", "clj", "cljs",
-    "cljc", "lisp", "el", "scm", "rkt", "hx", "sml", "elm", "purs", "coffee", "cob", "cbl", "sol",
-    "vala", "gd", "ino", "glsl", "hlsl", "wgsl", "metal", "nix", "dfy", "agda", "idr", "thy",
-    "tla", "h++", "txx", "inc", "ixx", "ccm", "cxxm", "c++m", "cuh", "pxd", "pxi", "nu", "astro",
-    "bats", "robot", "resource", "feature", "story", "hurl", "slt", "phpt", "t", "test",
+    "ipp", "inl", "tpp", "tcc", "c++", "cppm", "pyi", "pyw", "pyx", "rb", "swift", "kt", "kts",
+    "scala", "bash", "zsh", "ksh", "csh", "fish", "ps1", "psm1", "bat", "cmd", "php", "pl", "pm",
+    "tcl", "awk", "lua", "hs", "ml", "mli", "ex", "exs", "erl", "hrl", "zig", "nim", "cr", "d",
+    "m", "mm", "dart", "jl", "r", "sql", "proto", "vue", "svelte", "adb", "ads", "f", "for", "ftn",
+    "fpp", "f77", "f90", "f95", "f03", "f08", "sv", "svh", "v", "vhd", "vhdl", "s", "asm", "cu",
+    "cl", "groovy", "gradle", "st", "scl", "pas", "vb", "fs", "fsi", "fsx", "clj", "cljs", "cljc",
+    "lisp", "el", "scm", "rkt", "hx", "sml", "elm", "purs", "coffee", "cob", "cbl", "sol", "vala",
+    "gd", "ino", "glsl", "hlsl", "wgsl", "metal", "nix", "dfy", "agda", "idr", "thy", "tla", "h++",
+    "txx", "inc", "ixx", "ccm", "cxxm", "c++m", "cuh", "pxd", "pxi", "nu", "astro", "bats",
+    "robot", "resource", "feature", "story", "hurl", "slt", "phpt", "t", "test",
 ];
 
 const UNKNOWN_ENDING: &str = "its ending is not that of a known source language";
@@ -115,12 +115,13 @@ type Links = BTreeMap<Vec<u8>, Vec<u8>>;
 
 impl Revision {
     /// Writes out `revision` and reads the source files under `folder` (empty
-    /// for the whole repository, else ending in `/`), and with
+    /// for the whole repository, else ending in `/`), its `go.mod` files, and with
     /// `include_documents` its JSON and Markdown files too.
     #[implements("FR-049-AC-11")]
     #[implements("FR-049-AC-12")]
     #[implements("FR-049-AC-16")]
     #[implements("FR-049-AC-17")]
+    #[implements("FR-049-AC-28")]
     pub fn read(
         repo: &Path,
         revision: &str,
@@ -154,7 +155,11 @@ impl Revision {
             if script {
                 scripts.insert(name.as_bytes().to_vec());
             }
-            if !(source_file(name) || script || (include_documents && document)) {
+            // The engine takes the Go modules from the snapshot.
+            let go_mod = Path::new(name)
+                .file_name()
+                .is_some_and(|file| file == "go.mod");
+            if !(source_file(name) || script || go_mod || (include_documents && document)) {
                 continue;
             }
             let bytes =

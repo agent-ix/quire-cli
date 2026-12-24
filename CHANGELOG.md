@@ -9,6 +9,19 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Go source and change impact (quire-rs `95b28fbd`)
+
+- `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.go` files, and the
+  marker calls and `//ix:implements` directives in them, under a module that
+  declares `go` tag forms (PLAT-2648, FR-017). `symbols --language go` lists them.
+- `impact` selects Go tests with the filter kind `go_test`, the arguments of
+  `go test`, and follows callers in Go with `--caller-depth` (PLAT-2651,
+  FR-049). A test that cannot be run as given has no filter, and `not_runnable`
+  says why. The revision snapshots hold the `go.mod` files of the repository.
+- A `.go` file with a syntax error is not read and is named as not read, so
+  `coverage --strict` now exits 1 on it, where the file was ignored before.
+  That holds for Go 1.26 `new(value)` and Go 1.27 generic methods too.
+
 ### Java source (quire-rs `aa7448c7`)
 
 - `coverage`, `trace`, `matrix`, `symbols` and `impact` read `.java` files and the
