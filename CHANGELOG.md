@@ -9,6 +9,16 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### C and C++ macro marks and section bodies (quire-rs `fab1ef43`)
+
+- A module can declare a `syntax: c_macro` trace form, a macro mark above a C or
+  C++ definition, `IX_TRACE("FR-007-AC-1");` (PLAT-2994).
+- A `section_body` value keeps its subsections, so `extract` and the rules of that
+  locator see them (PLAT-2902).
+- `validate` verdicts change with this pin: a required section with text only
+  under deeper headings was `empty` and now passes, and a value that starts and
+  ends with a `{{...}}` marker around real text now counts as content.
+
 ### Security
 
 - A module can no longer make `quire` read a file outside its own root: a
