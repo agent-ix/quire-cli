@@ -54,6 +54,8 @@ release, so that `ix quire <arguments>` runs that binary.
 | FR-054-AC-2 | `package` writes one package per platform and one index that lists each with the requirements of the module. A package holds the manifest at the release version, the binary and the test cases. | Test |
 | FR-054-AC-3 | `quire update` of a copy in the `ix` content store names `ix update` and starts no package manager. | Test |
 | FR-054-AC-4 | `propose` writes the version and release under the item of the module, replaces an earlier release, keeps every other member and its order, and refuses a module that the list does not name exactly once. | Test |
+| FR-054-AC-5 | The release workflow runs `package` with the release version for exactly the platforms of the manifest, each with the released binary of its target, before the release files are checksummed. | Test |
+| FR-054-AC-6 | On the command test cases of Quire, `ix quire <arguments>` and `quire <arguments>` give the same output, streams and exit code, except that a help flag before any subcommand shows the module's help. | Demonstration |
 
 ## Dependencies
 
