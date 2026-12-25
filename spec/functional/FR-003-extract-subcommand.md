@@ -93,7 +93,10 @@ member's declared identity, its corpus-relative document path, the loaded module
 schemas/vocabulary, and the sibling corpus artifacts. Extraction and target-kind
 checking SHALL remain delegated to the engine. Any engine semantic error SHALL
 produce diagnostics on stderr, exit 3, and no stdout. Optional empty reference
-cells SHALL retain the engine's absence semantics.
+cells SHALL retain the engine's absence semantics. Every other `--repo` member
+SHALL be named to the engine as a corpus member, so a reference into one resolves
+as it does under `validate --okf --repo`, whether or not the module imports that
+member's package.
 
 Without `--semantic`, the existing JSON envelope SHALL remain unchanged and
 SHALL contain no `semantic` member. `--repo` SHALL require `--semantic`.
@@ -112,6 +115,7 @@ SHALL contain no `semantic` member. `--repo` SHALL require `--semantic`.
 | FR-003-AC-8 | In semantic mode a wrong-kind receiver or missing receiver target is refused by the engine with its semantic diagnostic, exit 3 and empty stdout; an empty optional receiver is absent and produces no receiver relation. | Test |
 | FR-003-AC-9 | Semantic mode refuses stdin, a document outside its declared members, or a file loaded by multiple members; `--repo` without `--semantic` is a usage error. The member identity, not the module package, determines the source package. | Test |
 | FR-003-AC-10 | Default extraction retains the existing extraction/edges/provenance envelope and includes no semantic member; repeated module roots compose without changing the single-module spelling. | Test |
+| FR-003-AC-11 | Given two `--repo` members and a module that does not import the second member's package, a reference from a document in the first to an artifact in the second is accepted by both `validate --okf --repo --strict` and `extract --semantic`, and a reference to an id the second member does not hold is refused by both. | Test |
 
 ## Dependencies
 

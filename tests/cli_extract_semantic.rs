@@ -107,6 +107,57 @@ fn semantic_receiver_wrong_kind_and_missing_target_are_engine_refusals() {
 }
 
 #[test]
+#[trace("FR-003-AC-11")]
+fn corpus_member_reference_needs_no_import_in_validate_or_extract() {
+    for (target, accepted) in [("ROLE", true), ("MISSING", false)] {
+        let uri = format!("ix://example/roles/{target}");
+        let fixture = Fixture::new(&uri);
+        let manifest = fixture.modules[0].join("manifest.yaml");
+        let imported = std::fs::read_to_string(&manifest).unwrap();
+        let unimported: String = imported
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("import"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_ne!(unimported, imported);
+        std::fs::write(&manifest, unimported).unwrap();
+
+        let mut validate = common::quire();
+        validate.args(["validate", "--okf", "--strict"]);
+        for module in &fixture.modules {
+            validate.arg("--module").arg(module);
+        }
+        let validated = validate
+            .arg("--repo")
+            .arg(format!("example/workflows={}", fixture.source.display()))
+            .arg("--repo")
+            .arg(format!("example/roles={}", fixture.roles.display()))
+            .output()
+            .unwrap();
+        let extracted = fixture.output();
+
+        for output in [&validated, &extracted] {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.success(), accepted, "{target}: {stderr}");
+        }
+        if accepted {
+            let body: Value = serde_json::from_slice(&extracted.stdout).unwrap();
+            assert_eq!(body["semantic"]["recordRelations"][0]["target"], uri);
+        } else {
+            assert!(extracted.stdout.is_empty());
+            for output in [&validated, &extracted] {
+                let reported = [&output.stdout[..], &output.stderr[..]].concat();
+                let reported = String::from_utf8_lossy(&reported);
+                assert!(
+                    reported.contains("semantic.invalid-model-cell"),
+                    "{reported}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 #[trace("FR-003-AC-8")]
 fn semantic_empty_optional_receiver_is_absent_without_a_relation() {
     let fixture = Fixture::new("");
