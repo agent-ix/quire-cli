@@ -924,20 +924,58 @@ fn an_unclosed_frontmatter_block_is_named_and_the_query_is_partial() {
     assert_names_unread(&rig, &pinned_now(&rig), "spec/unclosed.md");
 }
 
-// The loaded documents have no numbered id and the module declares no
-// `id_pattern`, so the corpus uses no id kind.
 #[test]
 #[trace("FR-050-AC-11")]
 fn a_lost_page_is_named_and_the_query_is_partial() {
     let rig = Rig::new();
     write(&rig.source, "spec/source.md", WHOLE);
-    write(&rig.source, "spec/ISO-9001.md", "# ISO-9001\n");
+    write(&rig.source, "spec/README.md", "# Notes\n");
     assert_reads(&rig, &pinned_now(&rig), "spec/source.md");
-    write(&rig.source, "spec/sensor.md", "# SENSOR-1\n");
-    write(&rig.source, "spec/FR-002.md", "# FR-002\n");
+    let pages = [
+        ("spec/sensor.md", "# SENSOR-1\n"),
+        ("spec/FR-002.md", "# FR-002\n"),
+        ("spec/ISO-9001.md", "# ISO-9001\n"),
+    ];
+    for (path, text) in pages {
+        write(&rig.source, path, text);
+    }
     let request = pinned_now(&rig);
-    assert_names_unread(&rig, &request, "spec/sensor.md");
-    assert_names_unread(&rig, &request, "spec/FR-002.md");
+    for (path, _) in pages {
+        assert_names_unread(&rig, &request, path);
+    }
+}
+
+/// Requires the record `spec/grant.md` to be read while it is whole, and to be
+/// named once `damaged` is all that is left of it.
+fn assert_damaged_record_is_named(damaged: &str) {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", WHOLE);
+    write(
+        &rig.source,
+        "spec/grant.md",
+        "---\nid: GRANT\ntype: node\ntitle: Grant\n---\n# Approved grant\n",
+    );
+    assert_reads(&rig, &pinned_now(&rig), "spec/source.md");
+    write(&rig.source, "spec/grant.md", damaged);
+    assert_names_unread(&rig, &pinned_now(&rig), "spec/grant.md");
+}
+
+#[test]
+#[trace("FR-050-AC-12")]
+fn an_empty_record_is_named_and_the_query_is_partial() {
+    assert_damaged_record_is_named("");
+}
+
+#[test]
+#[trace("FR-050-AC-12")]
+fn a_white_space_record_is_named_and_the_query_is_partial() {
+    assert_damaged_record_is_named("\n\n");
+}
+
+#[test]
+#[trace("FR-050-AC-12")]
+fn a_record_without_its_frontmatter_is_named_and_the_query_is_partial() {
+    assert_damaged_record_is_named("# Approved grant\nsome prose\n");
 }
 
 #[test]
