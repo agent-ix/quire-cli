@@ -836,7 +836,10 @@ fn declared_dependencies_are_loaded_or_named() {
     let dir = TempDir::new().unwrap();
     let (owner, vocabulary) = module_with_cross_module_verb(&dir);
     let manifest_path = PathBuf::from(&owner).join("manifest.yaml");
-    let mut manifest = fs::read_to_string(&manifest_path).unwrap();
+    let mut manifest = format!(
+        "version: 0.1.0\n{}",
+        fs::read_to_string(&manifest_path).unwrap()
+    );
     manifest
         .push_str("depends_on:\n- name: synthetic-vocabulary-module\n  version_range: ^0.1.0\n");
     fs::write(&manifest_path, &manifest).unwrap();
