@@ -127,11 +127,12 @@ name, or when it leads within the commit to a file and neither its name nor that
 file's has the `.md` extension. A link whose target cannot be resolved within
 the commit can hide a directory whatever it is called, so it is named.
 
-A tracked page without frontmatter that states an artifact id no loaded document
-has is a lost document, and quire-rs decides which ids count
-([quire-rs FR-024](ix://agent-ix/quire-rs/spec/functional/FR-024)). The CLI
-SHALL give the engine that diagnostic, so the member is partial and a
-`partial_source` gap names the page.
+A tracked document file that is empty or holds only white space, and a tracked
+page of prose without frontmatter below `spec/` other than a `README.md`, is a
+lost record, and quire-rs decides which files count
+([quire-rs FR-103](ix://agent-ix/quire-rs/spec/functional/FR-103)). The CLI SHALL
+give the engine the diagnostic of each such file, so the member is partial and a
+`partial_source` gap names it.
 
 The CLI delegates seed resolution, policy and
 step validation, traversal, sorting, joins and completeness to quire-rs.
@@ -176,7 +177,8 @@ retain their current inputs, rendered bytes and exit semantics.
 | FR-050-AC-8 | A submodule below `spec/` gives a `partial` report whose `partial_source` gap names it, and `--strict` exits 1. | Test |
 | FR-050-AC-9 | A tracked document that an ignore rule of the commit matches, and one whose extension is written `.MD`, are read: the query returns the path they hold. | Test |
 | FR-050-AC-10 | A tracked document whose frontmatter block has no closing line gives a `partial` report whose `partial_source` gap names it, and `--strict` exits 1. | Test |
-| FR-050-AC-11 | Where loaded documents have no numbered id and no module declares an `id_pattern`, a tracked page without frontmatter that states `SENSOR-1` or `FR-002` gives a `partial` report whose `partial_source` gap names it, and `--strict` exits 1. A page named after a standard, such as `ISO-9001.md`, is not named. | Test |
+| FR-050-AC-11 | A tracked page of prose without frontmatter below `spec/`, whether it states an id such as `SENSOR-1` or `FR-002` or is named after a standard such as `ISO-9001.md`, gives a `partial` report whose `partial_source` gap names it, and `--strict` exits 1. A `README.md` with text is not named. | Test |
+| FR-050-AC-12 | A tracked record file below `spec/` that is empty, holds only white space, or has lost its frontmatter block and keeps only prose, gives a `partial` report whose `partial_source` gap names it, and `--strict` exits 1. | Test |
 
 ## Dependencies
 
