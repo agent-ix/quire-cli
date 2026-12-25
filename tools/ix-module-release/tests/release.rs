@@ -1,6 +1,8 @@
 //! The module artifacts of a release.
 
-use std::fs;
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::Path;
 
 use ix_marketplace::{CatalogIndex, INDEX_FILENAME};
@@ -27,15 +29,35 @@ fn the_manifest_claims_quire_and_passes_everything_through() {
     assert_eq!(route.executable.mode, DispatchMode::Passthrough);
 }
 
-/// Package `binary` for two platforms and return the index.
-fn release(module: &Path, out: &Path) -> CatalogIndex {
-    let binary = out.with_file_name("binary");
-    fs::write(&binary, b"binary").expect("write binary");
-    let pairs = ["linux/x86_64", "macos/aarch64"]
-        .map(|platform| format!("{platform}={}", binary.display()));
-    let index = package(module, "1.2.3", out, &pairs).expect("package");
+/// Package one binary for each of two platforms and return the index. The content
+/// of each binary is the name of its platform.
+fn release(module: &Path, version: &str, out: &Path) -> CatalogIndex {
+    let pairs = ["linux/x86_64", "macos/aarch64"].map(|platform| {
+        let binary = out.with_file_name(platform.replace('/', "-"));
+        fs::write(&binary, platform).expect("write binary");
+        format!("{platform}={}", binary.display())
+    });
+    let index = package(module, version, out, &pairs).expect("package");
     assert_eq!(index, out.join(INDEX_FILENAME));
     CatalogIndex::read_file(&index).expect("index")
+}
+
+/// The mode and content of every file in a package.
+fn members(package: &Path) -> BTreeMap<String, (u32, String)> {
+    let mut archive = tar::Archive::new(File::open(package).expect("package"));
+    archive
+        .entries()
+        .expect("members")
+        .map(|member| member.expect("member"))
+        .filter(|member| member.header().entry_type().is_file())
+        .map(|mut member| {
+            let path = member.path().expect("path").display().to_string();
+            let mode = member.header().mode().expect("mode");
+            let mut content = String::new();
+            member.read_to_string(&mut content).expect("content");
+            (path, (mode, content))
+        })
+        .collect()
 }
 
 #[trace("FR-054-AC-2")]
@@ -43,7 +65,7 @@ fn release(module: &Path, out: &Path) -> CatalogIndex {
 fn the_index_lists_every_platform_of_the_release() {
     let dir = tempfile::tempdir().expect("tempdir");
     let out = dir.path().join("out");
-    let index = release(Path::new(MODULE), &out);
+    let index = release(Path::new(MODULE), "1.2.3", &out);
 
     let [entry] = index.entries() else {
         panic!("one entry");
@@ -68,10 +90,35 @@ fn the_index_lists_every_platform_of_the_release() {
             ("macos/aarch64", "quire-1.2.3-macos-aarch64.tar"),
         ]
     );
-    let package = fs::read(out.join("quire-1.2.3-linux-x86_64.tar")).expect("package");
-    let text = String::from_utf8_lossy(&package);
-    for expected in ["bin/quire", "ix-module-test.toml", "version = \"1.2.3\""] {
-        assert!(text.contains(expected), "the package holds {expected}");
+}
+
+#[trace("FR-054-AC-2")]
+#[test]
+fn each_package_holds_the_binary_of_its_platform() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let out = dir.path().join("out");
+    release(Path::new(MODULE), "1.2.3", &out);
+    let cases = fs::read_to_string(Path::new(MODULE).join("ix-module-test.toml")).expect("cases");
+
+    for (package, platform) in [
+        ("quire-1.2.3-linux-x86_64.tar", "linux/x86_64"),
+        ("quire-1.2.3-macos-aarch64.tar", "macos/aarch64"),
+    ] {
+        let members = members(&out.join(package));
+        let names: Vec<_> = members.keys().map(String::as_str).collect();
+        assert_eq!(
+            names,
+            ["bin/quire", "ix-module-test.toml", "ix-module.toml"]
+        );
+        let (mode, binary) = &members["bin/quire"];
+        assert_eq!(
+            binary, platform,
+            "{package} holds the binary of its platform"
+        );
+        assert_eq!(mode & 0o111, 0o111, "{package} keeps the binary executable");
+        let manifest = ModuleManifest::parse(&members["ix-module.toml"].1).expect("manifest");
+        assert_eq!(manifest.version.to_string(), "1.2.3");
+        assert_eq!(members["ix-module-test.toml"].1, cases);
     }
 }
 
@@ -90,7 +137,7 @@ fn the_index_carries_the_requirements_of_the_module() {
     )
     .expect("requirements");
 
-    let index = release(&module, &dir.path().join("out"));
+    let index = release(&module, "1.2.3", &dir.path().join("out"));
     let release = index.entries()[0].release().expect("release");
     let [requirement] = release.dependencies.as_slice() else {
         panic!("one requirement");
@@ -129,7 +176,7 @@ const SOURCE_LIST: &str = r#"{
 #[test]
 fn a_proposal_records_the_release_and_keeps_the_rest_of_the_list() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let index = release(Path::new(MODULE), &dir.path().join("out"));
+    let index = release(Path::new(MODULE), "1.2.3", &dir.path().join("out"));
 
     let proposed = propose(SOURCE_LIST, &index).expect("proposal");
 
@@ -143,19 +190,37 @@ fn a_proposal_records_the_release_and_keeps_the_rest_of_the_list() {
     );
     let rest = format!("{}\n", serde_json::to_string_pretty(&list).expect("JSON"));
     assert_eq!(rest, SOURCE_LIST, "nothing else changes");
+}
+
+#[trace("FR-054-AC-4")]
+#[test]
+fn a_proposal_replaces_an_earlier_release() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let earlier = release(Path::new(MODULE), "1.2.3", &dir.path().join("earlier"));
+    let later = release(Path::new(MODULE), "1.3.0", &dir.path().join("later"));
+    let listed = propose(SOURCE_LIST, &earlier).expect("first proposal");
+
+    let proposed = propose(&listed, &later).expect("second proposal");
+
+    let list: serde_json::Value = serde_json::from_str(&proposed).expect("JSON");
+    assert_eq!(list["plugins"][0]["ix"]["published"]["version"], "1.3.0");
     assert_eq!(
-        propose(&proposed, &index).expect("second proposal"),
         proposed,
-        "a proposal replaces the one before it"
+        propose(SOURCE_LIST, &later).expect("only proposal"),
+        "nothing of the earlier release stays"
     );
 }
 
 #[trace("FR-054-AC-4")]
 #[test]
-fn a_proposal_for_a_module_the_list_does_not_name_is_refused() {
+fn a_proposal_needs_the_module_listed_exactly_once() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let index = release(Path::new(MODULE), &dir.path().join("out"));
-    let list = SOURCE_LIST.replace("\"quire\"", "\"other\"");
-    let error = propose(&list, &index).expect_err("unlisted module");
-    assert!(error.to_string().contains("`quire` 0 times"), "{error}");
+    let index = release(Path::new(MODULE), "1.2.3", &dir.path().join("out"));
+    let unlisted = SOURCE_LIST.replace("\"quire\"", "\"other\"");
+    let twice = SOURCE_LIST.replace(r#""module": "starter""#, r#""module": "quire""#);
+    for (list, count) in [(unlisted, 0), (twice, 2)] {
+        let error = propose(&list, &index).expect_err("not listed once");
+        let expected = format!("`quire` {count} times");
+        assert!(error.to_string().contains(&expected), "{error}");
+    }
 }
