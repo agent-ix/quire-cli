@@ -23,7 +23,8 @@ release, so that `ix quire <arguments>` runs that binary.
 
 - `module/ix-module.toml` SHALL claim the `quire` root with one passthrough
   route, so that `ix` passes every argument, stream and the exit code through.
-  The one exception is the host's own: `ix quire --help` shows the module's help.
+  Two commands differ. `ix quire --help` shows the module's help, which is the rule of
+  the host, and `ix quire update` names `ix update`.
 - The platforms are `linux/x86_64`, `linux/aarch64` and `macos/aarch64`. The lowest
   host is `ix` 0.1.0, the first version of the Rust host.
 - `tools/ix-module-release` SHALL write each package and its `ix-index.json` with
@@ -34,8 +35,8 @@ release, so that `ix quire <arguments>` runs that binary.
   on the exact package that the catalog names.
 - The index SHALL carry the requirements of `module/dependencies.json`. Quire runs
   no other module, so it has no requirement.
-- A failure to package the module SHALL be reported in the release run and SHALL NOT
-  stop the release of quire. That release then has no module file.
+- When packaging the module fails, the release workflow SHALL publish the release of
+  quire without the module files. The run shows the failed step.
 - The `propose` command SHALL record the release in the source list of an
   `agent-plugins` checkout, as the `ix.published` member of the one item that names
   the module, and change nothing else. The release owner opens the pull request
@@ -57,7 +58,7 @@ release, so that `ix quire <arguments>` runs that binary.
 | FR-054-AC-3 | `quire update` of a copy in the `ix` content store names `ix update` and starts no package manager. | Test |
 | FR-054-AC-4 | `propose` writes the version and release under the item of the module, replaces an earlier release, keeps every other member and its order, and refuses a module that the list does not name exactly once. | Test |
 | FR-054-AC-5 | The release workflow runs `package` with the release version for exactly the platforms of the manifest, each with the released binary of its target, before the release files are checksummed. When it fails, the release goes on without any module file. | Test |
-| FR-054-AC-6 | On the command test cases of Quire, `ix quire <arguments>` and `quire <arguments>` give the same output, streams and exit code, except that a help flag before any subcommand shows the module's help. | Demonstration |
+| FR-054-AC-6 | On the command test cases of Quire, `ix quire <arguments>` and `quire <arguments>` give the same output, streams and exit code, except for a help flag before any subcommand, which shows the module's help, and `update` (FR-054-AC-3). | Demonstration |
 
 ## Dependencies
 
