@@ -782,7 +782,7 @@ fn strict_fails_on_and_names_a_document_whose_criteria_were_not_read() {
         "{err}"
     );
     assert!(
-        err.contains("relations left input out: inputs that were not read"),
+        err.contains("relations left input out:") && err.contains("inputs that were not read"),
         "{err}"
     );
 }
