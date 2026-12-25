@@ -766,11 +766,11 @@ fn it_impact_tag_check_takes_each_id_a_lost_page_states() {
     );
     let repo = with_head_source(
         repo,
-        &format!("{LINKED_TARGET}#[implements(\"FR-902-AC-1\")]\npub fn unavailable_link() {{ let _value = 6; }}\n"),
+        &format!("{LINKED_TARGET}#[implements(\"FR-902\")]\npub fn unavailable_link() {{ let _value = 6; }}\n"),
     );
     let (entries, _) = tag_check(&repo, &[]);
     let entry = only_kind(&entries, "unverifiable_id");
-    assert_eq!(entry["trace_id"], "FR-902-AC-1");
+    assert_eq!(entry["trace_id"], "FR-902");
 }
 
 #[test]
