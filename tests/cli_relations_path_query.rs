@@ -924,6 +924,22 @@ fn an_unclosed_frontmatter_block_is_named_and_the_query_is_partial() {
     assert_names_unread(&rig, &pinned_now(&rig), "spec/unclosed.md");
 }
 
+// The loaded documents have no numbered id and the module declares no
+// `id_pattern`, so the corpus uses no id kind.
+#[test]
+#[trace("FR-050-AC-11")]
+fn a_lost_page_is_named_and_the_query_is_partial() {
+    let rig = Rig::new();
+    write(&rig.source, "spec/source.md", WHOLE);
+    write(&rig.source, "spec/ISO-9001.md", "# ISO-9001\n");
+    assert_reads(&rig, &pinned_now(&rig), "spec/source.md");
+    write(&rig.source, "spec/sensor.md", "# SENSOR-1\n");
+    write(&rig.source, "spec/FR-002.md", "# FR-002\n");
+    let request = pinned_now(&rig);
+    assert_names_unread(&rig, &request, "spec/sensor.md");
+    assert_names_unread(&rig, &request, "spec/FR-002.md");
+}
+
 #[test]
 #[trace("FR-050-AC-6")]
 fn tracked_whitelists_include_the_same_hidden_documents_as_the_ordinary_walk() {

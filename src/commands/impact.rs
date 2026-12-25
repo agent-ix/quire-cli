@@ -292,16 +292,18 @@ fn unavailable_spec_ids(spec: &Spec) -> BTreeSet<String> {
     let stem = |path: &Path| path.file_stem()?.to_str().map(str::to_owned);
     spec.diagnostics()
         .iter()
-        .flat_map(|diagnostic| match diagnostic {
-            // The file name, and the id the document states when the engine
+        .flat_map(|diagnostic| {
+            // The file name, and each id the document states when the engine
             // found one.
-            Diagnostic::DocumentWithoutFrontmatter {
-                path, stated_id, ..
-            } => [stem(path), stated_id.clone()],
-            Diagnostic::DocumentUnreadable { path, .. } => [stem(path), None],
-            _ => [None, None],
+            let (name, stated): (_, &[String]) = match diagnostic {
+                Diagnostic::DocumentWithoutFrontmatter {
+                    path, stated_ids, ..
+                } => (stem(path), stated_ids),
+                Diagnostic::DocumentUnreadable { path, .. } => (stem(path), &[]),
+                _ => (None, &[]),
+            };
+            name.into_iter().chain(stated.iter().cloned())
         })
-        .flatten()
         .collect()
 }
 
