@@ -12,6 +12,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 ### Tests that never run, and unread criteria (PLAT-3192, PLAT-3193)
 
 - `coverage --strict` exits 1 when a criterion's only test never runs, as `matrix --strict` does. A criterion backed only by gated tests is computed `gated` and counted in the `coverage` census.
+- A strict run exits 1 when a requirement gives one criterion id on two rows (`criterion ids given on two rows`).
 - `coverage --strict` and `matrix --strict` exit 1 when a requirement's criteria were not read, such as under a misspelled heading, and name the document.
 
 ### Declared reference fields (quire-rs `dd581360`)

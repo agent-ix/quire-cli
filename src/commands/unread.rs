@@ -41,6 +41,7 @@ pub(super) fn left_out(report: &CoverageReport) -> BTreeSet<&'static str> {
         .flat_map(|rejection| rejection.inherited)
         .filter_map(|cause| match cause {
             StrictCause::UnreadRows => Some("criteria rows that are in no count"),
+            StrictCause::RepeatedRowIds => Some("criterion ids given on two rows"),
             StrictCause::RepeatedFrontmatterKeys => Some(REPEATED_KEYS),
             StrictCause::UnreadDocuments => Some("documents that were not read"),
             StrictCause::UnreadSources => Some("source files that were not read"),

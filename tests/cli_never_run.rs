@@ -1,4 +1,4 @@
-//! FR-017-AC-36/37: `coverage` and `matrix` agree that a test which never runs
+//! FR-017-AC-36/37/38: `coverage` and `matrix` agree that a test which never runs
 //! proves nothing, and neither passes over criteria it did not read.
 mod common;
 
@@ -96,7 +96,12 @@ fn a_test_that_never_runs_fails_both_strict_views() {
 fn a_gated_test_passes_and_is_said_to_be_gated() {
     let dir = repository("Acceptance Criteria", "#[cfg(feature = \"x\")]\n");
     let coverage = strict(&dir, "coverage");
-    assert_eq!(coverage.status.code(), Some(0), "{}", text(&coverage.stderr));
+    assert_eq!(
+        coverage.status.code(),
+        Some(0),
+        "{}",
+        text(&coverage.stderr)
+    );
     assert!(text(&coverage.stdout).contains("criteria backed only by gated tests: 1"));
     let matrix = strict(&dir, "matrix");
     assert_eq!(matrix.status.code(), Some(0), "{}", text(&matrix.stderr));
@@ -114,6 +119,32 @@ fn a_misspelled_criteria_heading_fails_both_strict_views_and_names_the_document(
         assert!(stderr.contains("spec/FR-001.md"), "{command}: {stderr}");
         assert!(
             stderr.contains("its criteria were not read"),
+            "{command}: {stderr}"
+        );
+    }
+}
+
+#[trace("FR-017-AC-38", "FR-017-AC-27")]
+#[test]
+fn a_repeated_criterion_row_fails_both_strict_views_beside_a_running_test() {
+    let dir = repository("Acceptance Criteria", "");
+    let path = dir.path().join("spec/FR-001.md");
+    let once = fs::read_to_string(&path).unwrap();
+    for command in ["coverage", "matrix"] {
+        let output = strict(&dir, command);
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    }
+    fs::write(
+        &path,
+        format!("{once}| FR-001-AC-1 | The system shall do more. | Test |\n"),
+    )
+    .unwrap();
+    for command in ["coverage", "matrix"] {
+        let output = strict(&dir, command);
+        assert_eq!(output.status.code(), Some(1), "{command}");
+        let stderr = text(&output.stderr);
+        assert!(
+            stderr.contains("criterion ids given on two rows"),
             "{command}: {stderr}"
         );
     }
