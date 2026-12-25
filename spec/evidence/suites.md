@@ -1,8 +1,10 @@
 ---
-id: SUITE-004
+id: SUR-001
 title: Real-tool integration checks
 type: SuiteRegistry
 ---
+
+## Suites
 
 | ID | Name | Command | Tool | Evidence Kind |
 |---|---|---|---|---|
