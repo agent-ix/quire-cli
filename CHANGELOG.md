@@ -9,6 +9,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Clause module dependencies (PLAT-3194)
+
+- `clauses evaluate` and `clauses diff` load the installed modules that a `--module` declares as dependencies, and name each missing one. (minor)
+- A failed `clauses` module set load names each unregistered name, the installed module that declares it, and the loaded module versions and directories. (patch)
+
 ### Declared reference fields (quire-rs `dd581360`)
 
 - A frontmatter field that a module declares through
