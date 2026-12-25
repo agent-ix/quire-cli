@@ -13,7 +13,7 @@ use super::super::corpus_input::Corpus;
 use super::{Args, Ctx};
 
 #[implements("FR-003-AC-7", "FR-003-AC-8", "FR-003-AC-9")]
-#[implements("FR-003-AC-10")]
+#[implements("FR-003-AC-10", "FR-003-AC-11")]
 pub(super) fn extract(
     ctx: &Ctx,
     args: &Args,
@@ -75,6 +75,11 @@ pub(super) fn extract(
         if index == *owner {
             continue;
         }
+        // Lets the engine resolve a reference into this member without a
+        // module import, as corpus validation does.
+        bundle
+            .corpus_members
+            .push(args.repo[index].identity.clone());
         for doc in &sibling.load.documents {
             let Some(fm) = doc.frontmatter() else {
                 continue;
