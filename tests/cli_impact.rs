@@ -757,6 +757,24 @@ fn it_impact_tag_check_presents_an_unverifiable_id() {
 
 #[test]
 #[trace("FR-049-AC-5")]
+fn it_impact_tag_check_takes_each_id_a_lost_page_states() {
+    let repo = repository(false);
+    write(
+        repo.dir.path(),
+        "spec/lost.md",
+        "# FR-901\n\n| FR-902-AC-1 | It holds |\n",
+    );
+    let repo = with_head_source(
+        repo,
+        &format!("{LINKED_TARGET}#[implements(\"FR-902-AC-1\")]\npub fn unavailable_link() {{ let _value = 6; }}\n"),
+    );
+    let (entries, _) = tag_check(&repo, &[]);
+    let entry = only_kind(&entries, "unverifiable_id");
+    assert_eq!(entry["trace_id"], "FR-902-AC-1");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
 fn it_impact_tag_check_presents_non_binding_attributes_including_path_qualified() {
     let repo = with_head_source(
         repository(false),

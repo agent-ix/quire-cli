@@ -9,7 +9,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
-### Unread pages, trace markers and shared schemas (quire-rs `1d8e49b1`)
+### Unread pages, trace markers and shared schemas (quire-rs `fa8c5bb4`)
 
 - A TypeScript call in a helper that is assigned to a name or an object
   property, or in the constructor of an unnamed class, no longer backs the test
@@ -20,10 +20,18 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   decorator, is read as part of that declaration, so a marker there backs its
   test. A comment above the first statement is not read by 0.54.3 through
   0.59.0. A comment trailing a decorator is not read by 0.59.0 alone. (patch)
-- Where no module declares an `id_pattern`, a page without frontmatter such as
-  `ISO-9001.md` is no longer named as not read, so it no longer fails
-  `--strict`, also where no loaded document has a numbered id. In such a corpus
-  no page without frontmatter is named as not read. 0.59.0 is affected. (patch)
+- Where no module declares an `id_pattern`, a page without frontmatter that is
+  named after a standard, of the kind `IEC`, `IEEE`, `ISO`, `ISO-IEC` or `RFC`
+  such as `ISO-9001.md`, is no longer named as not read, so it no longer fails
+  `--strict`, also where no loaded document has a numbered id. A page that states
+  another id, such as `FR-002` or `SENSOR-1`, is still named. 0.59.0 is
+  affected. (patch)
+- A page without frontmatter is named when any id it states is of a kind the
+  corpus uses, also when the first is not (`SHA-256-hashing.md` with the heading
+  `FR-002`), so `--strict` can fail where it passed. `impact --check-tags` reports
+  a link to any of these ids as unverifiable. 0.59.0 looks at the first only.
+  (patch)
+- Reading a large source file takes time in proportion to its size. (patch)
 - A TypeScript marker that writes an id as a template literal, alone or in a
   list, binds it. 0.54.3 through 0.59.0 do not bind it. A list with a dotted
   name such as `Criteria.off` beside quoted ids binds those ids; 0.59.0 alone

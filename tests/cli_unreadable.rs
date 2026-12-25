@@ -701,7 +701,7 @@ fn coverage_strict_passes_a_page_named_after_a_standard() {
 }
 
 // Loaded documents with no numbered id, and no `id_pattern`: the corpus uses no
-// id kind, so no file without frontmatter is a lost document.
+// id kind, and a page named after a standard is still not a lost document.
 #[trace("FR-017-AC-27")]
 #[test]
 fn coverage_strict_passes_a_standard_page_where_no_document_is_numbered() {
