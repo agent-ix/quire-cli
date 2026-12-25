@@ -465,7 +465,7 @@ make build               # release build
 make test                # cargo test, including integration tests and audits
 make lint                # clippy -D warnings
 make fmt-check           # rustfmt --check
-make deny                # cargo deny check licenses
+make deny                # cargo deny check (advisories, bans, licenses, sources)
 make deny-bans           # cargo deny check bans
 make audit-unsafe        # every unsafe block carries a // SAFETY: comment
 make audit-thin-boundary # src/ stays a thin wrapper over quire-rs

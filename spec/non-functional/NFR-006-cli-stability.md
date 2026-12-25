@@ -32,7 +32,7 @@ JSON output schemas for `parse`, `extract`, `relations`, `matrix`, `trace`, `cov
 A CHANGELOG review confirms every flag, subcommand, or exit-code change carries a
 SemVer label, and a snapshot test pins `quire --help` so any surface drift fails
 `make test` until a reviewer explicitly approves the updated snapshot. No workflow
-starts on a pull request or a merge.
+that runs these tests starts on a pull request or a merge.
 
 ## Acceptance Criteria
 

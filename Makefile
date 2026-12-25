@@ -9,7 +9,7 @@ QUOIN ?= quoin
 help:
 	@echo "Available targets:"
 	@echo "  make fmt              - Format with rustfmt"
-	@echo "  make fmt-check        - Verify formatting (CI gate)"
+	@echo "  make fmt-check        - Verify formatting (part of make ci)"
 	@echo "  make lint             - Clippy with -D warnings"
 	@echo "  make test             - cargo test"
 	@echo "  make test-export-real - Export tests that need real pandoc, typst, bwrap, mmdr, strace, unzip, pdftotext, pdfimages"
@@ -22,7 +22,7 @@ help:
 	@echo "  make audit-unsafe     - Enforce // SAFETY: comments on unsafe blocks"
 	@echo "  make dist-test        - Test the release tooling (verify-binary)"
 	@echo "  make bench            - Latency budget (spec.md §9.1): p95 of a quire invocation ≤ 50 ms (needs hyperfine)"
-	@echo "  make ci               - All CI gates locally, including specification traceability"
+	@echo "  make ci               - All local gates, including specification traceability"
 
 # =============================================================================
 # Format / Lint / Test
