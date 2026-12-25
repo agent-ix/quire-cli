@@ -191,7 +191,11 @@ fn worked_example(world: &World) -> PathBuf {
                     &["RULE-002-AC-1"],
                 ),
             ),
-            ("RULE-003", rule("RULE-003", Some("gold"), &[], &[])),
+            (
+                "RULE-003",
+                rule("RULE-003", Some("gold"), &[], &[])
+                    + "\n## Acceptance Criteria\n\n| ID | Criteria | Verification |\n|----|----|----|\n",
+            ),
         ],
         &["RULE-001-AC-1"],
     )
