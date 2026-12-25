@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Declared reference fields (quire-rs `dd581360`)
+
+- A frontmatter field that a module declares through
+  `body_extraction.emit_edges`, such as `serves`, is read as a corpus edge.
+  `extract` lists it, `assurance` exports it and reports a dangling target, and
+  the registry-aware validation, coverage and relation commands read it, so a
+  run can report findings it did not before. (minor)
+
 ### Unread pages, trace markers and shared schemas (quire-rs `35df3d45`)
 
 - A TypeScript call in a helper that is assigned to a name or an object

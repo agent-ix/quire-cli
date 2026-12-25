@@ -11,6 +11,8 @@
 //! Default mode does not auto-validate the document. Semantic mode surfaces
 //! the engine semantic extractor's typed records and refusals.
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use anyhow::Context;
@@ -19,7 +21,9 @@ use ix_trace_rs::implements;
 use serde::Serialize;
 
 use quire_cli::io::{self, emit_quire_diagnostics};
-use quire_rs::{harvest_edges, LoadedDocument};
+use quire_rs::corpus::walk::RepoLoad;
+use quire_rs::corpus::Edge;
+use quire_rs::{harvest_edges, LoadedDocument, Registry, Spec};
 
 use super::Ctx;
 
@@ -64,6 +68,32 @@ struct ExtractionShape<'a> {
 struct EdgeShape {
     target: String,
     r#type: String,
+}
+
+/// The `(target, type)` pairs of one document: what `harvest_edges` reads, plus
+/// what the reference fields `registry` declares add. The engine reads those
+/// fields over a corpus, so the document is resolved as a corpus of one.
+#[implements("FR-003-AC-12")]
+fn edges_of(document: LoadedDocument, registry: &Registry) -> BTreeSet<(String, String)> {
+    let mut edges: BTreeSet<_> = harvest_edges(&document).into_iter().collect();
+    let corpus = Spec::from_repo(RepoLoad {
+        documents: vec![document],
+        diagnostics: Vec::new(),
+    });
+    if let Cow::Owned(declared) = corpus.with_reference_fields(registry) {
+        // Corpus resolution also reads relative links, which `extract` does not
+        // list, so take only what the declarations added.
+        let pair = |edge: &Edge| (edge.target.clone(), edge.edge_type.clone());
+        let before: BTreeSet<_> = corpus.edges().iter().map(pair).collect();
+        edges.extend(
+            declared
+                .edges()
+                .iter()
+                .map(pair)
+                .filter(|edge| !before.contains(edge)),
+        );
+    }
+    edges
 }
 
 #[implements(
@@ -147,7 +177,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     // CR-047: `LoadedDocument.doc` became a lazy tier behind accessors;
     // an already-parsed document enters via `from_parsed` (body pre-seeded).
     let loaded = LoadedDocument::from_parsed(PathBuf::from(&args.doc), doc_id, None, parsed);
-    let edges: Vec<EdgeShape> = harvest_edges(&loaded)
+    let edges: Vec<EdgeShape> = edges_of(loaded, &registry)
         .into_iter()
         .map(|(target, r#type)| EdgeShape { target, r#type })
         .collect();

@@ -414,3 +414,26 @@ fn it_142_diagnostics_stay_on_stderr_in_human_and_json_modes() {
         serde_json::from_slice::<Value>(&json.stdout).expect("JSON-mode payload")
     );
 }
+
+#[trace("FR-020-AC-11")]
+#[test]
+fn dangling_declared_reference_field_is_in_the_diagnostics() {
+    let fixture = fixture(false);
+    let manifest = include_str!("fixtures/assurance/module/manifest.yaml").replace(
+        "- name: FR\n",
+        "- name: FR\n  body_extraction:\n    yield_pattern:\n      match:\n        id:\n          \
+         from: frontmatter_field\n          path: [id]\n    emit_edges:\n    - type: references\n      \
+         target:\n        from: frontmatter_field\n        path: [serves]\n",
+    );
+    write(&fixture.module.join("manifest.yaml"), manifest);
+    write(
+        &fixture.scope.join("spec/FR-002.md"),
+        "---\nid: FR-002\ntype: FR\ntitle: Serving\nserves:\n  \
+         - ix://agent-ix/fixture/FR-404\n---\n# FR-002: Serving\n",
+    );
+
+    let (output, _) = success(&fixture);
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("FR-404"), "stderr: {stderr}");
+}
