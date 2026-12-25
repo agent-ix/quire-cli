@@ -762,7 +762,11 @@ fn strict_refuses_an_empty_population_and_a_measurement_of_nothing() {
     // Zero rows: the reverse relation selects no gold rule.
     let empty = world.repo(
         "empty",
-        &[("RULE-001", rule("RULE-001", None, &[], &[]))],
+        &[(
+            "RULE-001",
+            rule("RULE-001", None, &[], &[])
+                + "\n## Acceptance Criteria\n\n| ID | Criteria | Verification |\n|----|----|----|\n",
+        )],
         &[],
     );
     let args = ["--relation", "gold-rule-addresses"];

@@ -208,8 +208,15 @@ fn compute_matrix(
             }
         }));
     }
-    let matrix =
+    let mut matrix =
         design_matrix(&corpus.spec, registry, &inputs).map_err(|e| invalid_error!("{e}"))?;
+    for (index, report) in reports.iter().enumerate() {
+        let repo = (repo_identities.len() > 1)
+            .then(|| repo_identities.get(index))
+            .flatten()
+            .map(|repo| repo.identity.as_str());
+        unread::add_criteria_not_read(&mut matrix.unread_documents, report, repo);
+    }
     Ok((matrix, parented_target_groups, left_out))
 }
 

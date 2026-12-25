@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use ix_cli_kit::streams::{DiagnosticFields, Record};
 use ix_trace_rs::implements;
 use quire_rs::evidence::{strict_decision, StrictCause, WaiverPolicy};
-use quire_rs::{CoverageReport, UnreadInput};
+use quire_rs::{CoverageReport, UnreadInput, UnreadReason};
 
 use super::Ctx;
 
@@ -29,6 +29,26 @@ pub(super) fn emit(ctx: &Ctx, documents: &[UnreadInput], sources: &[UnreadInput]
             })
             .emit(ctx.diagnostics);
     }
+}
+
+/// Add one member's documents whose criteria were not read to a joined report's
+/// list. Only the member's coverage report lists them (FR-017-AC-37).
+#[implements("FR-017-AC-37")]
+pub(super) fn add_criteria_not_read(
+    documents: &mut Vec<UnreadInput>,
+    report: &CoverageReport,
+    repo: Option<&str>,
+) {
+    documents.extend(
+        report
+            .unread_documents
+            .iter()
+            .filter(|unread| unread.reason == UnreadReason::CriteriaNotRead)
+            .map(|unread| UnreadInput {
+                repo: repo.map(str::to_owned),
+                ..unread.clone()
+            }),
+    );
 }
 
 /// The engine's strict causes that say a coverage report left input out,
