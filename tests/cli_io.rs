@@ -110,13 +110,13 @@ fn it_025_diagnostics_format_json_produces_json_lines() {
     assert!(found, "no JSON diagnostic found in stderr: {stderr}");
 }
 
-// NFR-005-AC-1, NFR-005-AC-2, NFR-005-M-2, FR-006-AC-1: EVERY known failure class
+// NFR-005-AC-2, NFR-005-M-2, FR-006-AC-1: EVERY known failure class
 // produces empty stdout with a non-empty stderr, and renders its
 // stderr as `Diagnostic` JSON under `--diagnostics-format json`. an earlier test asserts
 // that *at least one* line parses for *one* class, which an implementation
 // mixing a bare `anyhow` message into the stream still satisfies; this walks
 // each class and requires every non-empty line to carry `kind` + `severity`.
-#[trace("NFR-005-AC-1", "NFR-005-AC-2", "FR-006-AC-1", "NFR-005-M-2")]
+#[trace("NFR-005-AC-2", "FR-006-AC-1", "NFR-005-M-2")]
 #[test]
 fn it_031_every_error_class_renders_as_diagnostic_json() {
     let doc = std::env::temp_dir().join(format!("quire-cli-it-031-{}.md", std::process::id()));

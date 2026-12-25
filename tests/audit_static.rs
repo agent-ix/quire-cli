@@ -178,10 +178,10 @@ fn stderr_writes(source: &str) -> Vec<&str> {
         .collect()
 }
 
-// FR-006 permits free-form text on stderr only for argument-parsing errors, so
-// every line of `src/` that writes there is listed: that print, and the locked
-// stream the path query writes its structured diagnostic to. No criterion says
-// this, so the test carries no trace tag.
+// Every line of `src/` that writes to stderr other than by emitting a
+// diagnostic record is listed: the argument parser's print, and the locked
+// stream that takes the path-query diagnostic, with its two writes.
+#[trace("NFR-005-AC-1", "NFR-005-M-1")]
 #[test]
 fn every_stderr_write_in_src_is_listed() {
     let permitted = [
@@ -211,6 +211,21 @@ fn every_stderr_write_in_src_is_listed() {
     assert_eq!(
         found,
         permitted.map(|(file, line)| (file.to_owned(), line.to_owned()))
+    );
+
+    // What goes to the locked stream: the engine's JSON, or a record.
+    let main = std::fs::read_to_string(src.join("main.rs")).unwrap();
+    let uses: Vec<&str> = main
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//") && line.contains("&mut stderr"))
+        .collect();
+    assert_eq!(
+        uses,
+        [
+            "ix_cli_kit::streams::write_result(&mut stderr, &message)?;",
+            ".write(ctx.diagnostics, &mut stderr)?;",
+        ]
     );
 
     // The audit sees the writes it is there to refuse.
