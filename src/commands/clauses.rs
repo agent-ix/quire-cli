@@ -33,7 +33,8 @@ enum ClauseCommand {
 
 #[derive(Debug, Parser)]
 struct EvaluateArgs {
-    /// Explicit module directory containing a manifest.yaml. Repeat for the closed module set.
+    /// Explicit module directory containing a manifest.yaml. Repeatable. The
+    /// installed modules it declares as dependencies are loaded with it.
     #[arg(long, required = true)]
     module: Vec<String>,
     /// Clause-set authority.
@@ -58,7 +59,8 @@ struct EvaluateArgs {
 
 #[derive(Debug, Parser)]
 struct DiffArgs {
-    /// Explicit module directory containing a manifest.yaml. Repeat for the closed module set.
+    /// Explicit module directory containing a manifest.yaml. Repeatable. The
+    /// installed modules it declares as dependencies are loaded with it.
     #[arg(long, required = true)]
     module: Vec<String>,
     /// Clause-set authority.
@@ -148,14 +150,16 @@ fn diff(ctx: &Ctx, args: DiffArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[implements("FR-021-AC-11")]
 fn load_registry(ctx: &Ctx, raw_modules: &[String]) -> anyhow::Result<Registry> {
-    let modules = raw_modules
+    let mut modules = raw_modules
         .iter()
         .map(|raw| {
             safety::validate_module_path(raw)
                 .with_context(|| format!("validating --module {raw:?}"))
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
+    super::add_declared_module_providers(&mut modules).map_err(super::failure::invalid)?;
     let roots = modules
         .iter()
         .map(std::path::PathBuf::as_path)

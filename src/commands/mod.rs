@@ -282,7 +282,7 @@ struct DeclaredModuleDependency {
 /// Resolve declared `depends_on` modules and the transitive `semantic.imports`
 /// closure. The engine must see explicit roots and providers in one load so
 /// module vocabularies participate in its ordinary merge and diagnostics.
-#[implements("FR-030-AC-30")]
+#[implements("FR-030-AC-30", "FR-021-AC-11")]
 fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let mut available = BTreeSet::new();
     let mut available_modules = BTreeSet::new();
@@ -334,6 +334,8 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
 
     let mut resolved_imports = BTreeSet::new();
     let mut resolved_modules = BTreeSet::new();
+    // Every dependency with no installed module, so that one run names them all.
+    let mut missing = Vec::new();
     loop {
         let provider = if let Some(dependency) = pending.pop_first() {
             if available.contains(&dependency) || !resolved_imports.insert(dependency.clone()) {
@@ -378,7 +380,10 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
                     })
                     .map(|module| module.name)
                     .unwrap_or_else(|| "an explicit module".to_owned());
-                anyhow::bail!("{requiring} depends on {name} ({version_range}); add --module <path> or install the module")
+                missing.push(format!(
+                    "{requiring} depends on {name} ({version_range}); add --module <path> or install the module"
+                ));
+                continue;
             };
             provider
         } else {
@@ -401,6 +406,9 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
                 .iter()
                 .map(|(package, version)| (package.clone(), version.clone())),
         );
+    }
+    if !missing.is_empty() {
+        anyhow::bail!("{}", missing.join("; "));
     }
     Ok(())
 }
