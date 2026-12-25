@@ -11,8 +11,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### Module `depends_on` in `validate` (PLAT-3195)
 
-- `validate` exits 3 with no output on stdout when a module in use declares a `depends_on` that no module of that name meets. It used to validate. Installed modules can meet a dependency. (minor)
-- `validate`, `relations`, `coverage` and `clauses` exit 3 for a module whose `depends_on` is not a list of `name` and `version_range` entries. The whole list used to be ignored. (minor)
+- `validate` and `export` exit 3 with no output on stdout when a module in use declares a `depends_on` that no module of that name meets. It used to validate. Installed modules can meet a dependency. (minor)
+- `validate`, `export` and `clauses` exit 3 for a module whose `depends_on` is not a list of `name` and `version_range` entries, and so do `relations` and `matrix` with `--module`. The whole list used to be ignored. (minor)
 - Only the first module of each name meets a dependency. (minor)
 
 ### Blank and frontmatter-less records in path queries (PLAT-3218, PLAT-3219)
