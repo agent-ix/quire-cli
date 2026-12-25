@@ -43,6 +43,7 @@ fn set(id: &str, text: TextRights) -> ClauseSet {
             not_excludable: None,
             applicability: None,
             expected_outputs: Vec::new(),
+            needs: Default::default(),
         }],
         crosswalks: Vec::new(),
     }
