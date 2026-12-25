@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use ix_cli_kit::streams::{DiagnosticFields, Record};
 use ix_trace_rs::implements;
 use quire_rs::evidence::{strict_decision, StrictCause, WaiverPolicy};
-use quire_rs::{CoverageReport, UnreadInput};
+use quire_rs::{CoverageReport, UnreadInput, UnreadReason};
 
 use super::Ctx;
 
@@ -31,6 +31,26 @@ pub(super) fn emit(ctx: &Ctx, documents: &[UnreadInput], sources: &[UnreadInput]
     }
 }
 
+/// Add one member's documents whose criteria were not read to a joined report's
+/// list. Only the member's coverage report lists them (FR-017-AC-37).
+#[implements("FR-017-AC-37", "FR-030-AC-32")]
+pub(super) fn add_criteria_not_read(
+    documents: &mut Vec<UnreadInput>,
+    report: &CoverageReport,
+    repo: Option<&str>,
+) {
+    documents.extend(
+        report
+            .unread_documents
+            .iter()
+            .filter(|unread| unread.reason == UnreadReason::CriteriaNotRead)
+            .map(|unread| UnreadInput {
+                repo: repo.map(str::to_owned),
+                ..unread.clone()
+            }),
+    );
+}
+
 /// The engine's strict causes that say a coverage report left input out,
 /// named for a person.
 #[implements("FR-017-AC-27", "FR-026-AC-18", "FR-030-AC-31")]
@@ -41,10 +61,14 @@ pub(super) fn left_out(report: &CoverageReport) -> BTreeSet<&'static str> {
         .flat_map(|rejection| rejection.inherited)
         .filter_map(|cause| match cause {
             StrictCause::UnreadRows => Some("criteria rows that are in no count"),
+            StrictCause::RepeatedRowIds => Some("criterion ids given on two rows"),
             StrictCause::RepeatedFrontmatterKeys => Some(REPEATED_KEYS),
             StrictCause::UnreadDocuments => Some("documents that were not read"),
             StrictCause::UnreadSources => Some("source files that were not read"),
-            _ => None,
+            // Verdicts on what was read, not input left out.
+            StrictCause::ZeroTargets
+            | StrictCause::UnbackedRows
+            | StrictCause::ContradictedStatus => None,
         })
         .collect()
 }

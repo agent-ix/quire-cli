@@ -44,6 +44,7 @@ module publish step.
 | FR-029-AC-6 | The module directory is byte-identical after any run, and the command opens no network socket, as verified for every subcommand by NFR-004-AC-2. | Test |
 | FR-029-AC-7 | The exit code is a function of the engine verdict only: given a hand-built `Vec<RestrictedClauseSet>`, an empty vector maps to exit 0 and a non-empty vector maps to exit 2. | Test |
 | FR-029-AC-8 | The publish-check module source contains none of the tokens `citation_only`, `clearance_ref`, `rights` or `licensed`, so no rights policy lives in the CLI (FR-021-AC-7). | Test, Review |
+| FR-029-AC-9 | (PLAT-2959) A module whose clause set gives a clause a member the clause-set schema does not declare, such as `heading`, exits 3 and names the member and the clause id; the same set without it, with its declared `title`, exits 0. | Test |
 
 ## Constraints
 

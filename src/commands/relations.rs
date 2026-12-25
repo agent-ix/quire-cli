@@ -286,13 +286,22 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
                 .unwrap_or_default(),
         })
         .collect();
-    let report = if args.design {
+    let mut report = if args.design {
         design_join(&corpus.spec, &registry, &inputs)
     } else {
         relation_report(&corpus.spec, &registry, &inputs, &args.relation)
     }
     .map_err(|e| invalid_error!("{e}"))?;
 
+    for (index, member) in reports.iter().enumerate() {
+        let repo = (args.repo.len() > 1)
+            .then(|| args.repo.get(index))
+            .flatten()
+            .map(|repo| repo.identity.as_str());
+        if let Some(member) = member {
+            unread::add_criteria_not_read(&mut report.unread_documents, member, repo);
+        }
+    }
     // FR-030-AC-31: what the report was computed without, in every mode.
     unread::emit(ctx, &report.unread_documents, &report.unread_sources);
     emit_repeated_keys(ctx, &report);
@@ -1055,6 +1064,7 @@ mod tests {
                     archetype: "alpha".into(),
                 },
                 matched: BTreeMap::new(),
+                excluded: Vec::new(),
                 remediations: vec![FlowDenialRemediation {
                     name: "generic-fix".into(),
                     description: "Set the authored state.".into(),

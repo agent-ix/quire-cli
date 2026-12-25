@@ -191,7 +191,11 @@ fn worked_example(world: &World) -> PathBuf {
                     &["RULE-002-AC-1"],
                 ),
             ),
-            ("RULE-003", rule("RULE-003", Some("gold"), &[], &[])),
+            (
+                "RULE-003",
+                rule("RULE-003", Some("gold"), &[], &[])
+                    + "\n## Acceptance Criteria\n\n| ID | Criteria | Verification |\n|----|----|----|\n",
+            ),
         ],
         &["RULE-001-AC-1"],
     )
@@ -755,6 +759,34 @@ fn strict_fails_on_unverified_and_partial_rows_and_passes_on_verified() {
     );
 }
 
+#[trace("FR-030-AC-32")]
+#[test]
+fn strict_fails_on_and_names_a_document_whose_criteria_were_not_read() {
+    let world = World::new();
+    let scope = verdict_repo(
+        &world,
+        &[("RULE-001", &["RULE-001-AC-1"], &["RULE-001-AC-1"])],
+    );
+    let args = ["--relation", "concern-is-addressed", "--strict"];
+    let read = relations(&world, &scope, &args);
+    assert_eq!(read.status.code(), Some(0), "{}", stderr(&read));
+
+    let misspelled = rule("RULE-002", None, &[], &["RULE-002-AC-1"])
+        .replace("## Acceptance Criteria", "## Acceptance Criterias");
+    fs::write(scope.join("spec/RULE-002.md"), misspelled).unwrap();
+    let output = relations(&world, &scope, &args);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let err = stderr(&output);
+    assert!(
+        err.contains("spec/RULE-002.md") && err.contains("its criteria were not read"),
+        "{err}"
+    );
+    assert!(
+        err.contains("relations left input out:") && err.contains("inputs that were not read"),
+        "{err}"
+    );
+}
+
 #[trace("FR-030-AC-13")]
 #[test]
 fn strict_refuses_an_empty_population_and_a_measurement_of_nothing() {
@@ -762,7 +794,11 @@ fn strict_refuses_an_empty_population_and_a_measurement_of_nothing() {
     // Zero rows: the reverse relation selects no gold rule.
     let empty = world.repo(
         "empty",
-        &[("RULE-001", rule("RULE-001", None, &[], &[]))],
+        &[(
+            "RULE-001",
+            rule("RULE-001", None, &[], &[])
+                + "\n## Acceptance Criteria\n\n| ID | Criteria | Verification |\n|----|----|----|\n",
+        )],
         &[],
     );
     let args = ["--relation", "gold-rule-addresses"];

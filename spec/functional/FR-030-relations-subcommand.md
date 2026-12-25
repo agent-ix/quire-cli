@@ -139,6 +139,7 @@ with nothing on stdout.
 | FR-030-AC-29 | A fixture requirement covered only by targets that the declaration's `to_where` selector rejects prints each rejected counterpart beneath its row as `to_where rejected: <id> has <field> <value>`, quoting a string value and printing `absent` for a missing field, in human output; `--json` carries them as `to_rejected` ([FR-084](ix://agent-ix/quire-rs/FR-084)). | Test |
 | FR-030-AC-30 | With only a module explicit whose top-level `depends_on` names installed modules by name and version range, `quire relations` loads matching dependencies transitively and exposes their relation vocabularies; unrelated and out-of-range modules are absent. If a dependency has no matching installed module, it exits 3 before reporting unknown archetypes or verbs and names the requiring module, missing dependency, version range, and `--module <path>` remedy. | Test |
 | FR-030-AC-31 | In its default, `--design`, `--flow` and `--health-data-flows` modes, `relations` names on stderr each document and source file that the engine report lists as not read, and each repeated frontmatter key. With `--strict` it exits 1, after the report, when the report has one of them, or when a member's coverage report has a criteria row that no count holds. | Test |
+| FR-030-AC-32 | A requirement document of a member whose criteria were not read (FR-017-AC-37), such as one with a misspelled `## Acceptance Criteria` heading, is named on stderr by `relations`, and `relations --strict` exits 1. | Test |
 
 ## Dependencies
 

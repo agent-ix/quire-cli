@@ -310,3 +310,39 @@ fn publish_check_source_holds_no_rights_policy() {
         assert!(!source.contains(token), "source contains {token}");
     }
 }
+
+#[test]
+#[trace("FR-029-AC-9")]
+fn an_undeclared_clause_member_is_refused_and_named() {
+    let dir = TempDir::new().unwrap();
+    let mut titled = set("alpha", TextRights::Original);
+    titled.clauses[0].title = Some("A declared title".into());
+    let root = module(&dir, &[titled]);
+    let check = || {
+        quire()
+            .args(["publish-check", "--module", &root])
+            .output()
+            .unwrap()
+    };
+    let valid = check();
+    assert_eq!(
+        valid.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&valid.stderr)
+    );
+    assert!(String::from_utf8_lossy(&valid.stdout).contains("no restricted clause sets"));
+
+    let path = Path::new(&root).join("clauses/alpha.json");
+    let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    value["clauses"][0]["heading"] = "Publisher wording".into();
+    fs::write(&path, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+    let refused = check();
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert_eq!(refused.status.code(), Some(3), "{stderr}");
+    assert!(
+        stderr.contains("heading") && stderr.contains("C-1"),
+        "{stderr}"
+    );
+    assert!(!String::from_utf8_lossy(&refused.stdout).contains("no restricted clause sets"));
+}

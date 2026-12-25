@@ -208,8 +208,15 @@ fn compute_matrix(
             }
         }));
     }
-    let matrix =
+    let mut matrix =
         design_matrix(&corpus.spec, registry, &inputs).map_err(|e| invalid_error!("{e}"))?;
+    for (index, report) in reports.iter().enumerate() {
+        let repo = (repo_identities.len() > 1)
+            .then(|| repo_identities.get(index))
+            .flatten()
+            .map(|repo| repo.identity.as_str());
+        unread::add_criteria_not_read(&mut matrix.unread_documents, report, repo);
+    }
     Ok((matrix, parented_target_groups, left_out))
 }
 
@@ -395,7 +402,8 @@ fn matrix_error_line(error: &DroppedRelation, format: ErrorFormat) -> String {
 /// counted beside it.
 #[derive(Debug, PartialEq, Eq)]
 enum Verdict {
-    /// At least one criterion, every one `qualified-record`, `tagged`, `retired`, or `method-without-symbol`.
+    /// At least one criterion, every one `qualified-record`, `tagged`, `gated`, `retired`, or
+    /// `method-without-symbol`.
     Pass,
     /// Zero criteria: a report that measured nothing.
     Empty,
@@ -417,6 +425,7 @@ fn strict_verdict(matrix: &[DesignMatrixEntry]) -> Verdict {
         match criterion.criterion.status {
             CoverageMatrixStatus::QualifiedRecord
             | CoverageMatrixStatus::Tagged
+            | CoverageMatrixStatus::Gated
             | CoverageMatrixStatus::Retired
             | CoverageMatrixStatus::MethodWithoutSymbol => {}
             CoverageMatrixStatus::Untagged => untagged += 1,
@@ -443,6 +452,7 @@ fn status_token(status: CoverageMatrixStatus) -> &'static str {
         CoverageMatrixStatus::QualifiedRecord => "qualified-record",
         CoverageMatrixStatus::Retired => "retired",
         CoverageMatrixStatus::Tagged => "tagged",
+        CoverageMatrixStatus::Gated => "gated",
         CoverageMatrixStatus::Untagged => "untagged",
         CoverageMatrixStatus::TaggedByIgnoredTest => "tagged-by-ignored-test",
         CoverageMatrixStatus::MethodWithoutSymbol => "method-without-symbol",
@@ -450,9 +460,14 @@ fn status_token(status: CoverageMatrixStatus) -> &'static str {
     }
 }
 
-/// One binder as `path:line:column`, marked when the engine marks it ignored.
+/// One binder as `path:line:column`, marked when the engine marks it ignored or
+/// gated.
 fn binder_label(binder: &CoverageMatrixBinder) -> String {
-    let marker = if binder.ignored { " (ignored)" } else { "" };
+    let marker = match (binder.ignored, binder.gated) {
+        (true, _) => " (ignored)",
+        (false, true) => " (gated)",
+        (false, false) => "",
+    };
     format!("{}:{}:{}{marker}", binder.path, binder.line, binder.column)
 }
 
@@ -716,6 +731,7 @@ mod tests {
             CoverageMatrixStatus::QualifiedRecord,
             CoverageMatrixStatus::Retired,
             CoverageMatrixStatus::Tagged,
+            CoverageMatrixStatus::Gated,
             CoverageMatrixStatus::Untagged,
             CoverageMatrixStatus::TaggedByIgnoredTest,
             CoverageMatrixStatus::MethodWithoutSymbol,
