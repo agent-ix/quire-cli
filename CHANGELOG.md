@@ -9,7 +9,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
-### Unread pages, trace markers and shared schemas (quire-rs `fa8c5bb4`)
+### Unread pages, trace markers and shared schemas (quire-rs `35df3d45`)
 
 - A TypeScript call in a helper that is assigned to a name or an object
   property, or in the constructor of an unnamed class, no longer backs the test
@@ -32,6 +32,10 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   `FR-002`), so `--strict` can fail where it passed. `impact --check-tags` reports
   a link to any of these ids as unverifiable. 0.59.0 looks at the first only.
   (patch)
+- `impact --check-tags` reports a link to a criterion, such as `FR-902-AC-1`, as
+  `unverifiable_id` when its requirement is stated only by a page that was not
+  read, also a page named after it such as `FR-902-title.md`. 0.59.0 reports
+  `invalid_id`. (patch)
 - Reading a large source file takes time in proportion to its size. (patch)
 - A TypeScript marker that writes an id as a template literal, alone or in a
   list, binds it. 0.54.3 through 0.59.0 do not bind it. A list with a dotted

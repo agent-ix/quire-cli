@@ -766,11 +766,29 @@ fn it_impact_tag_check_takes_each_id_a_lost_page_states() {
     );
     let repo = with_head_source(
         repo,
-        &format!("{LINKED_TARGET}#[implements(\"FR-902\")]\npub fn unavailable_link() {{ let _value = 6; }}\n"),
+        &format!("{LINKED_TARGET}#[implements(\"FR-902-AC-1\")]\npub fn unavailable_link() {{ let _value = 6; }}\n"),
     );
     let (entries, _) = tag_check(&repo, &[]);
     let entry = only_kind(&entries, "unverifiable_id");
-    assert_eq!(entry["trace_id"], "FR-902");
+    assert_eq!(entry["trace_id"], "FR-902-AC-1");
+}
+
+#[test]
+#[trace("FR-049-AC-5")]
+fn it_impact_tag_check_takes_the_requirement_id_of_a_broken_page_name() {
+    let repo = repository(false);
+    write(
+        repo.dir.path(),
+        "spec/FR-902-title.md",
+        "---\nid: [\n---\nThis page states no id.\n",
+    );
+    let repo = with_head_source(
+        repo,
+        &format!("{LINKED_TARGET}#[implements(\"FR-902-AC-1\")]\npub fn unavailable_link() {{ let _value = 6; }}\n"),
+    );
+    let (entries, _) = tag_check(&repo, &[]);
+    let entry = only_kind(&entries, "unverifiable_id");
+    assert_eq!(entry["trace_id"], "FR-902-AC-1");
 }
 
 #[test]
