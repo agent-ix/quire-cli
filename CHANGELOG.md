@@ -9,6 +9,13 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Cut-off table rows, field limits and Relationships rows (quire-rs `d913744e`)
+
+- `validate` exits 3 for a line that looks like a table row but is in no table, such as one below a blank line, in a section whose rows are read into a record. The line used to be dropped, so a document that passed can now fail. Join the row to its table, or put an example in a code block. (minor)
+- Every declaration that names verbs reads `## Relationships` rows as links, so `relations` and `validate --okf` count them. A required relation is met by such a row, and a row to a type the relation does not allow is reported. (minor)
+- Reads a module that declares `traceability.field_limits`, `row_order` or `link_agreement`, and reports what they find. (minor)
+- A C file that defines or undefines `RUN_TEST`, `UNITY_BEGIN` or `UNITY_END` holds no Unity test, so a criterion only it tagged is no longer backed. A finding for a redefined GoogleTest, CppUTest or Unity fixture macro names the line of the directive. (minor)
+
 ### Evidence kinds (quire-rs FR-106)
 
 - Reads a module that declares `evidence_kinds` or `provides`, and a clause with `needs`. The command refused the first and the last before. (minor)
