@@ -186,7 +186,8 @@ PLAT-882) distinct precisely by column, and a `path:line`-only rendering would
 print `a.ts:5, a.ts:5` for them — collapsing the one piece of evidence
 FR-050-AC-48 exists to keep apart. A binder the engine marks `ignored`
 (FR-051-AC-27) renders with a trailing ` (ignored)` marker on that entry
-alone, so a `tagged-by-ignored-test` criterion's evidence is visible in the
+alone, and one it marks `gated` (FR-051-AC-113) a trailing ` (gated)`, so a
+`tagged-by-ignored-test` or `tagged-by-gated-test` criterion's evidence is visible in the
 same cell that explains the status, without a reader cross-referencing JSON. A
 criterion with zero binders renders the literal text `(none)` — never an
 empty cell, which would be indistinguishable from a rendering bug (AC-5).
@@ -224,7 +225,7 @@ nothing else — the same `engine::attach` call every other JSON surface uses
 criterion, in the identical document/criterion order the markdown and JSON
 forms use. `document` and `criterion` carry the requirement's document path
 and the criterion's own `id`; `binders` flattens the same `path:line:column`
-list markdown renders, comma-separated, with `(ignored)` on the same entries
+list markdown renders, comma-separated, with `(ignored)` and `(gated)` on the same entries
 markdown marks, and empty (not `(none)`) when there are zero; `statement` is
 the full, untruncated, unescaped, tab/newline-scrubbed text — TSV is a machine
 format, and §D/§C's readability rules are markdown-only, not a wire contract
@@ -294,7 +295,7 @@ non-strict zero-population and fully-tagged cases), 1 for every refusal above
 | FR-026-AC-7 | `--format json` emits `{"coverage_matrix": <DesignMatrix>, "engine": {cli, engine, capabilities}}` on stdout; `coverage_matrix.entries` and any non-empty `coverage_matrix.errors` carry the engine's own object fields unchanged, and two runs over identical inputs are byte-identical | Test |
 | FR-026-AC-8 | `--format tsv` emits header `document\tcriterion\tstatus\tbinders\tstatement`, one untruncated, unescaped record per criterion in the JSON/markdown order, `binders` comma-separated as `path:line:column` with the same `(ignored)` marker and empty (not `(none)`) at zero; a zero-criteria report (§B) emits the header alone | Test |
 | FR-026-AC-9 | The zero-population state — `coverage_matrix.entries` empty, whether the module declares no `obligations:` source or declares one that derives nothing — renders in markdown as the single line `No obligations matched this scope.` (no heading, no table) and in TSV as the header alone; JSON retains the `DesignMatrix` object with empty `entries` and no `errors` | Test |
-| FR-026-AC-10 | `--strict`'s pass condition requires **at least one** criterion, each `tagged`, `retired`, `method-without-symbol` or the recorded-evidence status of AC-15: it exits 1 on the zero-population state of AC-9 exactly as it exits 1 on an `untagged`/`tagged-by-ignored-test` criterion — a report measuring nothing must not exit 0 (FR-050-AC-14/CR-035 argument, applied to the derived-obligation population) | Test |
+| FR-026-AC-10 | `--strict`'s pass condition requires **at least one** criterion, each `tagged`, `tagged-by-gated-test`, `retired`, `method-without-symbol` or the recorded-evidence status of AC-15: it exits 1 on the zero-population state of AC-9 exactly as it exits 1 on an `untagged`/`tagged-by-ignored-test` criterion — a report measuring nothing must not exit 0 (FR-050-AC-14/CR-035 argument, applied to the derived-obligation population) | Test |
 | FR-026-AC-11 | A criterion computing `method-without-symbol` never fails `--strict` on its own, regardless of its binder count, and renders in every format exactly like any other criterion — its own `Status`/`status` cell/field states `method-without-symbol` verbatim | Test |
 | FR-026-AC-12 | `matrix` does not accept `--severity` (an attempt is an ordinary clap argv error, exit 3, FR-007-AC-5) and runs none of the `unbacked-row`/`status-lie`/`untracked-symbol`/`undeclared-status` checks; a module's `grammar_severity` promotion of any of those checks has no effect on `matrix`'s exit code, because `coverage_matrix` carries none of their record kinds. `matrix` also does not inherit `coverage`'s FR-017-AC-22 unread-measurement gate (`status-column-matches-nothing`/`hollow-denominator`): `matrix` consumes the engine's computed status, including locus-scoped retirement metadata, without independently evaluating a status column | Test |
 | FR-026-AC-13 | `matrix` uses only the FR-007 exit codes — 0, 1, 2, 3, 4 — across every case above, including an unrecognized `--severity` flag (exit 3); the shared taxonomy is authoritative | Test |
@@ -304,6 +305,7 @@ non-strict zero-population and fully-tagged cases), 1 for every refusal above
 | FR-026-AC-17 | When `design_matrix` returns a dropped-relation error beside valid entries, JSON preserves the engine's `DesignMatrix` with unchanged `entries` and `errors` arrays; human prints `error: dropped relation <item> from module <module>: <reason>` before entries; Markdown preserves stdout shape and writes that exact human-readable line to stderr; TSV preserves stdout schema and writes `error\tdropped relation\t<item>\t<module>\t<reason>` on stderr with tabs, CRs and LFs in fields replaced by spaces; every format retains all valid entries and exits 1 with and without `--strict`. | Test |
 | FR-026-AC-18 | In every output format, `matrix` names on stderr each document and source file that the design matrix lists as not read. With `--strict` it exits 1 when there is one, or when a member's coverage report has a repeated frontmatter key or a criteria row that no count holds. Without `--strict` the exit status is unchanged. | Test |
 | FR-026-AC-19 | A criterion the engine computes `inspection-record` (quire-rs FR-050-AC-85) renders that status in Markdown, human, JSON and TSV. It is not backing: `--strict` exits 1 and names the count of such criteria, also when every other criterion passes. | Test |
+| FR-026-AC-20 | (PLAT-3192) A criterion with status `tagged-by-gated-test` (quire-rs FR-050-AC-49) renders that status in Markdown, JSON and TSV, marks each gated binder ` (gated)`, and passes `--strict`. One whose only test is ignored or compiled out renders `tagged-by-ignored-test` and fails it. | Test |
 
 > **PLAT-1150 change note (2026-10-05):** At quire-driver `e7f6e89`, the
 > engine already records source ranges and IDs dropped after `and`, but matrix
