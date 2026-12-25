@@ -16,6 +16,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - A clause set with a member its schema does not declare fails to load, so `publish-check` refuses it and names the member (PLAT-2959).
 - `coverage`, `matrix` and `relations` name a document whose criteria were not read, such as under a misspelled heading, and their `--strict` runs exit 1. A requirement with no criteria section at all is one of them.
 
+### Clause module dependencies (PLAT-3194)
+
+- `clauses evaluate` and `clauses diff` load the installed modules that a `--module` declares as dependencies, and name each missing one. (minor)
+- A failed `clauses` module set load names each unregistered name, the installed module that declares it, and the loaded module versions and directories. (patch)
+
 ### Declared reference fields (quire-rs `dd581360`)
 
 - A frontmatter field that a module declares through
