@@ -493,7 +493,7 @@ fn validate_reports_why_a_dependency_module_did_not_load() {
     );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(3), "{stderr}");
-    assert!(stderr.contains("module load failed"), "{stderr}");
+    assert!(stderr.contains("ManifestError"), "{stderr}");
     assert!(
         stderr.contains(&provider_manifest.display().to_string()),
         "{stderr}"
