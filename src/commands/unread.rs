@@ -33,7 +33,7 @@ pub(super) fn emit(ctx: &Ctx, documents: &[UnreadInput], sources: &[UnreadInput]
 
 /// Add one member's documents whose criteria were not read to a joined report's
 /// list. Only the member's coverage report lists them (FR-017-AC-37).
-#[implements("FR-017-AC-37")]
+#[implements("FR-017-AC-37", "FR-030-AC-32")]
 pub(super) fn add_criteria_not_read(
     documents: &mut Vec<UnreadInput>,
     report: &CoverageReport,
@@ -65,7 +65,10 @@ pub(super) fn left_out(report: &CoverageReport) -> BTreeSet<&'static str> {
             StrictCause::RepeatedFrontmatterKeys => Some(REPEATED_KEYS),
             StrictCause::UnreadDocuments => Some("documents that were not read"),
             StrictCause::UnreadSources => Some("source files that were not read"),
-            _ => None,
+            // Verdicts on what was read, not input left out.
+            StrictCause::ZeroTargets
+            | StrictCause::UnbackedRows
+            | StrictCause::ContradictedStatus => None,
         })
         .collect()
 }

@@ -731,6 +731,7 @@ mod tests {
             CoverageMatrixStatus::QualifiedRecord,
             CoverageMatrixStatus::Retired,
             CoverageMatrixStatus::Tagged,
+            CoverageMatrixStatus::Gated,
             CoverageMatrixStatus::Untagged,
             CoverageMatrixStatus::TaggedByIgnoredTest,
             CoverageMatrixStatus::MethodWithoutSymbol,

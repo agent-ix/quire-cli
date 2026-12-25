@@ -91,7 +91,7 @@ fn a_test_that_never_runs_fails_both_strict_views() {
     }
 }
 
-#[trace("FR-017-AC-36")]
+#[trace("FR-017-AC-36", "FR-026-AC-5", "FR-026-AC-8")]
 #[test]
 fn a_gated_test_passes_and_is_said_to_be_gated() {
     let dir = repository("Acceptance Criteria", "#[cfg(feature = \"x\")]\n");
@@ -105,7 +105,21 @@ fn a_gated_test_passes_and_is_said_to_be_gated() {
     assert!(text(&coverage.stdout).contains("criteria backed only by gated tests: 1"));
     let matrix = strict(&dir, "matrix");
     assert_eq!(matrix.status.code(), Some(0), "{}", text(&matrix.stderr));
-    assert!(text(&matrix.stdout).contains("gated"));
+    // The binder carries the marker, not only the status cell the word.
+    let markdown = text(&matrix.stdout);
+    assert!(
+        markdown.contains("| src/lib.rs:1:1 (gated) | gated |"),
+        "{markdown}"
+    );
+    let tsv = common::quire()
+        .args(["matrix", "--format", "tsv", "--scope"])
+        .arg(dir.path())
+        .arg("--module")
+        .arg(dir.path().join("m"))
+        .output()
+        .unwrap();
+    let tsv = text(&tsv.stdout);
+    assert!(tsv.contains("\tgated\tsrc/lib.rs:1:1 (gated)\t"), "{tsv}");
 }
 
 #[trace("FR-017-AC-37")]
