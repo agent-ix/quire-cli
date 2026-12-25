@@ -9,6 +9,13 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Coverage `--strict` and clause dependencies (PLAT-3192, PLAT-3193, PLAT-3194)
+
+- `coverage` counts a criterion whose only test is ignored or compiled out as unbacked, so `--strict` agrees with `matrix --strict` and can newly fail.
+- `matrix` reports `tagged-by-gated-test` for a criterion whose tests a `cfg` compiles in some builds only, and marks those binders ` (gated)`.
+- `coverage --strict` fails when a requirement's criteria were not read, such as under a misspelled heading, and names the document.
+- `clauses evaluate` and `clauses diff` load the installed modules that a `--module` declares as dependencies, and name each missing one. (minor)
+
 ### Declared reference fields (quire-rs `dd581360`)
 
 - A frontmatter field that a module declares through

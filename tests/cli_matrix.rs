@@ -1387,3 +1387,90 @@ exec "$REAL" "$@""#,
 fn every_shipped_test_fails_against_a_silent_program() {
     common::fault_check::require_silent_programs_fail("cli_matrix");
 }
+
+/// The default module with a reference over the criteria table, so that each
+/// criterion is a row `coverage --strict` judges.
+fn with_criteria_rows() -> Fixture {
+    let references = "  document_references:\n  - name: verification\n    archetype: FR\n    \
+                      section: Acceptance Criteria\n    column: Verification\n    \
+                      row_id_column: ID\n    pattern: '\\b(TC-\\d+)\\b'\n    \
+                      targets: [acceptance-criterion]\n";
+    Fixture::new(&manifest(true, "", references))
+}
+
+#[trace("FR-017-AC-36", "FR-026-AC-20")]
+#[test]
+fn a_test_that_cannot_run_fails_both_coverage_and_matrix_strict() {
+    for attribute in ["#[ignore]", "#[cfg(any())]"] {
+        let f = with_criteria_rows();
+        f.write(
+            "spec/FR-001.md",
+            &fr_doc("FR-001", &[("FR-001-AC-1", "It holds.", "Test")]),
+        );
+        f.write(
+            "src/lib.rs",
+            &format!("{attribute}\n{}", rust_test("t", "FR-001-AC-1", false)),
+        );
+        let coverage = f.quire("coverage", &["--strict", "--json"]);
+        assert_eq!(code(&coverage), 1, "{attribute}: {}", stderr(&coverage));
+        assert_eq!(json(&coverage)["totals"]["backed"], 0, "{attribute}");
+        let matrix = f.matrix(&["--strict", "--format", "tsv"]);
+        assert_eq!(code(&matrix), 1, "{attribute}: {}", stderr(&matrix));
+        assert!(stdout(&matrix).contains("\ttagged-by-ignored-test\t"));
+
+        f.write("src/more.rs", &rust_test("runs", "FR-001-AC-1", false));
+        let coverage = f.quire("coverage", &["--strict"]);
+        assert_eq!(code(&coverage), 0, "{attribute}: {}", stderr(&coverage));
+        let matrix = f.matrix(&["--strict"]);
+        assert_eq!(code(&matrix), 0, "{attribute}: {}", stderr(&matrix));
+    }
+}
+
+#[trace("FR-026-AC-20")]
+#[test]
+fn a_feature_gated_test_renders_as_gated_and_passes_strict() {
+    let f = with_criteria_rows();
+    f.write(
+        "spec/FR-001.md",
+        &fr_doc("FR-001", &[("FR-001-AC-1", "It holds.", "Test")]),
+    );
+    f.write(
+        "src/lib.rs",
+        &format!(
+            "#[cfg(feature = \"extra\")]\n{}",
+            rust_test("t", "FR-001-AC-1", false)
+        ),
+    );
+    let matrix = f.matrix(&["--strict", "--format", "tsv"]);
+    assert_eq!(code(&matrix), 0, "{}", stderr(&matrix));
+    let tsv = stdout(&matrix);
+    assert!(tsv.contains("\ttagged-by-gated-test\t"), "{tsv}");
+    assert!(tsv.contains(" (gated)"), "{tsv}");
+    let coverage = f.quire("coverage", &["--strict"]);
+    assert_eq!(code(&coverage), 0, "{}", stderr(&coverage));
+}
+
+#[trace("FR-017-AC-37")]
+#[test]
+fn a_misspelled_criteria_heading_fails_coverage_strict_naming_the_document() {
+    let f = with_criteria_rows();
+    f.write(
+        "spec/FR-001.md",
+        &fr_doc("FR-001", &[("FR-001-AC-1", "It holds.", "Test")]),
+    );
+    let second = fr_doc("FR-002", &[("FR-002-AC-1", "It also holds.", "Test")]);
+    f.write(
+        "spec/FR-002.md",
+        &second.replace("## Acceptance Criteria", "## Acceptance Criterias"),
+    );
+    f.write("src/lib.rs", &rust_test("t", "FR-001-AC-1", false));
+    let out = f.quire("coverage", &["--strict"]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    let err = stderr(&out);
+    assert!(err.contains("not read: spec/FR-002.md"), "{err}");
+
+    f.write("spec/FR-002.md", &second);
+    f.write("src/more.rs", &rust_test("u", "FR-002-AC-1", false));
+    let out = f.quire("coverage", &["--strict"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+}
