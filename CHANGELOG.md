@@ -12,7 +12,6 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 ### Blank and frontmatter-less records in path queries (PLAT-3218, PLAT-3219)
 
 - `relations --path-query` is `partial`, with a `partial_source` gap naming the file, for a record file that is empty or holds only white space, and for any page of prose without frontmatter below `spec/` other than a `README.md`. It was `complete`. With `--strict` such a report exits 1. (minor)
-- A `DocumentWithoutFrontmatter` diagnostic in JSON carries `blank: true` for an empty or white-space file.
 
 ### Tests that never run, and unread criteria (PLAT-3192, PLAT-3193)
 
