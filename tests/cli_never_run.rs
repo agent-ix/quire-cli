@@ -108,7 +108,7 @@ fn a_gated_test_passes_and_is_said_to_be_gated() {
     // The binder carries the marker, not only the status cell the word.
     let markdown = text(&matrix.stdout);
     assert!(
-        markdown.contains("| src/lib.rs:1:1 (gated) | gated |"),
+        markdown.contains("| src/lib.rs:4:1 (gated) | gated |"),
         "{markdown}"
     );
     let tsv = common::quire()
@@ -119,7 +119,7 @@ fn a_gated_test_passes_and_is_said_to_be_gated() {
         .output()
         .unwrap();
     let tsv = text(&tsv.stdout);
-    assert!(tsv.contains("\tgated\tsrc/lib.rs:1:1 (gated)\t"), "{tsv}");
+    assert!(tsv.contains("\tgated\tsrc/lib.rs:4:1 (gated)\t"), "{tsv}");
 }
 
 #[trace("FR-017-AC-37")]
