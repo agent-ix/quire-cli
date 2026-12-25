@@ -5,7 +5,7 @@ use std::path::Path;
 
 use ix_cli_kit::module_archive::ModuleManifest;
 use ix_trace_rs::trace;
-use quire_dist::{module_archive, module_entry};
+use quire_dist::{module_archive, module_entry, module_proposal};
 
 const MANIFEST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../module/ix-module.toml");
 const DEPENDENCIES: &str = concat!(
@@ -43,6 +43,7 @@ fn the_archive_and_entry_carry_the_release() {
     let text = String::from_utf8_lossy(&archive);
     assert!(text.contains("1.2.3"), "release version in the manifest");
     assert!(text.contains("bin/quire"));
+    assert!(text.contains("[[cases]]"), "the cases of `ix module test`");
 
     let entry = module_entry(
         Path::new(MANIFEST),
@@ -53,4 +54,61 @@ fn the_archive_and_entry_carry_the_release() {
     .expect("entry");
     assert!(entry.contains(&digest));
     assert!(entry.contains("\"name\": \"quire\""));
+}
+
+const SOURCE_LIST: &str = r#"{
+  "name": "agent-ix",
+  "plugins": [
+    {
+      "name": "quire-cli",
+      "ix": {
+        "module": "quire"
+      },
+      "group": "Markdown"
+    },
+    {
+      "name": "dev-team"
+    }
+  ],
+  "modules": [
+    {
+      "name": "starter",
+      "ix": {
+        "module": "starter"
+      }
+    }
+  ]
+}
+"#;
+
+#[trace("FR-054-AC-4")]
+#[test]
+fn a_proposal_records_the_release_and_keeps_the_rest_of_the_list() {
+    let entry = |version: &str| {
+        format!(
+            r#"{{"name": "quire", "version": "{version}", "contributions": ["command"], "release": {{"artifacts": []}}}}"#
+        )
+    };
+    let published = |version: &str| {
+        SOURCE_LIST.replace(
+            "\"module\": \"quire\"\n",
+            &format!(
+                "\"module\": \"quire\",\n        \"published\": {{\n          \"version\": \"{version}\",\n          \
+                 \"release\": {{\n            \"artifacts\": []\n          }}\n        }}\n"
+            ),
+        )
+    };
+
+    let first = module_proposal(SOURCE_LIST, &entry("1.2.3")).expect("proposal");
+    assert_eq!(first, published("1.2.3"));
+    let next = module_proposal(&first, &entry("1.3.0")).expect("next proposal");
+    assert_eq!(next, published("1.3.0"), "a later release replaces it");
+}
+
+#[trace("FR-054-AC-4")]
+#[test]
+fn a_proposal_for_a_module_the_list_does_not_name_is_refused() {
+    let entry = r#"{"name": "other", "version": "1.2.3", "release": {}}"#;
+    let error = module_proposal(SOURCE_LIST, entry).expect_err("unlisted module");
+    assert!(error.to_string().contains("\"other\""), "{error}");
 }

@@ -9,6 +9,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### `ix quire` module (AGE-2374)
+
+- Each release also carries `quire` as an `ix` module: one archive for each platform and a catalog entry. The npm and Cargo installs do not change. (minor)
+- `quire update` in a copy that `ix` installed names `ix update` and runs nothing. (minor)
+
 ### Evidence kinds (quire-rs FR-106)
 
 - Reads a module that declares `evidence_kinds` or `provides`, and a clause with `needs`. The command refused the first and the last before. (minor)

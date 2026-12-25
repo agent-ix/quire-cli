@@ -52,6 +52,17 @@ Set the version in `Cargo.toml`, run `cargo update --workspace`, move the `[Unre
    gh release upload v<version> releases/<version>/release-report.md
    ```
 
+6. **Propose the `ix quire` module.** The release carries a module archive for each platform and one catalog entry. In a checkout of `agent-plugins` next to this one, record the entry on a new branch:
+
+   ```sh
+   gh release download v<version> --pattern 'quire-module-*' --dir /tmp/quire-module
+   cargo run -p quire-dist -- module-proposal \
+     --entry /tmp/quire-module/quire-module-<version>-catalog-entry.json \
+     --source-list ../agent-plugins/catalog.json
+   ```
+
+   Run `ix module validate` and `ix module test` on the archive of your platform. Then generate the index as the `agent-plugins` contributing guide says and open the pull request.
+
 The workflow also runs the self-test of each Linux binary and attaches the tool evidence kit and its run record, so a failing self-test stops the release.
 
 ## Result

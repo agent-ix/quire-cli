@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use quire_dist::{module_archive, module_entry, verify_binary_version};
+use quire_dist::{module_archive, module_entry, module_proposal, verify_binary_version};
 
 #[derive(Debug, Parser)]
 #[command(about = "Repository-local quire-cli release tooling")]
@@ -45,6 +45,15 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Record a release in an `agent-plugins` checkout, ready for a pull request.
+    ModuleProposal {
+        /// The catalog entry of the release, of quire or of another module.
+        #[arg(long)]
+        entry: PathBuf,
+        /// `catalog.json` of the checkout, changed in place.
+        #[arg(long)]
+        source_list: PathBuf,
+    },
 }
 
 fn main() -> Result<()> {
@@ -65,6 +74,13 @@ fn main() -> Result<()> {
         } => {
             let entry = module_entry(&manifest, &version, &dependencies, &artifacts)?;
             Ok(std::fs::write(out, entry)?)
+        }
+        Command::ModuleProposal { entry, source_list } => {
+            let read = |path: &PathBuf| {
+                std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
+            };
+            let proposed = module_proposal(&read(&source_list)?, &read(&entry)?)?;
+            Ok(std::fs::write(source_list, proposed)?)
         }
     }
 }

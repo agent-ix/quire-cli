@@ -14,7 +14,7 @@ use anyhow::{bail, Context, Result};
 use ix_trace_rs::implements;
 use semver::Version;
 
-pub use module::{module_archive, module_entry};
+pub use module::{module_archive, module_entry, module_proposal};
 
 fn checked_version(raw: &str) -> Result<Version> {
     Version::parse(raw).with_context(|| format!("invalid SemVer release version {raw:?}"))
