@@ -63,6 +63,8 @@ Set the version in `Cargo.toml`, run `cargo update --workspace`, move the `[Unre
 
    Run `ix module validate` and `ix module test` on the package of your platform. Then generate the index as the `agent-plugins` contributing guide says and open the pull request.
 
+   If the step "Build the ix module packages" failed, the release has no module files. Fix the cause and propose the next release.
+
 The workflow also runs the self-test of each Linux binary and attaches the tool evidence kit and its run record, so a failing self-test stops the release.
 
 ## Result

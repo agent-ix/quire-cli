@@ -253,16 +253,21 @@ jobs:
       - name: Authenticate cargo git fetch (module packages)
         run: git config --global url."https://x-access-token:${{ secrets.REGISTRY_TOKEN }}@github.com/".insteadOf "https://github.com/"
 
+      # FR-054: a failure here is reported and leaves the release without the module.
       - name: Build the ix module packages
+        continue-on-error: true
+        timeout-minutes: 20
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
         run: |
           cargo run --locked --manifest-path tools/ix-module-release/Cargo.toml -- package \
-            --version "$VERSION" --out release \
+            --version "$VERSION" --out ix-module \
             linux/x86_64=artifacts/x86_64-unknown-linux-musl/quire \
             linux/aarch64=artifacts/aarch64-unknown-linux-musl/quire \
             macos/aarch64=artifacts/aarch64-apple-darwin/quire
+          mkdir -p release
+          mv ix-module/* release/
 
       - name: Build release tarballs + checksums
         run: |

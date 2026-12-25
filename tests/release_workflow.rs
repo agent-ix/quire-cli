@@ -265,6 +265,11 @@ fn release_packages_the_ix_module_from_the_released_binaries() {
     let step = &steps[package];
     assert!(step.get("if").is_none(), "every release has the module");
     assert_eq!(
+        required(step, "continue-on-error"),
+        &Value::Bool(true),
+        "a failed package must not stop the release of quire"
+    );
+    assert_eq!(
         required_str(required(step, "env"), "VERSION"),
         "${{ steps.ver.outputs.version }}"
     );
@@ -274,9 +279,14 @@ fn release_packages_the_ix_module_from_the_released_binaries() {
         words.contains(&"tools/ix-module-release/Cargo.toml") && words.contains(&"package"),
         "{script}"
     );
-    for option in [["--version", "\"$VERSION\""], ["--out", "release"]] {
+    for option in [["--version", "\"$VERSION\""], ["--out", "ix-module"]] {
         assert!(words.windows(2).any(|pair| pair == option), "{option:?}");
     }
+
+    assert!(
+        script.trim_end().ends_with("mv ix-module/* release/"),
+        "only a complete set of packages reaches the release: {script}"
+    );
 
     let packaged: BTreeMap<&str, &str> = words
         .iter()
