@@ -751,9 +751,20 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
     let registry = if !args.module.is_empty() {
         load_explicit_modules(ctx, &args.module)?
     } else if super::is_module_scope(scope) {
-        super::load_module_registry(ctx, scope)?
+        let mut roots = vec![scope.to_path_buf()];
+        super::add_declared_module_providers(&mut roots).map_err(super::failure::invalid)?;
+        if roots.len() == 1 {
+            super::load_module_registry(ctx, scope)?
+        } else {
+            super::load_module_set_roots(ctx, &roots)?
+        }
     } else {
-        load_scoped_with_defaults(ctx, scope)?
+        let registry = load_scoped_with_defaults(ctx, scope)?;
+        // Discovery has already loaded every installed module, so the check
+        // only refuses here; it has no provider left to add.
+        let mut roots = super::module_directories(&scoped_registry_roots(scope));
+        super::add_declared_module_providers(&mut roots).map_err(super::failure::invalid)?;
+        registry
     };
 
     // A semantic-block refusal invalidates every archetype in its module, but
@@ -776,7 +787,8 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
 
 #[implements("FR-004-AC-26")]
 fn load_explicit_modules(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Registry> {
-    let paths = super::validate_module_roots(modules)?;
+    let mut paths = super::validate_module_roots(modules)?;
+    super::add_declared_module_providers(&mut paths).map_err(super::failure::invalid)?;
     let roots: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     let mut loaded = Registry::load_module_set(&roots);
     if roots.len() > 1 && matches!(loaded, Err(quire_rs::QuireError::ManifestError { .. })) {

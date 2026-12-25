@@ -283,7 +283,7 @@ struct DeclaredModuleDependency {
 /// Resolve declared `depends_on` modules and the transitive `semantic.imports`
 /// closure. The engine must see explicit roots and providers in one load so
 /// module vocabularies participate in its ordinary merge and diagnostics.
-#[implements("FR-030-AC-30", "FR-021-AC-11")]
+#[implements("FR-030-AC-30", "FR-021-AC-11", "FR-004-AC-32")]
 fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let mut available = BTreeSet::new();
     let mut available_modules = BTreeSet::new();
@@ -396,15 +396,25 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
 
 /// The installed module directories, in search-path order.
 fn installed_module_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
     let module_path_env = quire_rs::loader::paths::module_path_env(
         std::env::var_os("IX_FILAMENT_MODULES_PATH"),
         std::env::var_os("IX_SCHEMA_PATH"),
     );
-    for search in quire_rs::loader::paths::resolve_search_paths(&[], module_path_env) {
-        let quire_rs::loader::paths::PathDiagnostic::Ok(search_root) = search else {
-            continue;
-        };
+    let search_roots: Vec<PathBuf> =
+        quire_rs::loader::paths::resolve_search_paths(&[], module_path_env)
+            .into_iter()
+            .filter_map(|search| match search {
+                quire_rs::loader::paths::PathDiagnostic::Ok(root) => Some(root),
+                _ => None,
+            })
+            .collect();
+    module_directories(&search_roots)
+}
+
+/// The module directories directly under each search root, in search-root order.
+fn module_directories(search_roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for search_root in search_roots {
         let Ok(entries) = std::fs::read_dir(search_root) else {
             continue;
         };

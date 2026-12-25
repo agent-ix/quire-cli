@@ -279,3 +279,66 @@ fn explicit_relation_module_names_a_missing_declared_dependency() {
     assert!(stderr.contains("^2.1.0"), "{stderr}");
     assert!(stderr.contains("--module <path>"), "{stderr}");
 }
+
+#[trace("FR-004-AC-32")]
+#[test]
+fn validate_refuses_an_unmet_module_dependency() {
+    let temp = TempDir::new().expect("temporary directory");
+    let document = temp.path().join("repo").join("note.md");
+    fs::create_dir_all(temp.path().join("repo")).expect("document root");
+    fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
+    let dependent = "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n";
+    let independent = "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\n";
+
+    // (case, the dependent manifest, the installed provider version, exit code)
+    let cases = [
+        ("satisfied", dependent, Some("2.1.3"), 0),
+        ("missing", dependent, None, 3),
+        ("wrong-version", dependent, Some("3.0.0"), 3),
+        ("no-depends-on", independent, None, 0),
+    ];
+    for (case, manifest, provider, expected) in cases {
+        let installed = temp.path().join(case);
+        write_module(&installed, "dependent", manifest);
+        if let Some(version) = provider {
+            write_module(
+                &installed,
+                "provider",
+                &format!("name: provider\nversion: {version}\nartifact_types: []\n"),
+            );
+        }
+        let module = installed.join("dependent");
+        // Named by `--module`, as the scope itself, and discovered among the
+        // installed modules.
+        for (mode, flag, value) in [
+            ("explicit", "--module", Some(&module)),
+            ("module scope", "--scope", Some(&module)),
+            ("installed", "--module", None),
+        ] {
+            let mut command = common::quire();
+            command
+                .arg("validate")
+                .arg(&document)
+                .env("IX_HOME", temp.path().join("ix-home"))
+                .env("IX_FILAMENT_MODULES_PATH", &installed)
+                .env_remove("IX_SCHEMA_PATH");
+            if let Some(value) = value {
+                command.arg(flag).arg(value);
+            }
+            let output = command.output().expect("run quire validate");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                output.status.code(),
+                Some(expected),
+                "{case}, {mode}: {stderr}"
+            );
+            if expected == 3 {
+                assert!(output.stdout.is_empty(), "{case}, {mode}");
+                assert!(
+                    stderr.contains("dependent depends on provider (^2.1.0)"),
+                    "{case}, {mode}: {stderr}"
+                );
+            }
+        }
+    }
+}
