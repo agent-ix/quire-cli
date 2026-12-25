@@ -37,8 +37,8 @@ release, so that `ix quire <arguments>` runs that binary.
   pull request from that checkout. The command takes the entry of any module.
 - An `ix` install and a standalone install SHALL each update only itself.
   `quire update` from an `ix` install names `ix update` and runs nothing.
-- The `quire` name, the npm and Cargo packages, settings and release channel
-  SHALL stay as they are.
+- The release SHALL keep the `quire` name, the npm and Cargo packages, settings
+  and release channel as they are.
 
 ## Acceptance Criteria
 
@@ -48,3 +48,8 @@ release, so that `ix quire <arguments>` runs that binary.
 | FR-054-AC-2 | The `module-archive` command writes an archive whose manifest carries the release version, and `module-entry` names the digest of each archive given. The archive holds the test cases. | Test |
 | FR-054-AC-3 | `quire update` of a copy in the `ix` content store names `ix update` and starts no package manager. | Test |
 | FR-054-AC-4 | `module-proposal` writes the version and release of an entry under the item of its module, replaces an earlier release, keeps every other member and its order, and refuses an entry whose module the list does not name exactly once. | Test |
+
+## Dependencies
+
+- **Upstream**: `ix-cli-kit` FR-023 (the archive and entry writer) and FR-018 (the `ix` install source), `ix-module` FR-001 (the manifest contract)
+- **Downstream**: `agent-plugins`, whose source list the entry is proposed to
