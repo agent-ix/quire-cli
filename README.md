@@ -113,8 +113,9 @@ Download, verify, and drop `quire` on your `PATH`.
 
 ### From source
 
-`quire-cli` builds on [`quire-rs`](https://github.com/agent-ix/quire-rs), fetched
-from GitHub at build time, so configure `cargo` with `net.git-fetch-with-cli = true`.
+Building needs the Rust toolchain (`rustc` and `cargo`), a C compiler with its
+linker and the libc headers, and CA certificates. On Debian the last two are
+`gcc`, `libc6-dev` and `ca-certificates`.
 
 ```bash
 cargo install --git https://github.com/agent-ix/quire-cli quire-cli

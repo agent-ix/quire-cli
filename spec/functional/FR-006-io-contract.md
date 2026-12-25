@@ -31,7 +31,7 @@ Every subcommand SHALL adhere to a uniform I/O contract:
 | Stream | Content |
 |--------|---------|
 | stdout | The **primary result** of the subcommand: JSON document (`parse`), JSON `{extraction, edges}` (`extract`), JSON contract (`schema`), looked-up section/block (`lookup`), edited document (`edit`). `validate` writes nothing to stdout. |
-| stderr | All diagnostics — informational, warning, and error — emitted in the structured format defined by `quire-rs` FR-017. Free-form text is permitted only for `clap` argument-parsing errors. |
+| stderr | All diagnostics — informational, warning, and error — in the shapes of [NFR-005](../non-functional/NFR-005-diagnostic-format.md). Free-form text is permitted only for `clap` argument-parsing errors and for the installer that `quire update` runs. |
 | stdin | Used only when a positional `<DOC>` is `-` or when `quire relations --path-query -` selects the query input ([FR-050](./FR-050-relations-path-query-mode.md)). The CLI reads stdin to EOF as a single unit. |
 
 The CLI SHALL NOT interleave diagnostics with stdout content. Stdout is either:
@@ -46,7 +46,7 @@ This guarantees that downstream pipelines (`quire parse … | jq …`, `quire ex
 |----|----------|--------------|
 | FR-006-AC-1 | For each subcommand, a failure case produces empty stdout and non-empty stderr | Test |
 | FR-006-AC-2 | For each subcommand, a success case produces non-empty stdout (except `validate`) and empty stderr (except for non-fatal advisories explicitly allowed by upstream `quire-rs` FRs) | Test |
-| FR-006-AC-3 | All structured stderr diagnostics are valid `quire-rs::Diagnostic` JSON when the `--diagnostics-format=json` flag is set (default is human-readable per upstream FR-017) | Test |
+| FR-006-AC-3 | All structured stderr diagnostics have a JSON shape of [NFR-005](../non-functional/NFR-005-diagnostic-format.md) when the `--diagnostics-format=json` flag is set (default is human-readable per upstream FR-017) | Test |
 | FR-006-AC-4 | `quire parse -` reads a document from piped stdin and emits the same result as `quire parse <file>` for identical input bytes. | Test |
 | FR-006-AC-5 | A **census** is a result, not a diagnostic: every human-mode summary figure a subcommand computes — coverage totals and per-document counts, the grammar-clean ratio, the criteria-extractable ratio — is written to stdout and carries no ANSI escape, while findings and warnings stay on stderr. `quire <cmd> > out.txt` therefore captures the figures a caller redirected for (CR-012) | Test |
 | FR-006-AC-6 | `quire relations --path-query -` reads a query from piped stdin through EOF and gives the same result as `--path-query <file>` for identical bytes. An additional JSON object after the first is rejected. | Test |
