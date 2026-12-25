@@ -23,6 +23,7 @@ release, so that `ix quire <arguments>` runs that binary.
 
 - `module/ix-module.toml` SHALL claim the `quire` root with one passthrough
   route, so that `ix` passes every argument, stream and the exit code through.
+  The one exception is the host's own: `ix quire --help` shows the module's help.
 - The platforms are `linux/x86_64`, `linux/aarch64` and `macos/aarch64`. The lowest
   host is `ix` 0.1.0, the first version of the Rust host.
 - `tools/ix-module-release` SHALL write each package and its `ix-index.json` with
