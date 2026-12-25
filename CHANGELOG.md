@@ -9,6 +9,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Evidence kinds (quire-rs FR-106)
+
+- Reads a module that declares `evidence_kinds` or `provides`, and a clause with `needs`. The command refused the first and the last before. (minor)
+- `validate` names each evidence kind and fact that no registry in use declares. (minor)
+
 ### Module `depends_on` in `validate` (PLAT-3195)
 
 - `validate` and `export` exit 3 with no output on stdout when a module in use declares a `depends_on` that no module of that name meets. It used to validate. Installed modules can meet a dependency. (minor)
