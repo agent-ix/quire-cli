@@ -307,7 +307,12 @@ fn declared_reference_field_lists_the_same_edge_as_a_body_link() {
     assert_eq!(edges(declaring(), "ServesRecord", &serves, &link), expected);
     // `ExtractSample` declares no reference field.
     assert_eq!(
-        edges(extract_module(), "ExtractSample", &serves, ""),
+        edges(
+            extract_module(),
+            "ExtractSample",
+            &serves,
+            "## Purpose\n\nControl.\n"
+        ),
         serde_json::json!([])
     );
 }
