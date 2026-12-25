@@ -418,7 +418,7 @@ fn human_coordinates_and_strict_exit_follow_the_full_report() {
 }
 
 #[test]
-#[trace("FR-050-AC-4", "FR-006-AC-1", "FR-006-AC-3")]
+#[trace("FR-050-AC-4", "FR-006-AC-1", "FR-006-AC-3", "NFR-005-AC-2")]
 fn fatal_diagnostics_preserve_engine_codes_subjects_and_candidates() {
     let rig = Rig::new();
     failure(&rig.invoke("[", true, false, &["--json"]), 3);

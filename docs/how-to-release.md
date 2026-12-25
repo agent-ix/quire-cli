@@ -20,14 +20,14 @@ Set the version in `Cargo.toml`, run `cargo update --workspace`, move the `[Unre
 
    The command runs `make test` and writes `releases/<version>/release-report.md` with the commit, the test results, the requirement coverage, the uncovered requirements, the known defects and the `quire` and `quoin` versions. `QUIRE` and `QUOIN` select other executables. A failing test run writes a failed report and exits nonzero.
 
-2. **Install on a clean machine.** Use a fresh Linux x86_64 machine or container with only `rustc` installed, as the Rust toolchain installs it. Install no other development tool or library for this project.
+2. **Install on a clean machine.** Use a fresh Linux x86_64 machine or container that has only what NFR-002-AC-2 names: the Rust toolchain (as `rustup` installs it), a C compiler with its linker and the libc headers, and CA certificates. On `debian:stable-slim` these are `ca-certificates`, `gcc` and `libc6-dev`. Install no other development tool or library.
 
    ```sh
    cargo install --git https://github.com/agent-ix/quire-cli --rev <commit> quire-cli
    quire --version
    ```
 
-   If the install needs anything else, record `Fail` and name what was missing. An install on a machine that already had more than `rustc` is not this act: record nothing for it.
+   If the install needs anything else, record `Fail` and name what was missing. An install on a machine that already had more than that is not this act: record nothing for it.
 
 3. **Review the changelog.** Compare the changelog entry with every change of a subcommand, flag, exit code or JSON output since the previous release tag. Each needs an entry with its SemVer label.
 
