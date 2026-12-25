@@ -9,7 +9,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
-### Unread pages, trace markers and shared schemas (quire-rs `c013f2b9`)
+### Unread pages, trace markers and shared schemas (quire-rs `1d8e49b1`)
 
 - A TypeScript call in a helper that is assigned to a name or an object
   property, or in the constructor of an unnamed class, no longer backs the test
@@ -22,7 +22,16 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   0.59.0. A comment trailing a decorator is not read by 0.59.0 alone. (patch)
 - Where no module declares an `id_pattern`, a page without frontmatter such as
   `ISO-9001.md` is no longer named as not read, so it no longer fails
-  `--strict`. 0.59.0 is affected. (patch)
+  `--strict`, also where no loaded document has a numbered id. In such a corpus
+  no page without frontmatter is named as not read. 0.59.0 is affected. (patch)
+- A TypeScript marker that writes an id as a template literal, alone or in a
+  list, binds it. 0.54.3 through 0.59.0 do not bind it. A list with a dotted
+  name such as `Criteria.off` beside quoted ids binds those ids; 0.59.0 alone
+  reads no marker there. (patch)
+- `validate --okf` warns `unknown-type` for a document whose `type` differs from
+  an archetype name only in letter case, such as `fr` for `FR`: trace targets
+  and relations pass such a document over. `validate --okf --strict` can fail
+  where it passed. 0.54.3 through 0.59.0 give no warning. (minor)
 - The `trace-id-outside-marker` finding writes a comment marker with a bare id,
   so the line it gives binds, and names the marker for an id on a function that
   a `fuzz_target!` calls. 0.54.3 through 0.59.0 write a quoted id in a comment

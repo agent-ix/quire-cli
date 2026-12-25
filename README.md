@@ -331,8 +331,9 @@ present.
 portability. `type` is still required and non-empty, but unknown types, broken
 `ix://` links, and `index.md` completeness gaps (every sibling artifact must be
 listed; the bundle-root `index.md` must carry `okf_version`) are reported as
-**warnings** (exit 0) rather than hard errors. An untyped document is still a
-hard error.
+**warnings** (exit 0) rather than hard errors. A `type` that differs from an
+archetype name only in letter case is also an `[unknown-type]` warning. An
+untyped document is still a hard error.
 
 ```bash
 quire validate --okf path/to/bundle --module ./iso

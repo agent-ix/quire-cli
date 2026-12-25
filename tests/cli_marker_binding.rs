@@ -145,3 +145,25 @@ fn an_id_outside_a_marker_is_answered_with_a_line_that_binds() {
     }
     assert!(!stderr.contains("a comment never binds"), "{stderr}");
 }
+
+#[trace("FR-007-AC-7")]
+#[test]
+fn a_typescript_marker_with_template_literals_or_a_dotted_name_binds_its_ids() {
+    for marker in [
+        "trace(`FR-001-AC-1`);",
+        "trace([`FR-001-AC-1`]);",
+        "trace(['FR-001-AC-1', Criteria.off]);",
+    ] {
+        let source = format!(
+            "it('turns on', () => {{\n  {marker}\n}});\n\
+             it('turns off', () => {{\n  trace('FR-001-AC-2');\n}});\n"
+        );
+        let dir = corpus(&[("tests/lamp.test.ts", &source)]);
+        assert!(
+            row(&dir, "FR-001-AC-1").contains("lamp.test.ts"),
+            "{marker}"
+        );
+        let (code, _, stderr) = run(&dir, &["matrix", "--strict"]);
+        assert_eq!(code, Some(0), "{marker}: {stderr}");
+    }
+}
