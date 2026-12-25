@@ -36,7 +36,7 @@ fn tc090_src_is_a_thin_boundary_over_quire_rs() {
 
 // NFR-004-AC-1, NFR-004-AC-3, NFR-004-M-1: no HTTP/RPC client crate reaches the
 // build. `cargo
-// deny check bans` is the CI gate; this asserts the same property directly
+// deny check bans` is the gate; this asserts the same property directly
 // against `deny.toml` and `Cargo.lock` so the row is backed without depending
 // on cargo-deny being installed, and so a ban silently dropped from deny.toml
 // is caught by the second half rather than passing an empty check.

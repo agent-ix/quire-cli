@@ -452,7 +452,8 @@ Path safety is part of the CLI contract:
   a `frontmatter_schema_ref` of the form `../<module>/file` that names a file
   inside another module given to the same command.
 - A positional `-` reads from stdin by design (path-safety-exempt).
-- The CLI opens no network connection itself; tests audit this with `strace`.
+- The CLI opens no network connection itself; tests audit this with `strace`, on
+  Linux, when a person runs `make test`.
   One command reaches the network through another program: when `validate` finds
   no module installed, it runs `quoin module ensure-defaults`, which fetches the
   default modules.
@@ -464,7 +465,7 @@ make build               # release build
 make test                # cargo test, including integration tests and audits
 make lint                # clippy -D warnings
 make fmt-check           # rustfmt --check
-make deny                # cargo deny check licenses
+make deny                # cargo deny check (advisories, bans, licenses, sources)
 make deny-bans           # cargo deny check bans
 make audit-unsafe        # every unsafe block carries a // SAFETY: comment
 make audit-thin-boundary # src/ stays a thin wrapper over quire-rs

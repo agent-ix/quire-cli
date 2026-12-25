@@ -17,9 +17,9 @@ triggers are:
   on pushes or pull requests.
 - `.github/workflows/release.yml` runs only on `workflow_dispatch`; publication
   is manually started, as specified by FR-022-AC-5.
-- `.github/workflows/tag-attestation.yml` runs on pushes of tags matching
-  `v*`. This tag-triggered attestation is separate from CI validation of
-  changes on `main`.
+- `.github/workflows/tag-attestation.yml` is triggered by pushes of tags matching
+  `v*`, but is disabled in GitHub (`disabled_manually`), so no tag starts it.
+  This attestation is separate from CI validation of changes on `main`.
 
 The review reports that no CI run had run on `main` since 2026-11-15 (lane-D.md,
 “Testing adequacy”). This record does not claim a failure of a dispatched or
