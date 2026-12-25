@@ -2,15 +2,15 @@
 
 ## Format & lint
 
-- `make fmt` before committing. CI gate (`make fmt-check`) is `cargo fmt -- --check` — drift fails.
+- `make fmt` before committing. `make fmt-check`, part of `make ci`, is `cargo fmt -- --check` — drift fails.
 - `make lint` runs `cargo clippy --all-targets -- -D warnings`. Warnings are errors.
 - 100-char max width (rustfmt). `StdExternalCrate` import grouping with crate-level `imports_granularity`.
 
 ## Unsafe
 
 - Every `unsafe {` block must have a `// SAFETY: <reason>` comment within the 3 lines above it.
-- `make audit-unsafe` enforces this. CI runs the same check.
-- Pre-existing baselines (legacy unsafe without comments) live in `scripts/unsafe_comment_baseline.txt`. Regenerate with `bash scripts/check_unsafe_comments.sh --update-baseline`.
+- `make audit-unsafe` enforces this, and `make ci` runs it.
+- Pre-existing baselines (legacy unsafe without comments) live in `scripts/unsafe_comment_baseline.txt`. Regenerate with `cargo run --locked -p quire-qualify -- unsafe-comments --update-baseline`.
 
 ## Dependencies
 
@@ -26,5 +26,5 @@
 ## Don't
 
 - Don't add `#[allow(...)]` to silence a clippy lint without a comment explaining the trade-off.
-- Don't disable a CI gate to unblock a PR. Fix the underlying issue.
+- Don't disable a `make ci` check to unblock a PR. Fix the underlying issue.
 - Don't introduce `unsafe` without a `// SAFETY:` comment.

@@ -10,13 +10,16 @@ relationships:
 ---
 
 > **CR note (asserts-based contract — render removal, 2026-06-04):** Upstream
-> FR-029 was recast by ADR 0004: with templates removed there are no "template
-> variables". The input contract is now derived from `frontmatter_schema_ref` + the
-> `body_extraction` **asserts** (FR-033) — the structure an author fills and that
-> `validate_document` (FR-032) checks. This FR's wording is revised from "template
-> variables / required-section-to-variable mapping" to "asserts → required
-> structure" (the skeleton/example contract). The contract is still derived from the
-> loaded module (manifest + schema), never inferred from rendered markdown.
+> FR-029 was recast by ADR 0004: with render templates (the files a renderer filled
+> from variables) removed, there are no render-template variables. The input
+> contract is now derived from `frontmatter_schema_ref` + the `body_extraction`
+> **asserts** (FR-033) — the structure an author fills and that `validate_document`
+> (FR-032) checks. This FR's wording is revised from "render-template variables /
+> required-section-to-variable mapping" to "asserts → required structure" (the
+> authoring template and example contract, where an authoring template is the
+> starting file an author edits, not a render template). The contract is still
+> derived from the loaded module (manifest + schema), never inferred from rendered
+> markdown.
 
 ## Description
 
