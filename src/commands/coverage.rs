@@ -18,6 +18,7 @@ use clap::Parser;
 use ix_cli_kit::streams::DiagnosticsFormat;
 use ix_trace_rs::implements;
 use quire_cli::safety;
+use quire_rs::coverage::CoverageMatrixStatus;
 use quire_rs::grammar::{GrammarSeverityLevel, GrammarSeverityMap};
 use quire_rs::symbols::trace::SymbolGraph;
 use quire_rs::symbols::{DiagnosticSeverity, SymbolDiagnostic};
@@ -896,6 +897,16 @@ fn emit_human(
             "strict-exempt unbacked rows (planned/blocked/parked): {}",
             t.strict_exempt_unbacked
         );
+    }
+    // FR-017-AC-36: backed, and said to be conditional.
+    let gated = report
+        .coverage_matrix
+        .iter()
+        .flat_map(|requirement| &requirement.criteria)
+        .filter(|criterion| criterion.status == CoverageMatrixStatus::Gated)
+        .count();
+    if gated > 0 {
+        primary_line!("criteria backed only by gated tests: {}", gated);
     }
     for line in census_lines(report) {
         primary_line!("{}", &line);

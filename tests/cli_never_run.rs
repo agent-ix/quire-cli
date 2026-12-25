@@ -1,0 +1,120 @@
+//! FR-017-AC-36/37: `coverage` and `matrix` agree that a test which never runs
+//! proves nothing, and neither passes over criteria it did not read.
+mod common;
+
+use std::fs;
+use std::process::Output;
+
+use ix_trace_rs::trace;
+use tempfile::TempDir;
+
+const MANIFEST: &str = r#"name: m
+artifact_types:
+- name: FR
+traceability:
+  trace_targets:
+  - name: acceptance-criterion
+    archetype: FR
+    section: Acceptance Criteria
+    id_column: ID
+  document_references:
+  - name: verification
+    archetype: FR
+    section: Acceptance Criteria
+    column: Verification
+    row_id_column: ID
+    pattern: '\((TC-\d+)\)'
+    targets: [acceptance-criterion]
+  obligations:
+  - name: acceptance-criterion
+    target: acceptance-criterion
+    statement_column: Criteria
+    method_column: Verification
+  trace_tags:
+    markers:
+    - name: rust-marker
+      language: rust
+      pattern: '#\[trace\("([^"]+)"\)\]'
+      template: '#[trace({ids})]'
+"#;
+
+fn repository(heading: &str, attributes: &str) -> TempDir {
+    let dir = TempDir::new().unwrap();
+    for sub in ["m", "spec", "src"] {
+        fs::create_dir_all(dir.path().join(sub)).unwrap();
+    }
+    fs::write(dir.path().join("m/manifest.yaml"), MANIFEST).unwrap();
+    fs::write(
+        dir.path().join("spec/FR-001.md"),
+        format!(
+            "---\nid: FR-001\ntype: FR\ntitle: A requirement\n---\n\n## {heading}\n\n\
+             | ID | Criteria | Verification |\n|----|----------|--------------|\n\
+             | FR-001-AC-1 | The system shall do it. | Test |\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("src/lib.rs"),
+        format!("#[trace(\"FR-001-AC-1\")]\n#[test]\n{attributes}fn evidence() {{}}\n"),
+    )
+    .unwrap();
+    dir
+}
+
+fn strict(dir: &TempDir, command: &str) -> Output {
+    common::quire()
+        .arg(command)
+        .arg("--scope")
+        .arg(dir.path())
+        .arg("--module")
+        .arg(dir.path().join("m"))
+        .arg("--strict")
+        .output()
+        .unwrap()
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[trace("FR-017-AC-36")]
+#[test]
+fn a_test_that_never_runs_fails_both_strict_views() {
+    for attributes in ["#[ignore]\n", "#[cfg(any())]\n"] {
+        let dir = repository("Acceptance Criteria", attributes);
+        let coverage = strict(&dir, "coverage");
+        assert_eq!(coverage.status.code(), Some(1), "{attributes}");
+        assert!(text(&coverage.stdout).contains("Coverage: 0/1 rows backed"));
+        let matrix = strict(&dir, "matrix");
+        assert_eq!(matrix.status.code(), Some(1), "{attributes}");
+        assert!(text(&matrix.stdout).contains("tagged-by-ignored-test"));
+    }
+}
+
+#[trace("FR-017-AC-36")]
+#[test]
+fn a_gated_test_passes_and_is_said_to_be_gated() {
+    let dir = repository("Acceptance Criteria", "#[cfg(feature = \"x\")]\n");
+    let coverage = strict(&dir, "coverage");
+    assert_eq!(coverage.status.code(), Some(0), "{}", text(&coverage.stderr));
+    assert!(text(&coverage.stdout).contains("criteria backed only by gated tests: 1"));
+    let matrix = strict(&dir, "matrix");
+    assert_eq!(matrix.status.code(), Some(0), "{}", text(&matrix.stderr));
+    assert!(text(&matrix.stdout).contains("gated"));
+}
+
+#[trace("FR-017-AC-37")]
+#[test]
+fn a_misspelled_criteria_heading_fails_both_strict_views_and_names_the_document() {
+    let dir = repository("Acceptance Criterias", "");
+    for command in ["coverage", "matrix"] {
+        let output = strict(&dir, command);
+        assert_eq!(output.status.code(), Some(1), "{command}");
+        let stderr = text(&output.stderr);
+        assert!(stderr.contains("spec/FR-001.md"), "{command}: {stderr}");
+        assert!(
+            stderr.contains("its criteria were not read"),
+            "{command}: {stderr}"
+        );
+    }
+}
