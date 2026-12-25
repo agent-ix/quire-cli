@@ -24,8 +24,9 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   named after a standard, of the kind `IEC`, `IEEE`, `ISO`, `ISO-IEC` or `RFC`
   such as `ISO-9001.md`, is no longer named as not read, so it no longer fails
   `--strict`, also where no loaded document has a numbered id. A page that states
-  another id, such as `FR-002` or `SENSOR-1`, is still named. 0.59.0 is
-  affected. (patch)
+  another id, such as `FR-002`, is still named, and so is one that states
+  `SENSOR-1` where no loaded document has a numbered id. 0.59.0 is affected.
+  (patch)
 - A page without frontmatter is named when any id it states is of a kind the
   corpus uses, also when the first is not (`SHA-256-hashing.md` with the heading
   `FR-002`), so `--strict` can fail where it passed. `impact --check-tags` reports
