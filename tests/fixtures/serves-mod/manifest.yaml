@@ -1,0 +1,18 @@
+manifest_version: 1.0.0
+name: serves-mod
+version: 0.1.0
+description: Fixture module declaring `serves` as a frontmatter reference field.
+object_types:
+- name: ServesRecord
+  body_extraction:
+    yield_pattern:
+      match:
+        id:
+          from: frontmatter_field
+          path: [id]
+          required: true
+    emit_edges:
+    - type: references
+      target:
+        from: frontmatter_field
+        path: [serves]

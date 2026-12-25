@@ -272,3 +272,47 @@ fn extract_no_dsl_archetype_errors_cleanly() {
         .code(3)
         .stderr(predicate::str::contains("FR"));
 }
+
+#[trace("FR-003-AC-12")]
+#[test]
+fn declared_reference_field_lists_the_same_edge_as_a_body_link() {
+    let target = "ix://agent-ix/fixture/spec/functional/FR-001";
+    let serves = format!("serves:\n- {target}\n");
+    let link = format!("See [FR-001]({target}).\n");
+    let dir = tempfile::tempdir().unwrap();
+    let edges = |module: std::path::PathBuf, type_name: &str, field: &str, body: &str| {
+        let doc = dir.path().join("record.md");
+        let text = format!("---\nid: SR-001\ntype: {type_name}\n{field}---\n# SR-001\n\n{body}");
+        std::fs::write(&doc, text).unwrap();
+        let out = quire()
+            .arg("extract")
+            .arg(&doc)
+            .arg("--module")
+            .arg(module)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
+        value["edges"].clone()
+    };
+    let declaring = || common::fixture_root().join("serves-mod");
+    let expected = serde_json::json!([{"target": "FR-001", "type": "references"}]);
+
+    assert_eq!(edges(declaring(), "ServesRecord", &serves, ""), expected);
+    assert_eq!(edges(declaring(), "ServesRecord", "", &link), expected);
+    assert_eq!(edges(declaring(), "ServesRecord", &serves, &link), expected);
+    // `ExtractSample` declares no reference field.
+    assert_eq!(
+        edges(
+            extract_module(),
+            "ExtractSample",
+            &serves,
+            "## Purpose\n\nControl.\n"
+        ),
+        serde_json::json!([])
+    );
+}

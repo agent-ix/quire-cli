@@ -98,6 +98,7 @@ pub struct Args {
 #[implements("FR-020-CON-4")]
 #[implements("FR-020-CON-5")]
 #[implements("FR-020-AC-6")]
+#[implements("FR-020-AC-11")]
 pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let scope = safety::validate_dir_path("--scope", &args.scope)
         .with_context(|| format!("validating --scope '{}'", args.scope))?;
@@ -109,7 +110,10 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     let spec_root = super::spec_root_of(&scope)?;
     let spec_root = safety::validate_dir_path("document root", &spec_root.display().to_string())
         .with_context(|| format!("validating document root '{}'", spec_root.display()))?;
-    let spec = Spec::from_path(&spec_root);
+    let loaded = Spec::from_path(&spec_root);
+    // Resolve the module's reference fields before reporting, so a dangling
+    // target named only there is in the diagnostics.
+    let spec = loaded.with_reference_fields(&registry);
     io::emit_quire_diagnostics(ctx.diagnostics, spec.diagnostics());
 
     let empty_excludes = Vec::new();
