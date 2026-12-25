@@ -6,7 +6,7 @@ Static binary CLI wrapping quire-rs (render, parse, extract, validate).
 
 ```bash
 make fmt            # format with rustfmt
-make fmt-check      # verify formatting (CI gate)
+make fmt-check      # verify formatting (part of make ci)
 make lint           # all-target/all-feature clippy with -D warnings
 make test           # all-target/all-feature cargo test
 make build          # release build
