@@ -366,7 +366,7 @@ fn only_the_first_module_of_a_name_is_judged() {
     fs::create_dir_all(repo.join("spec")).expect("document root");
     let document = repo.join("note.md");
     fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
-    let dependent = "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n";
+    let dependent = "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\nedge_types:\n  covers: {description: covers, category: traceability}\ntraceability:\n  required_relations:\n    - name: note-covers\n      from: Note\n      edges: [covers]\n      to: [Note]\n      direction: outgoing\n      check: note-covers\n";
     let provider = |version: &str| format!("name: provider\nversion: {version}\n");
     let stale = "name: dependent\nversion: 0.9.0\ndepends_on:\n  - name: absent\n    version_range: ^1.0.0\n";
 
@@ -460,6 +460,6 @@ fn a_provider_that_meets_a_dependency_adds_no_types_to_validate() {
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(3), "{flag}: {stderr}");
-        assert!(stderr.contains("'Extra' is not registered"), "{stderr}");
+        assert!(stderr.contains("unknown type 'Extra'"), "{stderr}");
     }
 }
