@@ -463,3 +463,78 @@ fn a_provider_that_meets_a_dependency_adds_no_types_to_validate() {
         assert!(stderr.contains("unknown type 'Extra'"), "{stderr}");
     }
 }
+
+#[trace("FR-004-AC-26", "FR-004-AC-32")]
+#[test]
+fn validate_reports_why_a_dependency_module_did_not_load() {
+    let temp = TempDir::new().expect("temporary directory");
+    let document = temp.path().join("note.md");
+    fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
+    let modules = temp.path().join("modules");
+    write_module(
+        &modules,
+        "dependent",
+        "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n",
+    );
+    write_module(&modules, "provider", "name: [\n");
+    let provider_manifest = modules.join("provider").join("manifest.yaml");
+
+    let output = run_with_installed(
+        temp.path(),
+        &temp.path().join("none-installed"),
+        &[
+            "validate".as_ref(),
+            document.as_os_str(),
+            "--module".as_ref(),
+            modules.join("dependent").as_os_str(),
+            "--module".as_ref(),
+            modules.join("provider").as_os_str(),
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(stderr.contains("module load failed"), "{stderr}");
+    assert!(
+        stderr.contains(&provider_manifest.display().to_string()),
+        "{stderr}"
+    );
+}
+
+#[trace("FR-004-AC-32")]
+#[test]
+fn validate_refuses_a_malformed_depends_on_entry() {
+    let temp = TempDir::new().expect("temporary directory");
+    let document = temp.path().join("note.md");
+    fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
+    let installed = temp.path().join("installed");
+    write_module(
+        &installed,
+        "provider",
+        "name: provider\nversion: 2.1.0\nartifact_types: []\n",
+    );
+    let modules = temp.path().join("modules");
+    // The first entry is met; the second has no version_range.
+    write_module(
+        &modules,
+        "dependent",
+        "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n  - name: other\n",
+    );
+
+    let output = run_with_installed(
+        temp.path(),
+        &installed,
+        &[
+            "validate".as_ref(),
+            document.as_os_str(),
+            "--module".as_ref(),
+            modules.join("dependent").as_os_str(),
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(output.stdout.is_empty(), "{stderr}");
+    assert!(
+        stderr.contains("dependent has a depends_on that is not a list"),
+        "{stderr}"
+    );
+}

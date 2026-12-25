@@ -751,9 +751,10 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
     let registry = if !args.module.is_empty() {
         load_explicit_modules(ctx, &args.module)?
     } else if super::is_module_scope(scope) {
+        let registry = super::load_module_registry(ctx, scope)?;
         super::require_module_dependencies(&[scope.to_path_buf()])
             .map_err(super::failure::invalid)?;
-        super::load_module_registry(ctx, scope)?
+        registry
     } else {
         let registry = load_scoped_with_defaults(ctx, scope)?;
         let roots = super::module_directories(&scoped_registry_roots(scope));
@@ -782,7 +783,6 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
 #[implements("FR-004-AC-26")]
 fn load_explicit_modules(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Registry> {
     let paths = super::validate_module_roots(modules)?;
-    super::require_module_dependencies(&paths).map_err(super::failure::invalid)?;
     let roots: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     let mut loaded = Registry::load_module_set(&roots);
     if roots.len() > 1 && matches!(loaded, Err(quire_rs::QuireError::ManifestError { .. })) {
@@ -813,7 +813,10 @@ fn load_explicit_modules(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Regist
             }
         }
     }
-    super::report_module_set_load(ctx, loaded)
+    let registry = super::report_module_set_load(ctx, loaded)?;
+    // After the load, so a module that does not load is reported with its reason.
+    super::require_module_dependencies(&paths).map_err(super::failure::invalid)?;
+    Ok(registry)
 }
 
 /// Scoped module discovery shared by every command whose `--module` is

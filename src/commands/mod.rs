@@ -272,7 +272,8 @@ struct ModuleSemanticMetadata {
     package: Option<String>,
     version: String,
     imports: BTreeMap<String, String>,
-    dependencies: Vec<DeclaredModuleDependency>,
+    /// Why `depends_on` could not be read, when it could not.
+    dependencies: Result<Vec<DeclaredModuleDependency>, String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -295,6 +296,8 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
     let mut in_use: BTreeMap<String, (String, PathBuf)> = BTreeMap::new();
     let mut pending = BTreeSet::new();
     let mut module_dependencies = BTreeSet::new();
+    // Every unreadable or unmet dependency, so that one run names them all.
+    let mut refused = Vec::new();
     for root in roots.iter() {
         if let Some(module) = semantic_metadata(root) {
             if let Some(package) = module.package {
@@ -302,17 +305,19 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
             }
             pending.extend(module.imports);
             if let Entry::Vacant(slot) = in_use.entry(module.name) {
+                match module.dependencies {
+                    Ok(dependencies) => module_dependencies.extend(
+                        dependencies
+                            .into_iter()
+                            .map(|dependency| (dependency.name, dependency.version_range)),
+                    ),
+                    Err(error) => refused.push(unreadable_depends_on(slot.key(), &error)),
+                }
                 slot.insert((module.version, module.root));
-                module_dependencies.extend(
-                    module
-                        .dependencies
-                        .into_iter()
-                        .map(|dependency| (dependency.name, dependency.version_range)),
-                );
             }
         }
     }
-    if pending.is_empty() && module_dependencies.is_empty() {
+    if pending.is_empty() && module_dependencies.is_empty() && refused.is_empty() {
         return Ok(());
     }
 
@@ -323,8 +328,6 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
 
     let mut resolved_imports = BTreeSet::new();
     let mut resolved_modules = BTreeSet::new();
-    // Every dependency with no installed module, so that one run names them all.
-    let mut missing = Vec::new();
     loop {
         let provider = if let Some(dependency) = pending.pop_first() {
             if available.contains(&dependency) || !resolved_imports.insert(dependency.clone()) {
@@ -368,13 +371,13 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
                     .iter()
                     .filter_map(|root| semantic_metadata(root))
                     .find(|module| {
-                        module.dependencies.iter().any(|dependency| {
+                        module.dependencies.iter().flatten().any(|dependency| {
                             dependency.name == name && dependency.version_range == version_range
                         })
                     })
                     .map(|module| module.name)
                     .unwrap_or_else(|| "an explicit module".to_owned());
-                missing.push(format!(
+                refused.push(format!(
                     "{requiring} depends on {name} ({version_range}){found}; add --module <path> or install the module"
                 ));
                 continue;
@@ -387,13 +390,15 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
             available.insert((package.clone(), provider.version.clone()));
         }
         if let Entry::Vacant(slot) = in_use.entry(provider.name.clone()) {
+            match &provider.dependencies {
+                Ok(dependencies) => {
+                    module_dependencies.extend(dependencies.iter().map(|dependency| {
+                        (dependency.name.clone(), dependency.version_range.clone())
+                    }))
+                }
+                Err(error) => refused.push(unreadable_depends_on(slot.key(), error)),
+            }
             slot.insert((provider.version.clone(), provider.root.clone()));
-            module_dependencies.extend(
-                provider
-                    .dependencies
-                    .iter()
-                    .map(|dependency| (dependency.name.clone(), dependency.version_range.clone())),
-            );
         }
         pending.extend(
             provider
@@ -402,10 +407,14 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
                 .map(|(package, version)| (package.clone(), version.clone())),
         );
     }
-    if !missing.is_empty() {
-        anyhow::bail!("{}", missing.join("; "));
+    if !refused.is_empty() {
+        anyhow::bail!("{}", refused.join("; "));
     }
     Ok(())
+}
+
+fn unreadable_depends_on(module: &str, error: &str) -> String {
+    format!("{module} has a depends_on that is not a list of name and version_range: {error}")
 }
 
 /// Refuse `roots` when a declared dependency is unmet. The installed modules
@@ -468,11 +477,14 @@ fn semantic_metadata(module_root: &Path) -> Option<ModuleSemanticMetadata> {
         .and_then(|value| value.get("imports"))
         .and_then(|value| serde_json::from_value(value.clone()).ok())
         .unwrap_or_default();
-    let dependencies = manifest
-        .depends_on
-        .and_then(|value| serde_json::to_value(value).ok())
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
+    let dependencies = manifest.depends_on.map_or_else(
+        || Ok(Vec::new()),
+        |value| {
+            serde_json::to_value(value)
+                .and_then(serde_json::from_value)
+                .map_err(|error| error.to_string())
+        },
+    );
     Some(ModuleSemanticMetadata {
         root: module_root.to_path_buf(),
         name: manifest.name?,
