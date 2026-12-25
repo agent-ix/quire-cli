@@ -3,7 +3,7 @@ id: FR-054
 title: "Ship quire as the ix quire module"
 type: FR
 relationships:
-  - target: "ix://agent-ix/ix-cli-kit/FR-023"
+  - target: "ix://agent-ix/ix-cli/FR-138"
     type: "depends_on"
   - target: "ix://agent-ix/ix-cli-kit/FR-018"
     type: "depends_on"
@@ -15,7 +15,7 @@ relationships:
 
 ## Description
 
-When a release is built, the release tooling SHALL write one `ix` module archive
+When a release is built, the release tooling SHALL write one `ix` module package
 per platform that `ix` supports, from the same binary as the npm and Cargo
 release, so that `ix quire <arguments>` runs that binary.
 
@@ -23,18 +23,23 @@ release, so that `ix quire <arguments>` runs that binary.
 
 - `module/ix-module.toml` SHALL claim the `quire` root with one passthrough
   route, so that `ix` passes every argument, stream and the exit code through.
-- Each archive SHALL hold that manifest, at the release version, `bin/quire`, and
+- The platforms are `linux/x86_64`, `linux/aarch64` and `macos/aarch64`. The lowest
+  host is `ix` 0.1.0, the first version of the Rust host.
+- `tools/ix-module-release` SHALL write each package and its `ix-index.json` with
+  the packager of ix-cli ([ix-cli FR-138](ix://agent-ix/ix-cli/FR-138)), so that one
+  package format and one digest exist.
+- Each package SHALL hold the manifest at the release version, `bin/quire`, and
   `ix-module-test.toml` with one case for the route, so that `ix module test` runs
-  on the exact archive that the catalog names.
-- The platforms are `linux/x86_64`, `linux/aarch64` and `macos/aarch64`.
-- The release SHALL carry the catalog entry of the release, with each archive's
-  digest and the requirements in `module/dependencies.json`. Quire runs no other
-  module, so it has no requirement. The lowest host is `ix` 0.1.0, the first
-  version of the Rust host.
-- The `module-proposal` command SHALL record a catalog entry in the source list
-  of an `agent-plugins` checkout, as the `ix.published` member of the one item
-  that names the module, and change nothing else. The release owner opens the
-  pull request from that checkout. The command takes the entry of any module.
+  on the exact package that the catalog names.
+- The index SHALL carry the requirements of `module/dependencies.json`. Quire runs
+  no other module, so it has no requirement.
+- The `propose` command SHALL record the release in the source list of an
+  `agent-plugins` checkout, as the `ix.published` member of the one item that names
+  the module, and change nothing else. The release owner opens the pull request
+  from that checkout. The command takes the index of any module.
+- The tool SHALL stay outside the quire-cli workspace, with its own lock, because
+  the packager links an HTTP client that [NFR-004](../non-functional/NFR-004-no-network.md)
+  keeps out of quire.
 - An `ix` install and a standalone install SHALL each update only itself.
   `quire update` from an `ix` install names `ix update` and runs nothing.
 - The release SHALL keep the `quire` name, the npm and Cargo packages, settings
@@ -45,11 +50,11 @@ release, so that `ix quire <arguments>` runs that binary.
 | ID | Criteria | Verification |
 |----|----------|--------------|
 | FR-054-AC-1 | The checked-in manifest parses as a module manifest and claims `quire` with one passthrough route to `bin/quire` at the root. | Test |
-| FR-054-AC-2 | The `module-archive` command writes an archive whose manifest carries the release version, and `module-entry` names the digest of each archive given. The archive holds the test cases. | Test |
+| FR-054-AC-2 | `package` writes one package per platform and one index that lists each with the requirements of the module. A package holds the manifest at the release version, the binary and the test cases. | Test |
 | FR-054-AC-3 | `quire update` of a copy in the `ix` content store names `ix update` and starts no package manager. | Test |
-| FR-054-AC-4 | `module-proposal` writes the version and release of an entry under the item of its module, replaces an earlier release, keeps every other member and its order, and refuses an entry whose module the list does not name exactly once. | Test |
+| FR-054-AC-4 | `propose` writes the version and release under the item of the module, replaces an earlier release, keeps every other member and its order, and refuses a module that the list does not name exactly once. | Test |
 
 ## Dependencies
 
-- **Upstream**: `ix-cli-kit` FR-023 (the archive and entry writer) and FR-018 (the `ix` install source), `ix-module` FR-001 (the manifest contract)
-- **Downstream**: `agent-plugins`, whose source list the entry is proposed to
+- **Upstream**: `ix-cli` FR-138 (the package and index), `ix-cli-kit` FR-018 (the `ix` install source), `ix-module` FR-001 (the manifest contract)
+- **Downstream**: `agent-plugins`, whose source list the release is proposed to; `quoin`, which releases with the same tool

@@ -83,5 +83,6 @@ panic = "abort"       # no unwinder; a panic SIGABRTs → exit 134 (matches FR-0
 
 [workspace]
 members = ["tools/quire-dist", "tools/quire-qualify"]
+exclude = ["tools/ix-module-release"]
 default-members = ["."]
 resolver = "2"

@@ -250,27 +250,19 @@ jobs:
           merge-multiple: true
 
       # FR-054: the `ix quire` module, from the binaries packaged below.
-      - name: Authenticate cargo git fetch (module archives)
+      - name: Authenticate cargo git fetch (module packages)
         run: git config --global url."https://x-access-token:${{ secrets.REGISTRY_TOKEN }}@github.com/".insteadOf "https://github.com/"
 
-      - name: Build the ix module archives
+      - name: Build the ix module packages
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
         run: |
-          set -euo pipefail
-          mkdir -p release
-          ENTRY_ARGS=()
-          for pair in x86_64-unknown-linux-musl=linux/x86_64 aarch64-unknown-linux-musl=linux/aarch64 aarch64-apple-darwin=macos/aarch64; do
-            target="${pair%%=*}"
-            out="release/quire-module-${VERSION}-${target}.tar"
-            cargo run --locked -p quire-dist -- module-archive \
-              --version "$VERSION" --binary "artifacts/${target}/quire" --out "$out"
-            ENTRY_ARGS+=(--artifact "${pair#*=}=${out}")
-          done
-          cargo run --locked -p quire-dist -- module-entry \
-            --version "$VERSION" "${ENTRY_ARGS[@]}" \
-            --out "release/quire-module-${VERSION}-catalog-entry.json"
+          cargo run --locked --manifest-path tools/ix-module-release/Cargo.toml -- package \
+            --version "$VERSION" --out release \
+            linux/x86_64=artifacts/x86_64-unknown-linux-musl/quire \
+            linux/aarch64=artifacts/aarch64-unknown-linux-musl/quire \
+            macos/aarch64=artifacts/aarch64-apple-darwin/quire
 
       - name: Build release tarballs + checksums
         run: |

@@ -1,0 +1,26 @@
+# Outside the quire-cli workspace, with its own Cargo.lock: the packager of `ix`
+# links an HTTP client, which must never enter quire's dependency graph (NFR-004).
+[workspace]
+
+[package]
+name = "ix-module-release"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98.1"
+publish = false
+description = "Release tooling that packages a released CLI as an ix module"
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+ix-authoring = { git = "https://github.com/agent-ix/ix-cli", rev = "e1728369f1af376f9992f735b053a957b674c455" }
+ix-marketplace = { git = "https://github.com/agent-ix/ix-cli", rev = "e1728369f1af376f9992f735b053a957b674c455" }
+# The revision that ix-authoring uses, so that both read one manifest type.
+ix-module = { git = "https://github.com/agent-ix/ix-module", rev = "bd0bf8202d2719db278810f4610bef95c3a28b5f" }
+ix-trace-rs = { version = "=0.1.3", git = "https://github.com/agent-ix/ix-trace-rs", tag = "v0.1.3" }
+semver = "1"
+# `preserve_order` keeps the member order of the source list it rewrites.
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+toml = "1"

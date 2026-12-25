@@ -54,8 +54,6 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = [
     "https://github.com/agent-ix/ix-cli-kit",
-    # The module manifest type the release packages against (FR-054).
-    "https://github.com/agent-ix/ix-module",
     "https://github.com/agent-ix/quire-rs",
     "https://github.com/agent-ix/ix-trace-rs",
     # PLAT-850: quire-rs ports rust.rs symbol extraction to tree-sitter via

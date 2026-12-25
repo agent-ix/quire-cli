@@ -11,7 +11,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### `ix quire` module (AGE-2374)
 
-- Each release also carries `quire` as an `ix` module: one archive for each platform and a catalog entry. The npm and Cargo installs do not change. (minor)
+- Each release also carries `quire` as an `ix` module: one package for each platform and an `ix-index.json` that lists them. The npm and Cargo installs do not change. (minor)
 - `quire update` in a copy that `ix` installed names `ix update` and runs nothing. (minor)
 
 ### Evidence kinds (quire-rs FR-106)
