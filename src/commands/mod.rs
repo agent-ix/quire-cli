@@ -71,6 +71,7 @@ mod unread;
 pub mod update;
 pub mod validate;
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -271,7 +272,8 @@ struct ModuleSemanticMetadata {
     package: Option<String>,
     version: String,
     imports: BTreeMap<String, String>,
-    dependencies: Vec<DeclaredModuleDependency>,
+    /// Why `depends_on` could not be read, when it could not.
+    dependencies: Result<Vec<DeclaredModuleDependency>, String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -283,28 +285,39 @@ struct DeclaredModuleDependency {
 /// Resolve declared `depends_on` modules and the transitive `semantic.imports`
 /// closure. The engine must see explicit roots and providers in one load so
 /// module vocabularies participate in its ordinary merge and diagnostics.
+///
+/// Only the first module of each name, in `roots` order and then installed
+/// search order, is in use: it alone meets a `depends_on` range, and a later
+/// copy's own `depends_on` is not read.
 #[implements("FR-030-AC-30", "FR-021-AC-11")]
 fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let mut available = BTreeSet::new();
-    let mut available_modules = BTreeSet::new();
+    // The module in use for each name: its version and directory.
+    let mut in_use: BTreeMap<String, (String, PathBuf)> = BTreeMap::new();
     let mut pending = BTreeSet::new();
     let mut module_dependencies = BTreeSet::new();
+    // Every unreadable or unmet dependency, so that one run names them all.
+    let mut refused = Vec::new();
     for root in roots.iter() {
         if let Some(module) = semantic_metadata(root) {
             if let Some(package) = module.package {
                 available.insert((package, module.version.clone()));
             }
-            available_modules.insert((module.name, module.version));
             pending.extend(module.imports);
-            module_dependencies.extend(
-                module
-                    .dependencies
-                    .into_iter()
-                    .map(|dependency| (dependency.name, dependency.version_range)),
-            );
+            if let Entry::Vacant(slot) = in_use.entry(module.name) {
+                match module.dependencies {
+                    Ok(dependencies) => module_dependencies.extend(
+                        dependencies
+                            .into_iter()
+                            .map(|dependency| (dependency.name, dependency.version_range)),
+                    ),
+                    Err(error) => refused.push(unreadable_depends_on(slot.key(), &error)),
+                }
+                slot.insert((module.version, module.root));
+            }
         }
     }
-    if pending.is_empty() && module_dependencies.is_empty() {
+    if pending.is_empty() && module_dependencies.is_empty() && refused.is_empty() {
         return Ok(());
     }
 
@@ -315,8 +328,6 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
 
     let mut resolved_imports = BTreeSet::new();
     let mut resolved_modules = BTreeSet::new();
-    // Every dependency with no installed module, so that one run names them all.
-    let mut missing = Vec::new();
     loop {
         let provider = if let Some(dependency) = pending.pop_first() {
             if available.contains(&dependency) || !resolved_imports.insert(dependency.clone()) {
@@ -336,37 +347,41 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
             let requirement = semver::VersionReq::parse(&version_range).with_context(|| {
                 format!("invalid depends_on version range '{version_range}' for {name}")
             })?;
-            let matches = |module_name: &str, version: &str| {
-                module_name == name
-                    && semver::Version::parse(version)
-                        .is_ok_and(|version| requirement.matches(&version))
+            let matches = |version: &str| {
+                semver::Version::parse(version).is_ok_and(|version| requirement.matches(&version))
             };
-            if available_modules
-                .iter()
-                .any(|(module_name, version)| matches(module_name, version))
-            {
+            let loaded = in_use.get(&name);
+            if loaded.is_some_and(|(version, _)| matches(version)) {
                 continue;
             }
-            let provider = candidates
-                .iter()
-                .find(|module| matches(&module.name, &module.version));
-            let Some(provider) = provider else {
+            let installed = candidates.iter().find(|module| module.name == name);
+            if let (None, Some(module)) =
+                (loaded, installed.filter(|module| matches(&module.version)))
+            {
+                module
+            } else {
+                let found = loaded
+                    .map(|(version, root)| (version, root))
+                    .or_else(|| installed.map(|module| (&module.version, &module.root)))
+                    .map(|(version, root)| {
+                        format!("; the copy in use is '{version}' at {}", root.display())
+                    })
+                    .unwrap_or_default();
                 let requiring = roots
                     .iter()
                     .filter_map(|root| semantic_metadata(root))
                     .find(|module| {
-                        module.dependencies.iter().any(|dependency| {
+                        module.dependencies.iter().flatten().any(|dependency| {
                             dependency.name == name && dependency.version_range == version_range
                         })
                     })
                     .map(|module| module.name)
                     .unwrap_or_else(|| "an explicit module".to_owned());
-                missing.push(format!(
-                    "{requiring} depends on {name} ({version_range}); add --module <path> or install the module"
+                refused.push(format!(
+                    "{requiring} depends on {name} ({version_range}){found}; add --module <path> or install the module"
                 ));
                 continue;
-            };
-            provider
+            }
         } else {
             break;
         };
@@ -374,13 +389,17 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
         if let Some(package) = &provider.package {
             available.insert((package.clone(), provider.version.clone()));
         }
-        available_modules.insert((provider.name.clone(), provider.version.clone()));
-        module_dependencies.extend(
-            provider
-                .dependencies
-                .iter()
-                .map(|dependency| (dependency.name.clone(), dependency.version_range.clone())),
-        );
+        if let Entry::Vacant(slot) = in_use.entry(provider.name.clone()) {
+            match &provider.dependencies {
+                Ok(dependencies) => {
+                    module_dependencies.extend(dependencies.iter().map(|dependency| {
+                        (dependency.name.clone(), dependency.version_range.clone())
+                    }))
+                }
+                Err(error) => refused.push(unreadable_depends_on(slot.key(), error)),
+            }
+            slot.insert((provider.version.clone(), provider.root.clone()));
+        }
         pending.extend(
             provider
                 .imports
@@ -388,23 +407,44 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
                 .map(|(package, version)| (package.clone(), version.clone())),
         );
     }
-    if !missing.is_empty() {
-        anyhow::bail!("{}", missing.join("; "));
+    if !refused.is_empty() {
+        anyhow::bail!("{}", refused.join("; "));
     }
     Ok(())
 }
 
+fn unreadable_depends_on(module: &str, error: &str) -> String {
+    format!("{module} has a depends_on that is not a list of name and version_range: {error}")
+}
+
+/// Refuse `roots` when a declared dependency is unmet. The installed modules
+/// that meet one are not added, so the check changes no module set.
+#[implements("FR-004-AC-32")]
+fn require_module_dependencies(roots: &[PathBuf]) -> anyhow::Result<()> {
+    add_declared_module_providers(&mut roots.to_vec())
+}
+
 /// The installed module directories, in search-path order.
 fn installed_module_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
     let module_path_env = quire_rs::loader::paths::module_path_env(
         std::env::var_os("IX_FILAMENT_MODULES_PATH"),
         std::env::var_os("IX_SCHEMA_PATH"),
     );
-    for search in quire_rs::loader::paths::resolve_search_paths(&[], module_path_env) {
-        let quire_rs::loader::paths::PathDiagnostic::Ok(search_root) = search else {
-            continue;
-        };
+    let search_roots: Vec<PathBuf> =
+        quire_rs::loader::paths::resolve_search_paths(&[], module_path_env)
+            .into_iter()
+            .filter_map(|search| match search {
+                quire_rs::loader::paths::PathDiagnostic::Ok(root) => Some(root),
+                _ => None,
+            })
+            .collect();
+    module_directories(&search_roots)
+}
+
+/// The module directories directly under each search root, in search-root order.
+fn module_directories(search_roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for search_root in search_roots {
         let Ok(entries) = std::fs::read_dir(search_root) else {
             continue;
         };
@@ -437,16 +477,20 @@ fn semantic_metadata(module_root: &Path) -> Option<ModuleSemanticMetadata> {
         .and_then(|value| value.get("imports"))
         .and_then(|value| serde_json::from_value(value.clone()).ok())
         .unwrap_or_default();
-    let dependencies = manifest
-        .depends_on
-        .and_then(|value| serde_json::to_value(value).ok())
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
+    let dependencies = manifest.depends_on.map_or_else(
+        || Ok(Vec::new()),
+        |value| {
+            serde_json::to_value(value)
+                .and_then(serde_json::from_value)
+                .map_err(|error| error.to_string())
+        },
+    );
     Some(ModuleSemanticMetadata {
         root: module_root.to_path_buf(),
         name: manifest.name?,
         package,
-        version: manifest.version?,
+        // A module with no version still holds its name, and meets no range.
+        version: manifest.version.unwrap_or_default(),
         imports,
         dependencies,
     })

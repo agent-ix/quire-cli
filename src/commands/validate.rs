@@ -751,9 +751,15 @@ pub(crate) fn load_registry(ctx: &Ctx, args: &Args, scope: &Path) -> anyhow::Res
     let registry = if !args.module.is_empty() {
         load_explicit_modules(ctx, &args.module)?
     } else if super::is_module_scope(scope) {
-        super::load_module_registry(ctx, scope)?
+        let registry = super::load_module_registry(ctx, scope)?;
+        super::require_module_dependencies(&[scope.to_path_buf()])
+            .map_err(super::failure::invalid)?;
+        registry
     } else {
-        load_scoped_with_defaults(ctx, scope)?
+        let registry = load_scoped_with_defaults(ctx, scope)?;
+        let roots = super::module_directories(&scoped_registry_roots(scope));
+        super::require_module_dependencies(&roots).map_err(super::failure::invalid)?;
+        registry
     };
 
     // A semantic-block refusal invalidates every archetype in its module, but
@@ -807,7 +813,10 @@ fn load_explicit_modules(ctx: &Ctx, modules: &[String]) -> anyhow::Result<Regist
             }
         }
     }
-    super::report_module_set_load(ctx, loaded)
+    let registry = super::report_module_set_load(ctx, loaded)?;
+    // After the load, so a module that does not load is reported with its reason.
+    super::require_module_dependencies(&paths).map_err(super::failure::invalid)?;
+    Ok(registry)
 }
 
 /// Scoped module discovery shared by every command whose `--module` is

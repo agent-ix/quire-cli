@@ -9,6 +9,12 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Module `depends_on` in `validate` (PLAT-3195)
+
+- `validate` and `export` exit 3 with no output on stdout when a module in use declares a `depends_on` that no module of that name meets. It used to validate. Installed modules can meet a dependency. (minor)
+- `validate`, `export` and `clauses` exit 3 for a module whose `depends_on` is not a list of `name` and `version_range` entries, and so do `relations` and `matrix` with `--module`. The whole list used to be ignored. (minor)
+- Only the first module of each name meets a dependency. (minor)
+
 ### Blank and frontmatter-less records in path queries (PLAT-3218, PLAT-3219)
 
 - `relations --path-query` is `partial`, with a `partial_source` gap naming the file, for a record file that is empty or holds only white space, and for any page of prose without frontmatter below `spec/` other than a `README.md`. It was `complete`. With `--strict` such a report exits 1. (minor)

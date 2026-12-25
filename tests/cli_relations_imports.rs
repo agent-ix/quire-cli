@@ -24,6 +24,20 @@ fn write_module(root: &std::path::Path, name: &str, manifest: &str) {
     fs::write(module.join("manifest.yaml"), manifest).expect("module manifest");
 }
 
+fn run_with_installed(
+    home: &std::path::Path,
+    installed: &std::path::Path,
+    args: &[&std::ffi::OsStr],
+) -> std::process::Output {
+    common::quire()
+        .args(args)
+        .env("IX_HOME", home.join("ix-home"))
+        .env("IX_FILAMENT_MODULES_PATH", installed)
+        .env_remove("IX_SCHEMA_PATH")
+        .output()
+        .expect("run quire")
+}
+
 #[trace("FR-030-AC-27", "FR-030-AC-30")]
 #[test]
 fn explicit_security_module_loads_mixed_transitive_dependency_providers() {
@@ -278,4 +292,249 @@ fn explicit_relation_module_names_a_missing_declared_dependency() {
     assert!(stderr.contains("absent-provider"), "{stderr}");
     assert!(stderr.contains("^2.1.0"), "{stderr}");
     assert!(stderr.contains("--module <path>"), "{stderr}");
+}
+
+#[trace("FR-004-AC-32")]
+#[test]
+fn validate_refuses_an_unmet_module_dependency() {
+    let temp = TempDir::new().expect("temporary directory");
+    let document = temp.path().join("repo").join("note.md");
+    fs::create_dir_all(temp.path().join("repo")).expect("document root");
+    fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
+    let dependent = "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n";
+    let independent = "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\n";
+
+    // (case, the dependent manifest, the installed provider version, exit code)
+    let cases = [
+        ("satisfied", dependent, Some("2.1.3"), 0),
+        ("missing", dependent, None, 3),
+        ("wrong-version", dependent, Some("3.0.0"), 3),
+        ("no-depends-on", independent, None, 0),
+    ];
+    for (case, manifest, provider, expected) in cases {
+        let installed = temp.path().join(case);
+        write_module(&installed, "dependent", manifest);
+        if let Some(version) = provider {
+            write_module(
+                &installed,
+                "provider",
+                &format!("name: provider\nversion: {version}\nartifact_types: []\n"),
+            );
+        }
+        let module = installed.join("dependent");
+        // Named by `--module`, as the scope itself, and discovered among the
+        // installed modules.
+        for (mode, flag, value) in [
+            ("explicit", "--module", Some(&module)),
+            ("module scope", "--scope", Some(&module)),
+            ("installed", "--module", None),
+        ] {
+            let mut command = common::quire();
+            command
+                .arg("validate")
+                .arg(&document)
+                .env("IX_HOME", temp.path().join("ix-home"))
+                .env("IX_FILAMENT_MODULES_PATH", &installed)
+                .env_remove("IX_SCHEMA_PATH");
+            if let Some(value) = value {
+                command.arg(flag).arg(value);
+            }
+            let output = command.output().expect("run quire validate");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                output.status.code(),
+                Some(expected),
+                "{case}, {mode}: {stderr}"
+            );
+            if expected == 3 {
+                assert!(output.stdout.is_empty(), "{case}, {mode}");
+                assert!(
+                    stderr.contains("dependent depends on provider (^2.1.0)"),
+                    "{case}, {mode}: {stderr}"
+                );
+                assert!(stderr.contains("--module <path>"), "{case}, {mode}");
+            }
+        }
+    }
+}
+
+#[trace("FR-004-AC-32", "FR-030-AC-30")]
+#[test]
+fn only_the_first_module_of_a_name_is_judged() {
+    let temp = TempDir::new().expect("temporary directory");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(repo.join("spec")).expect("document root");
+    let document = repo.join("note.md");
+    fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
+    let dependent = "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\nedge_types:\n  covers: {description: covers, category: traceability}\ntraceability:\n  required_relations:\n    - name: note-covers\n      from: Note\n      edges: [covers]\n      to: [Note]\n      direction: outgoing\n      check: note-covers\n";
+    let provider = |version: &str| format!("name: provider\nversion: {version}\n");
+    let stale = "name: dependent\nversion: 0.9.0\ndepends_on:\n  - name: absent\n    version_range: ^1.0.0\n";
+
+    // Directory names give the search order inside the one installed root.
+    let shadowed_new = temp.path().join("shadowed-new");
+    write_module(&shadowed_new, "a-provider", &provider("2.0.0"));
+    write_module(&shadowed_new, "b-provider", &provider("2.1.3"));
+    let shadowed_old = temp.path().join("shadowed-old");
+    write_module(&shadowed_old, "a-provider", &provider("2.1.3"));
+    write_module(&shadowed_old, "b-provider", &provider("2.0.0"));
+    write_module(&shadowed_old, "z-stale-dependent", stale);
+
+    for (installed, expected) in [(&shadowed_new, 3), (&shadowed_old, 0)] {
+        write_module(installed, "dependent", dependent);
+        let module = installed.join("dependent");
+        for args in [
+            vec!["validate".as_ref(), document.as_os_str()],
+            vec![
+                "validate".as_ref(),
+                document.as_os_str(),
+                "--module".as_ref(),
+                module.as_os_str(),
+            ],
+            vec![
+                "relations".as_ref(),
+                "--scope".as_ref(),
+                repo.as_os_str(),
+                "--module".as_ref(),
+                module.as_os_str(),
+            ],
+        ] {
+            let output = run_with_installed(temp.path(), installed, &args);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(expected), "{args:?}: {stderr}");
+            if expected == 3 {
+                assert!(stderr.contains("the copy in use is '2.0.0'"), "{stderr}");
+            }
+        }
+    }
+
+    // An explicit out-of-range copy is the one in use, whatever is installed.
+    let explicit = temp.path().join("explicit");
+    write_module(&explicit, "old-provider", &provider("2.0.0"));
+    let output = run_with_installed(
+        temp.path(),
+        &shadowed_old,
+        &[
+            "validate".as_ref(),
+            document.as_os_str(),
+            "--module".as_ref(),
+            shadowed_old.join("dependent").as_os_str(),
+            "--module".as_ref(),
+            explicit.join("old-provider").as_os_str(),
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(stderr.contains("the copy in use is '2.0.0'"), "{stderr}");
+}
+
+#[trace("FR-004-AC-32")]
+#[test]
+fn a_provider_that_meets_a_dependency_adds_no_types_to_validate() {
+    let temp = TempDir::new().expect("temporary directory");
+    let document = temp.path().join("extra.md");
+    fs::write(&document, "---\nid: EXTRA-1\ntype: Extra\n---\n# Extra\n").expect("document");
+    let installed = temp.path().join("installed");
+    write_module(
+        &installed,
+        "provider",
+        "name: provider\nversion: 2.1.0\nartifact_types:\n  - name: Extra\n",
+    );
+    let modules = temp.path().join("modules");
+    write_module(
+        &modules,
+        "dependent",
+        "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n",
+    );
+    let module = modules.join("dependent");
+
+    for flag in ["--module", "--scope"] {
+        let output = run_with_installed(
+            temp.path(),
+            &installed,
+            &[
+                "validate".as_ref(),
+                document.as_os_str(),
+                flag.as_ref(),
+                module.as_os_str(),
+            ],
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(3), "{flag}: {stderr}");
+        assert!(stderr.contains("unknown type 'Extra'"), "{stderr}");
+    }
+}
+
+#[trace("FR-004-AC-26", "FR-004-AC-32")]
+#[test]
+fn validate_reports_why_a_dependency_module_did_not_load() {
+    let temp = TempDir::new().expect("temporary directory");
+    let document = temp.path().join("note.md");
+    fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
+    let modules = temp.path().join("modules");
+    write_module(
+        &modules,
+        "dependent",
+        "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n",
+    );
+    write_module(&modules, "provider", "name: [\n");
+    let provider_manifest = modules.join("provider").join("manifest.yaml");
+
+    let output = run_with_installed(
+        temp.path(),
+        &temp.path().join("none-installed"),
+        &[
+            "validate".as_ref(),
+            document.as_os_str(),
+            "--module".as_ref(),
+            modules.join("dependent").as_os_str(),
+            "--module".as_ref(),
+            modules.join("provider").as_os_str(),
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(stderr.contains("ManifestError"), "{stderr}");
+    assert!(
+        stderr.contains(&provider_manifest.display().to_string()),
+        "{stderr}"
+    );
+}
+
+#[trace("FR-004-AC-32")]
+#[test]
+fn validate_refuses_a_malformed_depends_on_entry() {
+    let temp = TempDir::new().expect("temporary directory");
+    let document = temp.path().join("note.md");
+    fs::write(&document, "---\nid: NOTE-1\ntype: Note\n---\n# Note\n").expect("document");
+    let installed = temp.path().join("installed");
+    write_module(
+        &installed,
+        "provider",
+        "name: provider\nversion: 2.1.0\nartifact_types: []\n",
+    );
+    let modules = temp.path().join("modules");
+    // The first entry is met; the second has no version_range.
+    write_module(
+        &modules,
+        "dependent",
+        "name: dependent\nversion: 1.0.0\nartifact_types:\n  - name: Note\ndepends_on:\n  - name: provider\n    version_range: ^2.1.0\n  - name: other\n",
+    );
+
+    let output = run_with_installed(
+        temp.path(),
+        &installed,
+        &[
+            "validate".as_ref(),
+            document.as_os_str(),
+            "--module".as_ref(),
+            modules.join("dependent").as_os_str(),
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(output.stdout.is_empty(), "{stderr}");
+    assert!(
+        stderr.contains("dependent has a depends_on that is not a list"),
+        "{stderr}"
+    );
 }

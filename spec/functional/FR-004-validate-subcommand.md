@@ -24,7 +24,8 @@ relationships:
 > **CR note (closed module set, 2026-09-06, agent-ix/quire-rs#405):** `--module`
 > becomes **repeatable**, resolving through the same closed-set helper
 > [FR-017](./FR-017-coverage-subcommand.md)-AC-20 states: the roots are used in
-> the order given and replace discovery rather than adding to it. The existing
+> the order given and replace discovery rather than adding to it (the AC-32
+> `depends_on` check reads installed modules and adds none). The existing
 > criteria are unaffected — a single `--module` behaves exactly as before, and
 > omitting it still discovers — so no AC changes here; the flag's shape is
 > shared rather than restated, because two resolution orders would let
@@ -142,7 +143,11 @@ When the set is still empty (e.g. `quoin` not installed), it exits 3 with an
 actionable diagnostic. `--module` remains the exact-module path and never
 triggers discovery or lazy-init; it is **repeatable**, and the roots it declares
 are used in the order given and REPLACE discovery rather than adding to it
-(upstream [FR-013](ix://agent-ix/quire-rs/FR-013) closed module set).
+(upstream [FR-013](ix://agent-ix/quire-rs/FR-013) closed module set). The one
+thing read outside an exact module set is the `depends_on` check (AC-32): it
+reads installed modules to decide whether a dependency is met and loads none of
+them, so `validate` knows the same types as `coverage` and `properties` for the
+same `--module` set or module scope.
 
 **Archetype-resolution failure paths** (all exit 3, structured diagnostic on
 stderr, no stdout):
@@ -211,6 +216,7 @@ silently ignored the flag.
 | FR-004-AC-29 | A scope that holds an entry named `manifest.yaml` is that one module, whatever the entry is or ends at. Where the entry is a directory, a pipe, or a link to a directory or to nothing, `validate`, and `coverage` and `properties`, which resolve the scope's module the same way, exit **3** with `module load failed` naming the scope's `manifest.yaml` on stderr and empty stdout; the scope is not passed over in favour of discovered modules | Test |
 | FR-004-AC-30 | A module that discovery finds in a search root and whose `manifest.yaml` entry is a directory, a pipe, or a link to a directory or to nothing is not skipped: `validate`, `coverage` and `properties` without `--module` exit **3** naming that `manifest.yaml` on stderr with empty stdout, also when another module in the same root would satisfy the command | Test |
 | FR-004-AC-31 | Frontmatter keys `1:` and `1.0:` in one mapping are one repeated key, reported as AC-28 says. A key whose text does not fit its tag, such as `!!int x:`, makes the frontmatter unreadable: `validate` exits **3** naming the file, and `coverage` names it as not read on stderr, exiting **0** without `--strict` and **1** with it. | Test |
+| FR-004-AC-32 | `validate` refuses an unmet module `depends_on`, whether the module is named by `--module`, is the scope itself, or is discovered among the installed modules. Each name is judged by its first module only, in `--module` order and then search order: a later copy neither meets a range nor has its own `depends_on` checked. With `--module` or a module scope, installed modules (followed transitively) can meet a dependency but are not loaded, so they add no types. When a dependency is unmet, `validate` exits **3** with empty stdout, naming the requiring module, the missing dependency, the version range, the version in use when there is one, and the `--module <path>` remedy. The check follows the module load, so a module that does not load is reported with its path and reason. A `depends_on` that is not a list of `name` and `version_range` entries is refused the same way, naming the module. A module set whose dependencies are all met, or that declares none, validates as before. | Test |
 
 ## Dependencies
 
