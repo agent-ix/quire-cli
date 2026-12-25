@@ -191,6 +191,16 @@ mod package_manager_channels {
     }
 
     #[test]
+    #[trace("FR-054-AC-3")]
+    fn a_copy_installed_by_ix_names_ix_update_and_runs_nothing() {
+        let store = format!("module-lifecycle/v1/content/{}", "a".repeat(64));
+        let out = update_with(&store, "npm", &Stub::Fail, &[]);
+        assert!(out.status.success(), "{out:?}");
+        let stdout = String::from_utf8(out.stdout).expect("UTF-8");
+        assert!(stdout.contains("`ix update`"), "{stdout}");
+    }
+
+    #[test]
     #[trace("FR-016-AC-7")]
     fn failing_or_missing_cargo_exits_four() {
         for stub in [Stub::Fail, Stub::Absent] {

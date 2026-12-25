@@ -5,12 +5,16 @@
 //! pre-publish gate that every built executable reports the release version.
 //! It deliberately has no dependency on `quire-rs`.
 
+mod module;
+
 use std::path::Path;
 use std::process::Command;
 
 use anyhow::{bail, Context, Result};
 use ix_trace_rs::implements;
 use semver::Version;
+
+pub use module::{module_archive, module_entry};
 
 fn checked_version(raw: &str) -> Result<Version> {
     Version::parse(raw).with_context(|| format!("invalid SemVer release version {raw:?}"))

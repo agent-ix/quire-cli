@@ -249,6 +249,29 @@ jobs:
           pattern: selftest-*
           merge-multiple: true
 
+      # FR-054: the `ix quire` module, from the binaries packaged below.
+      - name: Authenticate cargo git fetch (module archives)
+        run: git config --global url."https://x-access-token:${{ secrets.REGISTRY_TOKEN }}@github.com/".insteadOf "https://github.com/"
+
+      - name: Build the ix module archives
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          ENTRY_ARGS=()
+          for pair in x86_64-unknown-linux-musl=linux/x86_64 aarch64-unknown-linux-musl=linux/aarch64 aarch64-apple-darwin=macos/aarch64; do
+            target="${pair%%=*}"
+            out="release/quire-module-${VERSION}-${target}.tar"
+            cargo run --locked -p quire-dist -- module-archive \
+              --version "$VERSION" --binary "artifacts/${target}/quire" --out "$out"
+            ENTRY_ARGS+=(--artifact "${pair#*=}=${out}")
+          done
+          cargo run --locked -p quire-dist -- module-entry \
+            --version "$VERSION" "${ENTRY_ARGS[@]}" \
+            --out "release/quire-module-${VERSION}-catalog-entry.json"
+
       - name: Build release tarballs + checksums
         run: |
           VERSION="${{ steps.ver.outputs.version }}"
