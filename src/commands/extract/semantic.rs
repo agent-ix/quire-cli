@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 
 use ix_trace_rs::implements;
 use quire_rs::semantic::{
-    BundleIndex, ConstructReferences, ImportedArtifact, RelationVocabulary, RequiredSections,
-    SemanticContext, SemanticSeverity,
+    ConstructReferences, RelationVocabulary, RequiredSections, SemanticContext, SemanticSeverity,
 };
 use quire_rs::{CompiledArchetype, Registry, SemanticExtraction};
 
@@ -48,66 +47,10 @@ pub(super) fn extract(
             archetype.name
         )
     })?;
-    let mut bundle = BundleIndex::from_documents(
-        identity,
-        member
-            .load
-            .documents
-            .iter()
-            .filter_map(|doc| Some((doc.frontmatter()?, doc.raw()))),
-        registry.semantic_modules().map(|(_, module)| module),
-    );
-    // Artifact kinds can be declared by `type` alone (for example RoleSpec).
-    for artifact in &mut bundle.artifacts {
-        if let Some(doc) = member
-            .load
-            .documents
-            .iter()
-            .find(|doc| doc.id == artifact.id)
-        {
-            artifact.object = artifact
-                .object
-                .take()
-                .or_else(|| doc.concept_type().map(str::to_string));
-        }
-    }
-    for (index, sibling) in corpus.members.iter().enumerate() {
-        if index == *owner {
-            continue;
-        }
-        // Lets the engine resolve a reference into this member without a
-        // module import, as corpus validation does.
-        bundle
-            .corpus_members
-            .push(args.repo[index].identity.clone());
-        for doc in &sibling.load.documents {
-            let Some(fm) = doc.frontmatter() else {
-                continue;
-            };
-            let Some(id) = fm.get("id").and_then(serde_json::Value::as_str) else {
-                continue;
-            };
-            let names = ["id", "title", "name"]
-                .into_iter()
-                .filter_map(|key| {
-                    fm.get(key)
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_string)
-                })
-                .collect();
-            bundle.imported_artifacts.push(ImportedArtifact {
-                package: args.repo[index].identity.clone(),
-                id: id.to_string(),
-                names,
-                object: fm
-                    .get("object")
-                    .and_then(serde_json::Value::as_str)
-                    .or_else(|| doc.concept_type())
-                    .map(str::to_string),
-                source_span: None,
-            });
-        }
-    }
+    let bundle = corpus
+        .spec
+        .member_semantic_index(*owner, registry)
+        .ok_or_else(|| invalid_error!("semantic document member is not in the corpus"))?;
     let relative = path
         .strip_prefix(&member.root)
         .map_err(|_| invalid_error!("semantic document resolves outside its declared member"))?;

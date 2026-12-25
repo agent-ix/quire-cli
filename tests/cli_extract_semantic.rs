@@ -145,6 +145,14 @@ fn corpus_member_reference_needs_no_import_in_validate_or_extract() {
             assert_eq!(body["semantic"]["recordRelations"][0]["target"], uri);
         } else {
             assert!(extracted.stdout.is_empty());
+            for output in [&validated, &extracted] {
+                let reported = [&output.stdout[..], &output.stderr[..]].concat();
+                let reported = String::from_utf8_lossy(&reported);
+                assert!(
+                    reported.contains("semantic.invalid-model-cell"),
+                    "{reported}"
+                );
+            }
         }
     }
 }
