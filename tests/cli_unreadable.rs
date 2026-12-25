@@ -706,11 +706,7 @@ fn coverage_strict_passes_a_page_named_after_a_standard() {
 #[test]
 fn coverage_strict_passes_a_standard_page_where_no_document_is_numbered() {
     let dir = case_corpus();
-    write(
-        dir.path(),
-        "spec/tests.md",
-        &test_matrix("cases", "TC-001"),
-    );
+    write(dir.path(), "spec/tests.md", &test_matrix("cases", "TC-001"));
     write(dir.path(), "spec/ISO-9001.md", "# ISO-9001\n");
     let output = run(dir.path(), COVERAGE);
     assert_passes(&output);
