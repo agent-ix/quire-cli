@@ -114,6 +114,7 @@ fn clause_module(dir: &TempDir) -> PathBuf {
             not_excludable: None,
             applicability: None,
             expected_outputs: Vec::new(),
+            needs: std::collections::BTreeMap::new(),
         }],
         crosswalks: Vec::new(),
     };
