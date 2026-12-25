@@ -72,7 +72,8 @@ Posture semantics (permissive):
 - `type` is still **required + non-empty** on every document — an untyped
   document is a **hard error** (exit 3).
 - An **unknown type** (a `type` not registered in the loaded module) is a
-  **WARNING** (`[unknown-type]`), not an error.
+  **WARNING** (`[unknown-type]`), not an error. So is a `type` that differs
+  from a registered one only in letter case.
 - A **broken `ix://` link** (dangling cross-reference) is a **WARNING**
   (`[dangling-reference]`), not an error.
 - An **`index.md` completeness gap** — a sibling artifact not listed in its
@@ -135,7 +136,7 @@ directory safe, and nothing changes when `--vault` is absent.
 | ID | Criteria | Verification |
 |----|----------|--------------|
 | FR-014-AC-1 | `quire validate --okf <DIR> --module $M` over a bundle whose document has **no `type`** exits **3**; stderr carries a `[frontmatter]`-reason diagnostic naming `type` (`type` required under OKF) | Test |
-| FR-014-AC-2 | An **unknown `type`** under `--okf` is a **warning**: the command exits **0** and stderr carries an `[unknown-type]` diagnostic | Test |
+| FR-014-AC-2 | An **unknown `type`** under `--okf` is a **warning**: the command exits **0** and stderr carries an `[unknown-type]` diagnostic. A `type` that differs from an archetype name only in letter case is warned the same way | Test |
 | FR-014-AC-3 | A **broken `ix://` link** under the bundle's own authority (or with no package declared, per FR-014-AC-10) under `--okf` is a **warning**: the command exits **0** and stderr carries a `[dangling-reference]` diagnostic | Test |
 | FR-014-AC-4 | An **`index.md` that omits a sibling artifact** under `--okf` is a **warning**: the command exits **0** and stderr carries an `[index-incomplete]` diagnostic naming the missing artifact | Test |
 | FR-014-AC-5 | A root `index.md` **missing `okf_version`** is reported as an `[index-incomplete]` warning (exit 0), consistent with AC-4's completeness contract | Test |

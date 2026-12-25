@@ -664,3 +664,30 @@ exit 0"#,
 fn every_shipped_test_fails_against_a_silent_program() {
     common::fault_check::require_silent_programs_fail("cli_okf");
 }
+
+#[trace("FR-014-AC-2", "FR-014-AC-11")]
+#[test]
+fn okf_warns_on_a_type_that_differs_only_in_letter_case() {
+    let exact = std::fs::read_to_string(common::validate_doc("valid-fr.md")).expect("fixture");
+    let cased = exact.replacen("type: FR", "type: fr", 1);
+    assert_ne!(exact, cased, "the fixture has no `type: FR`");
+    for (text, warns) in [(&exact, false), (&cased, true)] {
+        let dir = bundle(&[("FR-001.md", text)]);
+        for (strict, code) in [(false, 0), (true, if warns { 3 } else { 0 })] {
+            let mut command = quire();
+            command
+                .args(["validate", "--okf"])
+                .arg(dir.path())
+                .arg("--module")
+                .arg(validate_module());
+            if strict {
+                command.arg("--strict");
+            }
+            let output = command.output().expect("run quire");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(code), "{stderr}");
+            assert_eq!(stderr.contains("[unknown-type]"), warns, "{stderr}");
+            assert_eq!(stderr.contains("only in letter case"), warns, "{stderr}");
+        }
+    }
+}

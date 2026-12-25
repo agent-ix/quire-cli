@@ -699,3 +699,20 @@ fn coverage_strict_passes_a_page_named_after_a_standard() {
     write(dir.path(), "spec/TM-002.md", "# TM-002\n");
     assert_fails_naming(&run(dir.path(), COVERAGE), REPORT, &["TM-002.md"]);
 }
+
+// Loaded documents with no numbered id, and no `id_pattern`: the corpus uses no
+// id kind, so no file without frontmatter is a lost document.
+#[trace("FR-017-AC-27")]
+#[test]
+fn coverage_strict_passes_a_standard_page_where_no_document_is_numbered() {
+    let dir = case_corpus();
+    write(
+        dir.path(),
+        "spec/tests.md",
+        &test_matrix("cases", "TC-001"),
+    );
+    write(dir.path(), "spec/ISO-9001.md", "# ISO-9001\n");
+    let output = run(dir.path(), COVERAGE);
+    assert_passes(&output);
+    assert!(!text(&output).contains("ISO-9001"), "{}", text(&output));
+}
