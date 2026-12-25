@@ -76,6 +76,9 @@ Behavior:
    ```
 
 7. Edges are deduped by `(source, type, target)` per upstream [FR-015](./FR-015-fix-subcommand.md).
+8. Edges include the frontmatter reference fields that the document's `type` or
+   `object` declares in the loaded modules through `body_extraction.emit_edges`,
+   as quire-rs `Spec::with_reference_fields` reads them (quire-rs FR-026).
 
 The CLI SHALL NOT mutate, normalize, or filter the upstream extraction or edge output beyond the dedup contract guaranteed by `quire-rs`.
 
@@ -116,6 +119,7 @@ SHALL contain no `semantic` member. `--repo` SHALL require `--semantic`.
 | FR-003-AC-9 | Semantic mode refuses stdin, a document outside its declared members, or a file loaded by multiple members; `--repo` without `--semantic` is a usage error. The member identity, not the module package, determines the source package. | Test |
 | FR-003-AC-10 | Default extraction retains the existing extraction/edges/provenance envelope and includes no semantic member; repeated module roots compose without changing the single-module spelling. | Test |
 | FR-003-AC-11 | Given two `--repo` members and a module that does not import the second member's package, a reference from a document in the first to an artifact in the second is accepted by both `validate --okf --repo --strict` and `extract --semantic`, and a reference to an id the second member does not hold is refused by both. | Test |
+| FR-003-AC-12 | For a module that declares a frontmatter field as a `references` reference field, `quire extract` lists the same `.edges` for a document naming a target only in that field as for one naming it only in a body `ix://` link; a target in both is one edge; a field the module does not declare gives no edge. | Test |
 
 ## Dependencies
 
