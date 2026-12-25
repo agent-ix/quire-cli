@@ -55,6 +55,7 @@ pub mod lint;
 pub mod lookup;
 pub mod matrix;
 mod matrix_design;
+mod module_gaps;
 pub mod parse;
 mod pinned_corpus;
 pub mod properties;
@@ -307,30 +308,10 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
         return Ok(());
     }
 
-    let mut candidates = Vec::new();
-    let module_path_env = quire_rs::loader::paths::module_path_env(
-        std::env::var_os("IX_FILAMENT_MODULES_PATH"),
-        std::env::var_os("IX_SCHEMA_PATH"),
-    );
-    for search in quire_rs::loader::paths::resolve_search_paths(&[], module_path_env) {
-        let quire_rs::loader::paths::PathDiagnostic::Ok(search_root) = search else {
-            continue;
-        };
-        let Ok(entries) = std::fs::read_dir(search_root) else {
-            continue;
-        };
-        let mut paths: Vec<PathBuf> = entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.is_dir() && path.join("manifest.yaml").is_file())
-            .collect();
-        paths.sort();
-        candidates.extend(
-            paths
-                .into_iter()
-                .filter_map(|path| semantic_metadata(&path)),
-        );
-    }
+    let candidates: Vec<_> = installed_module_roots()
+        .iter()
+        .filter_map(|path| semantic_metadata(path))
+        .collect();
 
     let mut resolved_imports = BTreeSet::new();
     let mut resolved_modules = BTreeSet::new();
@@ -411,6 +392,31 @@ fn add_declared_module_providers(roots: &mut Vec<PathBuf>) -> anyhow::Result<()>
         anyhow::bail!("{}", missing.join("; "));
     }
     Ok(())
+}
+
+/// The installed module directories, in search-path order.
+fn installed_module_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let module_path_env = quire_rs::loader::paths::module_path_env(
+        std::env::var_os("IX_FILAMENT_MODULES_PATH"),
+        std::env::var_os("IX_SCHEMA_PATH"),
+    );
+    for search in quire_rs::loader::paths::resolve_search_paths(&[], module_path_env) {
+        let quire_rs::loader::paths::PathDiagnostic::Ok(search_root) = search else {
+            continue;
+        };
+        let Ok(entries) = std::fs::read_dir(search_root) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir() && path.join("manifest.yaml").is_file())
+            .collect();
+        paths.sort();
+        roots.extend(paths);
+    }
+    roots
 }
 
 /// Read only the manifest identity and semantic dependency map needed to

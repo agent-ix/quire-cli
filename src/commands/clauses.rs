@@ -165,14 +165,18 @@ fn load_registry(ctx: &Ctx, raw_modules: &[String]) -> anyhow::Result<Registry> 
         .map(std::path::PathBuf::as_path)
         .collect::<Vec<_>>();
     let registry = Registry::load_module_set_strict(&roots)
-        .map_err(super::failure::invalid)
+        .map_err(|error| {
+            let gaps = super::module_gaps::explain(&modules);
+            super::failure::invalid(anyhow::anyhow!("{error}; {gaps}"))
+        })
         .context("loading clause-set module set")?;
     io::emit_quire_diagnostics(ctx.diagnostics, registry.diagnostics());
     if let Some(failure) = registry.failures().first() {
         invalid_request!(
-            "module load failed: {} ({})",
+            "module load failed: {} ({}); {}",
             failure.reason,
-            failure.path.display()
+            failure.path.display(),
+            super::module_gaps::loaded_modules(&modules)
         );
     }
     Ok(registry)

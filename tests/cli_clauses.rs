@@ -880,3 +880,61 @@ fn declared_dependencies_are_loaded_or_named() {
         assert!(stderr.contains(named), "{named}: {stderr}");
     }
 }
+
+/// A name no loaded module declares is reported with the module using it, the
+/// installed module that declares it, and the loaded versions and directories.
+#[trace("FR-021-AC-12")]
+#[test]
+fn an_unresolved_module_set_names_the_installed_provider_and_loaded_modules() {
+    let dir = TempDir::new().unwrap();
+    let owner = module(&dir);
+    let manifest_path = PathBuf::from(&owner).join("manifest.yaml");
+    let manifest = format!(
+        "version: 0.1.0\n{}object_types:\n- name: contract\n  allowed_links:\n    contract: [gizmo]\nedge_types:\n  contract:\n    description: A synthetic relationship\n    category: traceability\n",
+        fs::read_to_string(&manifest_path).unwrap()
+    );
+    fs::write(&manifest_path, manifest).unwrap();
+    let provider = dir.path().join("gizmo-module");
+    fs::create_dir_all(&provider).unwrap();
+    fs::write(
+        provider.join("manifest.yaml"),
+        "name: synthetic-gizmo-module\nversion: 0.4.0\nobject_types:\n- name: gizmo\n",
+    )
+    .unwrap();
+
+    let evaluate = || {
+        let output = quire()
+            .env("IX_FILAMENT_MODULES_PATH", dir.path())
+            .args(["clauses", "evaluate", "--module", &owner])
+            .args(["--authority", "example.test", "--set", "widget-assurance"])
+            .args(["--version", "1.0.0"])
+            .output()
+            .expect("run quire clauses evaluate");
+        assert_eq!(output.status.code(), Some(3));
+        assert!(output.stdout.is_empty());
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    let provider_path = provider.canonicalize().unwrap();
+    let owner_path = PathBuf::from(&owner).canonicalize().unwrap();
+    let stderr = evaluate();
+    for named in [
+        "archetype 'contract' uses 'gizmo'".to_owned(),
+        format!(
+            "installed synthetic-gizmo-module 0.4.0 ({}) declares it",
+            provider_path.display()
+        ),
+        format!(
+            "loaded modules: synthetic-clause-module 0.1.0 ({})",
+            owner_path.display()
+        ),
+    ] {
+        assert!(stderr.contains(&named), "{named}: {stderr}");
+    }
+
+    fs::remove_dir_all(&provider).unwrap();
+    let stderr = evaluate();
+    assert!(
+        stderr.contains("no installed module declares it"),
+        "{stderr}"
+    );
+}
