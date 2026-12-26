@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use ix_trace_rs::trace;
 use yaml_serde::Value;
 
@@ -238,5 +240,75 @@ fn release_writes_the_evidence_kit_from_the_shipped_binary() {
         "--kit \"$OUT/quire-evidence-kit-v${VERSION}-${TARGET}.md\"",
     ] {
         assert!(script.contains(part), "missing `{part}`: {script}");
+    }
+}
+
+#[trace("FR-054-AC-5")]
+#[test]
+fn release_packages_the_ix_module_from_the_released_binaries() {
+    let workflow = parse_workflow(MANUAL_RELEASE_WORKFLOW);
+    let steps = required(required(required(&workflow, "jobs"), "package"), "steps")
+        .as_sequence()
+        .expect("steps must be a sequence");
+    let position = |name: &str| {
+        steps
+            .iter()
+            .position(|step| step.get("name").and_then(Value::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("package has no step `{name}`"))
+    };
+    let package = position("Build the ix module packages");
+    assert!(
+        package < position("Build release tarballs + checksums"),
+        "the packages must be in release/ before it is checksummed"
+    );
+
+    let step = &steps[package];
+    assert!(step.get("if").is_none(), "every release has the module");
+    assert_eq!(
+        required(step, "continue-on-error"),
+        &Value::Bool(true),
+        "a failed package must not stop the release of quire"
+    );
+    assert_eq!(
+        required_str(required(step, "env"), "VERSION"),
+        "${{ steps.ver.outputs.version }}"
+    );
+    let script = required_str(step, "run").replace("\\\n", " ");
+    let words: Vec<&str> = script.split_whitespace().collect();
+    assert!(
+        words.contains(&"tools/ix-module-release/Cargo.toml") && words.contains(&"package"),
+        "{script}"
+    );
+    for option in [["--version", "\"$VERSION\""], ["--out", "ix-module"]] {
+        assert!(words.windows(2).any(|pair| pair == option), "{option:?}");
+    }
+
+    assert!(
+        script.trim_end().ends_with("mv ix-module/* release/"),
+        "only a complete set of packages reaches the release: {script}"
+    );
+
+    let packaged: BTreeMap<&str, &str> = words
+        .iter()
+        .filter_map(|word| word.split_once('='))
+        .collect();
+    let platforms: Vec<String> = include_str!("../module/ix-module.toml")
+        .lines()
+        .find_map(|line| line.strip_prefix("platforms = "))
+        .map(|list| serde_json::from_str(list).expect("platforms"))
+        .expect("the manifest lists its platforms on one line");
+    assert_eq!(packaged.len(), platforms.len(), "{packaged:?}");
+    for platform in &platforms {
+        let target = match platform.as_str() {
+            "linux/x86_64" => "x86_64-unknown-linux-musl",
+            "linux/aarch64" => "aarch64-unknown-linux-musl",
+            "macos/aarch64" => "aarch64-apple-darwin",
+            other => panic!("no release target for {other}"),
+        };
+        assert_eq!(
+            packaged.get(platform.as_str()).copied(),
+            Some(format!("artifacts/{target}/quire").as_str()),
+            "{platform}"
+        );
     }
 }

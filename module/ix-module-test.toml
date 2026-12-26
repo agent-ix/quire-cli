@@ -1,0 +1,5 @@
+[[cases]]
+name = "quire reports its version"
+command = ["quire"]
+arguments = ["--version"]
+expect = { exit = 0 }

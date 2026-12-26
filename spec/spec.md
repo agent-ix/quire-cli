@@ -172,6 +172,7 @@ removed — see §2bis):
 - `quire lookup` / `quire edit` — read / byte-splice a section or stable block (consumer of `quire-rs` query + `update_section`/`update_block`).
 - A command that writes a file the caller owns (`edit --out`, `fix --write`, `selftest --out`) replaces it in one step, as [FR-051](./functional/FR-051-replacing-a-customer-file.md) states.
 - `quire selftest --run --kit <path>` also writes a tool evidence kit of the run: intended use, the result of each claimed function and its fault check, anomaly records and limits. See [FR-053](./functional/FR-053-tool-evidence-kit.md).
+- Each release also carries `quire` as the `ix quire` module, beside its own install. See [FR-054](./functional/FR-054-ix-module.md).
 - `quire assurance --scope <dir> --module <path> --expect-module <name@version>
   [--expect-schema <module/archetype>]...` — emit quire-rs's closed
   `assurance-v1` static projection after exact premise validation; executes no

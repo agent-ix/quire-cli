@@ -94,6 +94,13 @@ cargo-audit:
 dist-test:
 	$(CARGO) test --locked -p quire-dist
 
+# The `ix` module release tool has its own workspace and lock (NFR-004).
+.PHONY: module-test
+module-test:
+	$(CARGO) fmt --manifest-path tools/ix-module-release/Cargo.toml --check
+	$(CARGO) clippy --locked --manifest-path tools/ix-module-release/Cargo.toml --all-targets -- -D warnings
+	$(CARGO) test --locked --manifest-path tools/ix-module-release/Cargo.toml
+
 .PHONY: audit-unsafe
 audit-unsafe:
 	$(CARGO) run --locked -p quire-qualify -- unsafe-comments
@@ -158,4 +165,4 @@ bench:
 # =============================================================================
 
 .PHONY: ci
-ci: fmt-check lint test docs dist-test deny cargo-audit audit-unsafe audit-thin-boundary spec
+ci: fmt-check lint test docs dist-test module-test deny cargo-audit audit-unsafe audit-thin-boundary spec

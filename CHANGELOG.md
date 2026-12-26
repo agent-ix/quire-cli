@@ -9,6 +9,11 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### `ix quire` module (AGE-2374)
+
+- Each release also carries `quire` as an `ix` module: one package for each platform and an `ix-index.json` that lists them. The npm and Cargo installs do not change. (minor)
+- `quire update` in a copy that `ix` installed names `ix update` and runs nothing. (minor)
+
 ### Cut-off table rows, field limits and Relationships rows (quire-rs `d913744e`)
 
 - `validate` exits 3 for a line that looks like a table row but is in no table, such as one below a blank line, in a section whose rows are read into a record. The line used to be dropped, so a document that passed can now fail. Join the row to its table, or put an example in a code block. (minor)
