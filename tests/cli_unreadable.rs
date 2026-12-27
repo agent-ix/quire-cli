@@ -460,6 +460,42 @@ fn matrix_names_an_unread_document_and_strict_fails_on_it() {
     assert_fails_naming(&run(dir.path(), MATRIX), REPORT, &["broken.md"]);
 }
 
+#[trace("FR-026-AC-7", "FR-026-AC-18")]
+#[test]
+fn matrix_json_names_an_unread_source_and_keeps_the_read_entries() {
+    let dir = rule_corpus();
+    let args = [MATRIX_REPORT, &["--format", "json"]].concat();
+    let read_matrix = |output: &Output| {
+        let report: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("matrix JSON");
+        report["coverage_matrix"].clone()
+    };
+    let clean = run(dir.path(), &args);
+    assert_passes(&clean);
+    let clean = read_matrix(&clean);
+    assert!(clean.get("unread_sources").is_none(), "{clean}");
+    assert_eq!(
+        clean["entries"].as_array().map(Vec::len),
+        Some(1),
+        "{clean}"
+    );
+
+    fs::write(dir.path().join("src/latin.rs"), b"// caf\xe9\n").expect("write");
+    let output = run(dir.path(), &args);
+    assert_passes_naming(&output, "not read: src/latin.rs");
+    let matrix = read_matrix(&output);
+    let unread = matrix["unread_sources"].as_array().expect("unread sources");
+    assert_eq!(unread.len(), 1, "{matrix}");
+    assert_eq!(unread[0]["path"], "src/latin.rs", "{matrix}");
+    assert_eq!(unread[0]["reason"], "unreadable", "{matrix}");
+    assert_eq!(matrix["entries"], clean["entries"]);
+
+    let strict_args = [args.as_slice(), &["--strict"]].concat();
+    let strict = run(dir.path(), &strict_args);
+    assert_eq!(strict.status.code(), Some(REPORT), "{}", text(&strict));
+    assert_eq!(read_matrix(&strict), matrix);
+}
+
 #[trace("FR-030-AC-31")]
 #[test]
 fn relations_names_an_unread_document_and_strict_fails_on_it() {
