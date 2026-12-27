@@ -9,6 +9,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.60.0] — 2026-12-26
+
 ### `ix quire` module (AGE-2374)
 
 - Each release also carries `quire` as an `ix` module: one package for each platform and an `ix-index.json` that lists them. The npm and Cargo installs do not change. (minor)
