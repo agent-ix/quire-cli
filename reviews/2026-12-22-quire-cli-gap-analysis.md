@@ -63,13 +63,18 @@ The audited CLI reproduced FND-001 on a tracked symlink. A strict reverse
 query exited 0 with complete coverage, no paths and no gaps. The comparison
 revision handles these entries in `src/commands/pinned_corpus.rs:313–319`.
 The cases in `tests/cli_relations_path_query.rs:791–919` require exit 1,
-partial coverage and a named source gap (#322).
+partial coverage and a named source gap for links (#322). The same file
+at lines 899–905 now requires tracked documents covered by ignore rules
+to be read. For FND-004, `tests/cli_c_family.rs:244` already expects
+`unbound-registration` at the comparison revision.
 
 The follow-up examined FR-050-AC-5. In the audited code,
 `src/commands/relations.rs:31–34,152–155` branches only for a path query.
 `tests/cli_relations_path_query.rs:705–729` checks six conflicts and exit 3.
 The existing payload comparisons in `tests/cli_relations.rs:279–289,401–419`
-and `tests/cli_relations_design.rs:256–267` cover the other modes.
+and `tests/cli_relations_design.rs:256–267` cover default, relation and
+design modes. `tests/cli_health_data_flows.rs:359–404,588–630` checks
+the health and flow payloads and strict exit status.
 The reverse check found no additional unowned command, stub or false tag in
 these changes. This was a reading of the code and assertions.
 
