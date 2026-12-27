@@ -5,8 +5,8 @@
 //! typst, written into a temporary directory, so the repository holds no
 //! converter. The ignored tests need the real tools and fail naming the missing
 //! one.
-//! The producer-execute containment path is Linux-only, so this suite is
-//! skipped on other hosts.
+//! The producer-execute integration path is exercised on Linux, where the
+//! installed executor supports this harness's containment setup.
 
 #![cfg(target_os = "linux")]
 
@@ -5751,7 +5751,7 @@ fn live_approval_result(status: &str, tag: &str, record_id: &str, record_digest:
 fn install_approval_executor(rig: &Rig, result: &Value) {
     let header = format!("LOG={}\n", rig.root().join("log").display());
     let body = format!(
-        "{header}if [ \"$1\" = approval-verify ]; then\n  echo \"$*\" >> \"$LOG/verify-argv\"\n  cat > \"$LOG/verify-request.json\"\n  printf '%s\\n' '{}'\n  exit 0\nfi\nn=$(ls \"$LOG/reqs\" | wc -l)\necho \"$*\" >> \"$LOG/argv\"\ncat > \"$LOG/reqs/$n.json\"\nexec {} \"$@\"\n",
+        "{header}if [ \"$1\" = approval-verify ]; then\n  echo \"$*\" >> \"$LOG/verify-argv\"\n  cat > \"$LOG/verify-request.json\"\n  printf '%s\\n' '{}' > \"$LOG/verify-result.json\"\n  cat \"$LOG/verify-result.json\"\n  exit 0\nfi\nn=$(ls \"$LOG/reqs\" | wc -l)\necho \"$*\" >> \"$LOG/argv\"\ncat > \"$LOG/reqs/$n.json\"\nexec {} producer-execute --request \"$(cat \"$LOG/reqs/$n.json\")\"\n",
         result,
         real_executor().display()
     );
@@ -5804,6 +5804,11 @@ fn live_verified_approvals_are_bound_and_saved_approvals_remain_claims() {
     assert_eq!(table[1][2], "\\\"reviewed and approved\\\"");
     assert_eq!(plain(&table[1][RECORD_COLUMN]), "id: REC-1; digest: sha256:0123456789abcdef; tag: approvals/v1");
     assert!(block.contains("do not approve this exported document"));
+    assert_eq!(
+        plain(&table[1][FILE_COLUMN]),
+        sha256_of(&rig.root().join("log/verify-result.json"))
+            + " tag object: 0123456789abcdef0123456789abcdef01234567"
+    );
 }
 
 #[trace("FR-038-AC-22", "FR-040-AC-6")]
