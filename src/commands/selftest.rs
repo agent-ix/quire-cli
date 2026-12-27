@@ -744,11 +744,24 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(20));
         assert_eq!(result.status, CaseStatus::Error);
         assert!(result.detail.contains("timeout"), "{}", result.detail);
-        let descendant = result.stderr.trim();
-        let stat = fs::read_to_string(format!("/proc/{descendant}/stat")).unwrap_or_default();
-        assert!(
-            stat.is_empty() || stat.contains(") Z "),
-            "descendant survived: {stat}"
-        );
+        let descendant: u32 = result
+            .stderr
+            .trim()
+            .parse()
+            .expect("runner reports its child pid");
+        let path = format!("/proc/{descendant}/stat");
+        // The kernel can close the output pipes before publishing the task's final state.
+        let deadline = Instant::now() + DRAIN_GRACE;
+        loop {
+            match fs::read_to_string(&path) {
+                Ok(stat) if stat.contains(") Z ") => break,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+                Ok(stat) => {
+                    assert!(Instant::now() < deadline, "descendant survived: {stat}");
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => panic!("reading descendant status: {error}"),
+            }
+        }
     }
 }
