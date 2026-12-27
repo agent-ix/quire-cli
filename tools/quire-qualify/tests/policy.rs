@@ -95,9 +95,14 @@ fn native_toolchain_trace_and_no_shell_invariants_are_explicit() {
     );
     for path in &source_files {
         let source = fs::read_to_string(path).unwrap();
-        // The real-converter runner and the release report start programs, and
-        // no shell.
-        if path.ends_with("src/real_tools.rs") || path.ends_with("src/release_report.rs") {
+        // These runners start programs directly. The offline rehearsal uses
+        // Cargo and Docker and runs Quire directly in the container.
+        let process_runners = [
+            "src/real_tools.rs",
+            "src/release_report.rs",
+            "src/selftest_container.rs",
+        ];
+        if process_runners.iter().any(|runner| path.ends_with(runner)) {
             for shell in ["sh", "bash", "dash", "zsh", "cmd", "powershell"] {
                 assert!(
                     !source.contains(&format!("\"{shell}\""))
