@@ -31,20 +31,21 @@ of `engineering-assurance approval-verify`
 `engineering-assurance release-verify`
 ([EA FR-047](ix://agent-ix/engineering-assurance/FR-047)), and SHALL generate an
 approval block (`in/approval.md`, [FR-035](./FR-035-default-export-template.md))
-with one entry per file. The export verifies no signature, decides no approval and
-reads no repository for it: the block is a presentation of verdicts computed
-elsewhere, in the stance of [FR-031](./FR-031-export-subcommand.md) for
-reports. Saved entries are unverified claims. No signature image, typed name or
-field a person fills in is produced.
+with one entry per file. The saved verdict route presents existing verdicts as
+unverified claims, in the stance of [FR-031](./FR-031-export-subcommand.md) for
+reports. It does not verify a signature, decide an approval or read a repository
+for a saved verdict. No signature image, typed name or field a person fills in
+is produced.
 
 The command SHALL also accept repeatable `--verify-approval <PATH>` requests of
 `engineering-assurance approval-verify-request/v1`. For each request it invokes
 the selected native Engineering Assurance executable with `approval-verify
 --request -`, then validates the result. Only a result with the approval result
-protocol, `status` `approved`, `signature.status` `signed_valid`, exact `tag`,
-`record_id` and `record_digest` echoes, and `binding.record_id` and
-`binding.record_digest` both `match` is presented as `valid`. The caller supplies
-a request, never a verdict. Invalid,
+protocol, `status` `approved`, `signature.status` `signed_valid`, matching tag
+identity, exact `record_id` and `record_digest` echoes, and `binding.record_id`
+and `binding.record_digest` both `match` is presented as `valid`. Tag comparison
+ignores one leading `refs/tags/` on either side, as EA FR-041 defines. The caller
+supplies a request. Invalid,
 failed or mismatched verification is refused before a converter starts and
 leaves the output absent or unchanged. Saved `--approval` entries remain
 unverified. When both options are supplied, saved `--approval` entries appear
@@ -125,7 +126,8 @@ reason (EA FR-047) and once in the `nested:` segment, which also carries the nes
   command line, and SHALL handle it by the sanitising, escaping, wrapping, sizing
   and no-inference rules of this requirement exactly as it handles a standalone
   verdict.
-- The command SHALL NOT order or group entries by kind. A release result that a
+- Among saved `--approval` entries, the command SHALL NOT order or group
+  standalone and release verdicts by kind. A release result that a
   caller adds (for example a dossier export adding the result of
   `engineering-assurance release-verify`) takes the position the caller gives it
   among the `--approval` arguments, and `--approval` inputs a user supplied
@@ -134,24 +136,20 @@ reason (EA FR-047) and once in the `nested:` segment, which also carries the nes
 
 ## Behavior
 
-- The command SHALL show every supplied verdict, whatever its status, in the order
-  given on the command line, so a failed approval is never omitted. This includes
+- The command SHALL show every saved `--approval` verdict, whatever its status,
+  in the order given within that option. This includes
   a verdict whose tag did not resolve (`unverifiable`) and a lightweight tag
   (`unsigned`); these show with `not available` where a member is absent.
-- The command SHALL begin the Verdict cell of every entry, whatever its status and
-  whether it is a standalone verdict or a release result, with the text
-  `unverified claim: `.
-- The command SHALL NOT write a Verdict cell that consists of a bare status token
-  (`approved`, `released` or any other status): the cell always holds the prefix
-  `unverified claim: ` before the status text. The block adds no column, heading
-  or text that states or implies verification beyond the Verdict prefix and the
-  fixed statement below. The recorded meaning text itself is shown verbatim.
-- For a standalone verdict entry whose `status` is not `approved` the command SHALL
+- For every saved `--approval` entry, the command SHALL begin the Verdict cell
+  with `unverified claim: `, followed by the status text. The recorded meaning
+  text itself is shown verbatim.
+- For a saved standalone verdict entry whose `status` is not `approved` the command SHALL
   prefix a recorded Meaning with `claimed:` (the text `not recorded` is not
   prefixed). The Meaning of a release-result entry follows Release-verify input.
-- The command SHALL show, in the Verdict file cell of every entry, the SHA-256 of
-  the verdict file's bytes and, when present, its `tag_object_id`, and SHALL
-  compute the digest in process without starting a process.
+- The command SHALL show in the Verdict file cell the SHA-256 of the saved
+  verdict file's bytes for a saved entry, or the SHA-256 of the verifier's exact
+  stdout for a live entry, followed by the `tag_object_id` when shown for that
+  entry. Quire computes the digest in process.
 - Under the level-1 heading `Approval` and before the table, the command SHALL
   write, as fixed text and for every export that has an approval block, the
   statement: `Saved verdicts below are unverified claims. Entries marked valid were
@@ -233,7 +231,7 @@ reason (EA FR-047) and once in the `nested:` segment, which also carries the nes
 | FR-038-AC-17 | A static `not_released` result with reasons `decision_owner_mismatch` and a nested `approved` approval (approver `Ada Example`, `signed_at` `2026-01-02T03:04:05Z`, meaning `reviewed and approved`, record fields present) has the Verdict cell exactly `unverified claim: not_released; reasons: ["decision_owner_mismatch"]`, Person, Signed at and Record `not available`, the Meaning `claimed: ` followed by the meaning, and neither `Ada Example` nor `2026-01-02 03:04:05 UTC` anywhere in the block. | Test |
 | FR-038-AC-18 | An export with two `--approval` arguments, a standalone verdict and a release result, lists the two entries in command-line order, whichever argument comes first. | Test |
 | FR-038-AC-19 | A fabricated verdict file whose `status` is `approved` and whose approver, record, signature and meaning are invented, with no real signed tag behind it, exports with the Verdict cell exactly `unverified claim: approved`; no Verdict cell in the table equals a bare status token. The same holds for a `released` release result with a nested `approved` approval. | Test |
-| FR-038-AC-20 | The Verdict file cell of an entry equals `sha256:` followed by the SHA-256 of the verdict file's bytes, as a test computes it independently over the file, followed, when the verdict holds a `tag_object_id`, by a single space and `tag object: ` and that id; a verdict without `tag_object_id` has the digest alone. For a `not_released` result whose nested approval is `approved` the cell holds the digest alone. | Test |
+| FR-038-AC-20 | For a saved entry, the Verdict file cell equals `sha256:` followed by the SHA-256 of the verdict file's bytes, as a test computes it independently over the file, followed, when the verdict holds a `tag_object_id`, by a single space and `tag object: ` and that id; a verdict without `tag_object_id` has the digest alone. For a `not_released` result whose nested approval is `approved` the cell holds the digest alone. | Test |
 | FR-038-AC-21 | The text under the `Approval` heading, before the table, is exactly the statement of this requirement and contains no digest, byte-identical for an export with one `approved` verdict, one `wrong_record` verdict and one release result, and appears once for an export with several entries. | Test |
 | FR-038-AC-22 | A request of protocol `engineering-assurance.approval-verify-request/v1` is sent to the selected executable as `approval-verify --request -`; a matching approved result with matching record bindings and `signature.status` `signed_valid` is shown as `valid`, while malformed requests, failed or malformed results, and mismatched tag, record id or digest are refused before any converter starts and leave a pre-existing output unchanged. A saved `--approval` input still shows `unverified claim: approved`; with both options the saved entries precede live verified entries, preserving order within each option. | Test |
 

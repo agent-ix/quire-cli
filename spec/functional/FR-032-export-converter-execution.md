@@ -41,7 +41,10 @@ images ([FR-042](./FR-042-export-mermaid-diagrams.md)); it converts no document.
   Typst is chosen over a LaTeX engine because it is one self-contained
   executable, where a LaTeX distribution is many packages.
 - Pandoc and Typst are installed by the user and found on PATH or through the
-  flags of [FR-031](./FR-031-export-subcommand.md). No converter binary,
+  flags of [FR-031](./FR-031-export-subcommand.md). On Windows, PATH lookup
+  checks each directory for the tool's `.exe` name before its bare name.
+  The same lookup applies to Engineering Assurance and mmdr. An explicit
+  flag names the exact file. No converter binary,
   template file or reference document is added to this repository or its package;
   the default template is generated at export time
   ([FR-035](./FR-035-default-export-template.md)) and an organisation template is
@@ -100,8 +103,9 @@ images ([FR-042](./FR-042-export-mermaid-diagrams.md)); it converts no document.
   It SHALL NOT call a converter or a shell directly.
 - A `containment_failure` result fails closed on every host as
   [FR-033](./FR-033-export-errors.md) defines. A compatible executor may add
-  one fixed `producer-execute: <detail>` stderr line; Quire uses only its first
-  prefixed line, bounded and control-sanitised, for the diagnostic.
+  one fixed `producer-execute: <detail>` line to its own stderr. Quire uses it
+  only if it is the first line, bounded and control-sanitised. The converter's
+  stderr inside the JSON result does not supply this diagnostic.
 - The command SHALL NOT embed a converter, add a converter crate dependency or
   fall back to a second converter when the first is absent.
 
@@ -117,6 +121,7 @@ images ([FR-042](./FR-042-export-mermaid-diagrams.md)); it converts no document.
 | FR-032-AC-6 | After success and after each failure of [FR-033](./FR-033-export-errors.md), the one temporary capability root no longer exists. | Test |
 | FR-032-AC-7 | With real pandoc and typst, a fixture exports to a DOCX that opens as a zip and a PDF that starts with `%PDF`. The test fails naming the missing tool if either is unavailable. | Test |
 | FR-032-AC-8 | The requests of an export with Mermaid blocks are those of FR-042-AC-2 and FR-042-AC-3; an export of a Markdown input without Mermaid blocks makes no `mmdr` request and its pandoc request carries `--lua-filter in/diagrams.lua` whose block count is 0; a JSON input makes no `mmdr` request and its pandoc request carries no `--lua-filter` and no `--preserve-tabs`. | Test |
+| FR-032-AC-9 | On Windows, default PATH lookup finds a tool installed only as `<tool>.exe` in the first matching directory. An explicit tool path selects exactly that file. | Test |
 
 ## Dependencies
 
