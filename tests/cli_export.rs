@@ -6040,7 +6040,7 @@ fn the_statement_under_the_heading_is_fixed_and_appears_once() {
         let block = rig.converter_input("approval.md");
         let table_start = block.find("\n| Person").expect("table");
         let before = block[..table_start].to_string();
-        assert_eq!(block.matches("The verdicts below").count(), 1, "{block}");
+        assert_eq!(block.matches(APPROVAL_STATEMENT).count(), 1, "{block}");
         before
     };
     let expected = format!("# Approval\n\n{APPROVAL_STATEMENT}\n");
