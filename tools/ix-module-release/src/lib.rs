@@ -32,10 +32,24 @@ fn lowest_host() -> HostSurface {
 }
 
 /// Package each `os/arch=binary` pair into `out` and list the packages, with the
-/// module's requirements, in the index there. Returns the index file.
-#[implements("FR-054-AC-2")]
-pub fn package(module: &Path, version: &str, out: &Path, binaries: &[String]) -> Result<PathBuf> {
+/// module's requirements, in the index there. Each name in `beside` is a program
+/// that the binary starts from its own directory: it is read beside each binary
+/// and packaged beside the entrypoint. Returns the index file.
+#[implements("FR-054-AC-2", "FR-054-AC-8")]
+pub fn package(
+    module: &Path,
+    version: &str,
+    out: &Path,
+    binaries: &[String],
+    beside: &[String],
+) -> Result<PathBuf> {
     ensure!(!binaries.is_empty(), "no platform binaries given");
+    for name in beside {
+        ensure!(
+            Path::new(name).file_name() == Some(name.as_ref()),
+            "{name:?} is not a file name"
+        );
+    }
     let version = Version::parse(version)?;
     let mut manifest = ModuleManifest::parse(&read(&module.join(MANIFEST_FILE))?)?;
     manifest.version = version.clone();
@@ -48,10 +62,15 @@ pub fn package(module: &Path, version: &str, out: &Path, binaries: &[String]) ->
             .split_once('=')
             .with_context(|| format!("{pair:?} is not os/arch=binary"))?;
         let stage = tempfile::tempdir()?;
+        let binary = Path::new(binary);
         let executable = stage.path().join(&entrypoint);
         fs::create_dir_all(executable.parent().context("empty entrypoint")?)?;
-        fs::copy(binary, &executable).with_context(|| format!("reading {binary}"))?;
-        set_executable(&executable)?;
+        add_program(binary, &executable)?;
+        for name in beside {
+            let target = executable.with_file_name(name);
+            ensure!(target != executable, "{name:?} is the entrypoint");
+            add_program(&binary.with_file_name(name), &target)?;
+        }
         fs::write(stage.path().join(MANIFEST_FILE), &manifest)?;
         fs::write(
             stage.path().join(FIXTURE_FILE),
@@ -62,6 +81,12 @@ pub fn package(module: &Path, version: &str, out: &Path, binaries: &[String]) ->
         publish_package(&inspected, out)?;
     }
     require(out, &version, &read(&module.join(REQUIREMENTS_FILE))?)
+}
+
+/// Copy one program into the package, executable.
+fn add_program(source: &Path, target: &Path) -> Result<()> {
+    fs::copy(source, target).with_context(|| format!("reading {}", source.display()))?;
+    set_executable(target)
 }
 
 /// The one file that every command route of the manifest runs.

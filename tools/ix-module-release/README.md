@@ -1,11 +1,12 @@
 # ix-module-release
 
-Non-published release tool that ships a released CLI as an `ix` module. Quire and
-Quoin use it. `ix-authoring` of `ix-cli` writes the package, its digest and the
-index, so `ix` and the releases share one format.
+Non-published release tool that ships a released CLI as an `ix` module. Quire,
+Quoin and other Agent IX tools use it. `ix-authoring` of `ix-cli` writes the
+package, its digest and the index, so `ix` and the releases share one format.
 
 - `package` writes one package for each platform and `ix-index.json`, from the
-  files in `module/`.
+  files in `module/`. `--beside <name>` adds a program that the binary starts from
+  its own directory.
 - `propose` records the release in the source list of an `agent-plugins` checkout
   and copies its packages to `packages/` there. Keep the packages beside the
   `--index` file.

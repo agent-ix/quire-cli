@@ -37,7 +37,7 @@ fn release(module: &Path, version: &str, out: &Path) -> CatalogIndex {
         fs::write(&binary, platform).expect("write binary");
         format!("{platform}={}", binary.display())
     });
-    let index = package(module, version, out, &pairs).expect("package");
+    let index = package(module, version, out, &pairs, &[]).expect("package");
     assert_eq!(index, out.join(INDEX_FILENAME));
     CatalogIndex::read_file(&index).expect("index")
 }
@@ -119,6 +119,52 @@ fn each_package_holds_the_binary_of_its_platform() {
         let manifest = ModuleManifest::parse(&members["ix-module.toml"].1).expect("manifest");
         assert_eq!(manifest.version.to_string(), "1.2.3");
         assert_eq!(members["ix-module-test.toml"].1, cases);
+    }
+}
+
+#[trace("FR-054-AC-8")]
+#[test]
+fn a_package_holds_the_programs_beside_its_binary() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut pairs = Vec::new();
+    for platform in ["linux/x86_64", "macos/aarch64"] {
+        let built = dir.path().join(platform);
+        fs::create_dir_all(&built).expect("build directory");
+        fs::write(built.join("quire"), platform).expect("binary");
+        fs::write(built.join("launcher"), format!("launcher {platform}")).expect("launcher");
+        pairs.push(format!("{platform}={}", built.join("quire").display()));
+    }
+    let out = dir.path().join("out");
+    let packaged = |beside: &str| {
+        package(
+            Path::new(MODULE),
+            "1.2.3",
+            &out,
+            &pairs,
+            &[beside.to_owned()],
+        )
+    };
+
+    packaged("launcher").expect("package");
+    for (file, platform) in [
+        ("quire-1.2.3-linux-x86_64.tar", "linux/x86_64"),
+        ("quire-1.2.3-macos-aarch64.tar", "macos/aarch64"),
+    ] {
+        let members = members(&out.join(file));
+        let (mode, content) = &members["bin/launcher"];
+        assert_eq!(content, &format!("launcher {platform}"));
+        assert_eq!(mode & 0o111, 0o111, "{file} keeps the launcher executable");
+        assert_eq!(members["bin/quire"].1, platform);
+    }
+
+    for (beside, cause) in [
+        ("absent", "absent"),
+        ("quire", "is the entrypoint"),
+        ("../quire", "is not a file name"),
+        ("..", "is not a file name"),
+    ] {
+        let error = packaged(beside).expect_err(beside);
+        assert!(format!("{error:#}").contains(cause), "{beside}: {error:#}");
     }
 }
 

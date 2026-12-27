@@ -22,6 +22,10 @@ enum Command {
         module: PathBuf,
         #[arg(long)]
         out: PathBuf,
+        /// A program that the binary starts from its own directory. It is read
+        /// beside each binary. Repeat for more.
+        #[arg(long, value_name = "NAME")]
+        beside: Vec<String>,
         /// `os/arch=binary`, once per platform.
         #[arg(required = true)]
         binaries: Vec<String>,
@@ -43,8 +47,9 @@ fn main() -> Result<()> {
             version,
             module,
             out,
+            beside,
             binaries,
-        } => package(&module, &version, &out, &binaries).map(drop),
+        } => package(&module, &version, &out, &binaries, &beside).map(drop),
         Command::Propose { index, source_list } => propose(&source_list, &index),
     }
 }
