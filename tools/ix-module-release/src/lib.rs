@@ -10,11 +10,14 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, ensure, Context, Result};
 use ix_authoring::{publish_package, HostSurface, InspectedModule, FIXTURE_FILE};
-use ix_marketplace::{write_index, CatalogIndex, TargetPlatform, INDEX_FILENAME};
+use ix_marketplace::{
+    write_index, ArtifactDigest, CatalogIndex, PackageLocation, TargetPlatform, INDEX_FILENAME,
+};
 use ix_module::manifest::{ModuleManifest, MANIFEST_FILE};
 use ix_trace_rs::implements;
 use semver::Version;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 const REQUIREMENTS_FILE: &str = "dependencies.json";
 
@@ -97,39 +100,97 @@ fn require(out: &Path, version: &Version, requirements: &str) -> Result<PathBuf>
     Ok(path)
 }
 
-/// The `agent-plugins` source list with the releases of an index recorded under
-/// their modules. The rest of the list is kept as it is.
-#[implements("FR-054-AC-4")]
-pub fn propose(source_list: &str, index: &CatalogIndex) -> Result<String> {
-    let mut source_list: Value = serde_json::from_str(source_list).context("source list")?;
-    for entry in index.entries() {
+/// Record the releases of an index under their modules in the `agent-plugins`
+/// source list, and copy their packages beside it. The catalog index is generated
+/// there and `ix` resolves each location beside the index, so a location of the
+/// release index would name no file. The package files are read beside `index`.
+/// Nothing is written unless every package has the digest of its release.
+#[implements("FR-054-AC-4", "FR-054-AC-7")]
+pub fn propose(source_list: &Path, index: &Path) -> Result<()> {
+    let mut list: Value = serde_json::from_str(&read(source_list)?).context("source list")?;
+    let catalog = source_list.parent().context("source list path")?;
+    let release_files = index.parent().context("index path")?;
+    let mut packages = Vec::new();
+    for entry in CatalogIndex::read_file(index)?.entries() {
         let name = entry.name().as_str();
-        let published = json!({
-            "version": entry.version(),
-            "release": entry.release().context("the entry has no release")?,
-        });
-        let mut listed = 0;
-        for list in ["plugins", "modules"] {
-            let items = source_list.get_mut(list).and_then(Value::as_array_mut);
-            for item in items.into_iter().flatten() {
-                let Some(ix) = item.get_mut("ix").and_then(Value::as_object_mut) else {
-                    continue;
-                };
-                if ix.get("module").and_then(Value::as_str) == Some(name) {
-                    ix.insert("published".to_owned(), published.clone());
-                    listed += 1;
-                }
+        let version = entry.version();
+        let mut release = entry.release().context("the entry has no release")?.clone();
+        for artifact in &mut release.artifacts {
+            let location = artifact
+                .location
+                .as_ref()
+                .context("the artifact has no location")?
+                .as_str();
+            let package = release_files.join(location);
+            verify(&package, &artifact.digest)?;
+            let file = location.rsplit('/').next().unwrap_or(location);
+            let location = format!("packages/{name}/{version}/{file}");
+            let listed = catalog.join(&location);
+            if listed.try_exists()? {
+                // A published version never changes.
+                verify(&listed, &artifact.digest)?;
+            }
+            artifact.location = Some(PackageLocation::try_from(location)?);
+            packages.push((package, listed, artifact.digest.clone()));
+        }
+        record(
+            &mut list,
+            name,
+            &json!({ "version": version, "release": release }),
+        )?;
+    }
+    for (package, listed, digest) in packages {
+        if !listed.try_exists()? {
+            fs::create_dir_all(listed.parent().context("package path")?)?;
+            fs::copy(&package, &listed)
+                .with_context(|| format!("copying {}", package.display()))?;
+        }
+        verify(&listed, &digest)?;
+    }
+    let proposed = format!("{}\n", serde_json::to_string_pretty(&list)?);
+    Ok(fs::write(source_list, proposed)?)
+}
+
+/// Set `ix.published` of the one item that names the module.
+fn record(source_list: &mut Value, module: &str, published: &Value) -> Result<()> {
+    let mut listed = 0;
+    for list in ["plugins", "modules"] {
+        let items = source_list.get_mut(list).and_then(Value::as_array_mut);
+        for item in items.into_iter().flatten() {
+            let Some(ix) = item.get_mut("ix").and_then(Value::as_object_mut) else {
+                continue;
+            };
+            if ix.get("module").and_then(Value::as_str) == Some(module) {
+                ix.insert("published".to_owned(), published.clone());
+                listed += 1;
             }
         }
-        if listed != 1 {
-            bail!("the source list names the module `{name}` {listed} times, expected once");
-        }
     }
-    Ok(format!("{}\n", serde_json::to_string_pretty(&source_list)?))
+    if listed != 1 {
+        bail!("the source list names the module `{module}` {listed} times, expected once");
+    }
+    Ok(())
+}
+
+/// Check that a package file has the digest of its release.
+fn verify(package: &Path, digest: &ArtifactDigest) -> Result<()> {
+    let bytes = fs::read(package).with_context(|| format!("reading {}", package.display()))?;
+    let hex: String = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let found = format!("sha256:{hex}");
+    ensure!(
+        found == digest.as_str(),
+        "{} has the digest {found}, the release has {}",
+        package.display(),
+        digest.as_str()
+    );
+    Ok(())
 }
 
 /// Read a text file, naming it in the error.
-pub fn read(path: &Path) -> Result<String> {
+fn read(path: &Path) -> Result<String> {
     fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
 }
 

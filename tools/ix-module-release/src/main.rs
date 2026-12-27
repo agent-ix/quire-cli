@@ -2,8 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use ix_marketplace::CatalogIndex;
-use ix_module_release::{package, propose, read};
+use ix_module_release::{package, propose};
 
 #[derive(Debug, Parser)]
 #[command(about = "Package a released CLI as an ix module and propose its release")]
@@ -27,12 +26,12 @@ enum Command {
         #[arg(required = true)]
         binaries: Vec<String>,
     },
-    /// Record a release in an `agent-plugins` checkout, ready for a pull request.
+    /// Record a release and its packages in an `agent-plugins` checkout.
     Propose {
-        /// The `ix-index.json` of the release.
+        /// The `ix-index.json` of the release, with its packages beside it.
         #[arg(long)]
         index: PathBuf,
-        /// `catalog.json` of the checkout, changed in place.
+        /// `catalog.json` of the checkout, changed in place. Packages go beside it.
         #[arg(long)]
         source_list: PathBuf,
     },
@@ -46,9 +45,6 @@ fn main() -> Result<()> {
             out,
             binaries,
         } => package(&module, &version, &out, &binaries).map(drop),
-        Command::Propose { index, source_list } => {
-            let proposed = propose(&read(&source_list)?, &CatalogIndex::read_file(&index)?)?;
-            Ok(std::fs::write(source_list, proposed)?)
-        }
+        Command::Propose { index, source_list } => propose(&source_list, &index),
     }
 }

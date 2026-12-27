@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ix_marketplace::{CatalogIndex, INDEX_FILENAME};
 use ix_module::manifest::{DispatchMode, ModuleManifest};
@@ -172,15 +172,35 @@ const SOURCE_LIST: &str = r#"{
 }
 "#;
 
+/// An `agent-plugins` checkout that holds the source list.
+fn catalog(root: &Path, source_list: &str) -> PathBuf {
+    let checkout = root.join("agent-plugins");
+    fs::create_dir_all(&checkout).expect("checkout");
+    let path = checkout.join("catalog.json");
+    fs::write(&path, source_list).expect("source list");
+    path
+}
+
+/// Package a release into `out` and return its index file.
+fn release_index(out: &Path, version: &str) -> PathBuf {
+    release(Path::new(MODULE), version, out);
+    out.join(INDEX_FILENAME)
+}
+
+fn json(path: &Path) -> serde_json::Value {
+    serde_json::from_str(&fs::read_to_string(path).expect("source list")).expect("JSON")
+}
+
 #[trace("FR-054-AC-4")]
 #[test]
 fn a_proposal_records_the_release_and_keeps_the_rest_of_the_list() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let index = release(Path::new(MODULE), "1.2.3", &dir.path().join("out"));
+    let index = release_index(&dir.path().join("out"), "1.2.3");
+    let source_list = catalog(dir.path(), SOURCE_LIST);
 
-    let proposed = propose(SOURCE_LIST, &index).expect("proposal");
+    propose(&source_list, &index).expect("proposal");
 
-    let mut list: serde_json::Value = serde_json::from_str(&proposed).expect("JSON");
+    let mut list = json(&source_list);
     let ix = list["plugins"][0]["ix"].as_object_mut().expect("ix");
     let published = ix.shift_remove("published").expect("published");
     assert_eq!(published["version"], "1.2.3");
@@ -192,22 +212,92 @@ fn a_proposal_records_the_release_and_keeps_the_rest_of_the_list() {
     assert_eq!(rest, SOURCE_LIST, "nothing else changes");
 }
 
+#[trace("FR-054-AC-7")]
+#[test]
+fn a_proposal_names_packages_that_resolve_beside_the_list() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let out = dir.path().join("out");
+    let index = release_index(&out, "1.2.3");
+    let source_list = catalog(dir.path(), SOURCE_LIST);
+
+    propose(&source_list, &index).expect("proposal");
+
+    let list = json(&source_list);
+    let artifacts = &list["plugins"][0]["ix"]["published"]["release"]["artifacts"];
+    let released = CatalogIndex::read_file(&index).expect("index");
+    let released = &released.entries()[0].release().expect("release").artifacts;
+    for (number, platform) in ["linux-x86_64", "macos-aarch64"].iter().enumerate() {
+        let file = format!("quire-1.2.3-{platform}.tar");
+        let location = artifacts[number]["location"].as_str().expect("location");
+        assert_eq!(location, format!("packages/quire/1.2.3/{file}"));
+        assert_eq!(
+            artifacts[number]["digest"],
+            released[number].digest.as_str(),
+            "the release digest is kept"
+        );
+        let beside = source_list.with_file_name(location);
+        assert_eq!(
+            fs::read(beside).expect("the location resolves"),
+            fs::read(out.join(&file)).expect("package")
+        );
+    }
+    let recorded = fs::read(&source_list).expect("source list");
+    propose(&source_list, &index).expect("the same release again");
+    assert_eq!(fs::read(&source_list).expect("source list"), recorded);
+}
+
+#[trace("FR-054-AC-7")]
+#[test]
+fn a_proposal_writes_nothing_when_a_package_is_missing_or_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let out = dir.path().join("out");
+    let index = release_index(&out, "1.2.3");
+    let source_list = catalog(dir.path(), SOURCE_LIST);
+    let packages = source_list.with_file_name("packages");
+    // The second platform fails, after the first one has passed.
+    let package = out.join("quire-1.2.3-macos-aarch64.tar");
+    let released = fs::read(&package).expect("package");
+
+    fs::write(&package, "other bytes").expect("change");
+    let error = propose(&source_list, &index).expect_err("changed package");
+    assert!(error.to_string().contains("the release has"), "{error}");
+    fs::remove_file(&package).expect("remove");
+    let error = propose(&source_list, &index).expect_err("missing package");
+    assert!(error.to_string().contains("reading"), "{error}");
+    assert!(!packages.exists(), "no package is copied");
+
+    fs::write(&package, released).expect("restore");
+    let listed = packages.join("quire/1.2.3/quire-1.2.3-macos-aarch64.tar");
+    fs::create_dir_all(listed.parent().expect("parent")).expect("directory");
+    fs::write(&listed, "earlier bytes").expect("published bytes");
+    let error = propose(&source_list, &index).expect_err("other published bytes");
+    assert!(error.to_string().contains("the release has"), "{error}");
+    assert_eq!(fs::read_to_string(&listed).expect("kept"), "earlier bytes");
+
+    assert_eq!(
+        fs::read_to_string(&source_list).expect("source list"),
+        SOURCE_LIST
+    );
+}
+
 #[trace("FR-054-AC-4")]
 #[test]
 fn a_proposal_replaces_an_earlier_release() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let earlier = release(Path::new(MODULE), "1.2.3", &dir.path().join("earlier"));
-    let later = release(Path::new(MODULE), "1.3.0", &dir.path().join("later"));
-    let listed = propose(SOURCE_LIST, &earlier).expect("first proposal");
+    let earlier = release_index(&dir.path().join("earlier"), "1.2.3");
+    let later = release_index(&dir.path().join("later"), "1.3.0");
+    let source_list = catalog(dir.path(), SOURCE_LIST);
+    propose(&source_list, &earlier).expect("first proposal");
 
-    let proposed = propose(&listed, &later).expect("second proposal");
+    propose(&source_list, &later).expect("second proposal");
 
-    let list: serde_json::Value = serde_json::from_str(&proposed).expect("JSON");
-    assert_eq!(list["plugins"][0]["ix"]["published"]["version"], "1.3.0");
+    let replaced = fs::read_to_string(&source_list).expect("source list");
+    let only = catalog(&dir.path().join("fresh"), SOURCE_LIST);
+    propose(&only, &later).expect("only proposal");
     assert_eq!(
-        proposed,
-        propose(SOURCE_LIST, &later).expect("only proposal"),
-        "nothing of the earlier release stays"
+        replaced,
+        fs::read_to_string(only).expect("source list"),
+        "nothing of the earlier release stays in the list"
     );
 }
 
@@ -215,12 +305,14 @@ fn a_proposal_replaces_an_earlier_release() {
 #[test]
 fn a_proposal_needs_the_module_listed_exactly_once() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let index = release(Path::new(MODULE), "1.2.3", &dir.path().join("out"));
+    let index = release_index(&dir.path().join("out"), "1.2.3");
     let unlisted = SOURCE_LIST.replace("\"quire\"", "\"other\"");
     let twice = SOURCE_LIST.replace(r#""module": "starter""#, r#""module": "quire""#);
     for (list, count) in [(unlisted, 0), (twice, 2)] {
-        let error = propose(&list, &index).expect_err("not listed once");
+        let source_list = catalog(dir.path(), &list);
+        let error = propose(&source_list, &index).expect_err("not listed once");
         let expected = format!("`quire` {count} times");
         assert!(error.to_string().contains(&expected), "{error}");
+        assert!(!source_list.with_file_name("packages").exists());
     }
 }
