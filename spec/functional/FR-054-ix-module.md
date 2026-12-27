@@ -45,6 +45,10 @@ release, so that `ix quire <arguments>` runs that binary.
   location beside its index. `propose` SHALL therefore copy each package to
   `packages/<module>/<version>/<file>` there and record that path as the location,
   with the digest of the release.
+- `propose` removes no package. When a release replaces an earlier one, the
+  packages of the earlier version stay in `agent-plugins`, although the new index
+  does not name them, because an index generated before still does. The
+  checkout therefore grows with each release.
 - `propose` SHALL write nothing when a package is missing, when its bytes differ
   from the release digest, or when the catalog already has other bytes at its
   location.

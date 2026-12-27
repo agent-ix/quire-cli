@@ -273,6 +273,12 @@ fn a_proposal_writes_nothing_when_a_package_is_missing_or_changed() {
     let error = propose(&source_list, &index).expect_err("other published bytes");
     assert!(error.to_string().contains("the release has"), "{error}");
     assert_eq!(fs::read_to_string(&listed).expect("kept"), "earlier bytes");
+    assert!(
+        !packages
+            .join("quire/1.2.3/quire-1.2.3-linux-x86_64.tar")
+            .exists(),
+        "no package is copied"
+    );
 
     assert_eq!(
         fs::read_to_string(&source_list).expect("source list"),
