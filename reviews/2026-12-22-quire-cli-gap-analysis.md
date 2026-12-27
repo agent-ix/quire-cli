@@ -1,6 +1,6 @@
 ---
 id: SR-14575
-title: "Gap analysis of quire-cli: changes since the last certified baseline"
+title: "Gap analysis of quire-cli: changes since 258d82af"
 type: SpecReview
 analysis: gap-analysis
 date: 2026-12-22
