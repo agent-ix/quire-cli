@@ -481,6 +481,9 @@ struct ExecutionResult {
     protocol: String,
     process: Option<Process>,
     state: State,
+    /// From the executor's own stderr, outside the JSON wire result.
+    #[serde(skip)]
+    containment_detail: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -567,13 +570,16 @@ fn execute(executor: &Tool, request: &Value) -> anyhow::Result<ExecutionResult> 
 
     match output.status.code() {
         Some(0) => {
-            let result: ExecutionResult = serde_json::from_slice(&output.stdout)
+            let mut result: ExecutionResult = serde_json::from_slice(&output.stdout)
                 .map_err(|error| executor_error(format!("unreadable result line: {error}")))?;
             if result.protocol != RESULT_PROTOCOL {
                 return Err(executor_error(format!(
                     "unexpected result protocol '{}'",
                     result.protocol
                 )));
+            }
+            if matches!(result.state, State::ContainmentFailure) {
+                result.containment_detail = containment_detail(&output.stderr);
             }
             Ok(result)
         }
@@ -604,9 +610,9 @@ fn converter_failure(message: String) -> anyhow::Error {
 
 /// A bounded, single-line native executor diagnostic, when it has the fixed
 /// prefix. Other stderr is never copied into the export diagnostic.
-fn containment_detail(result: &ExecutionResult) -> Option<String> {
-    let bytes = &result.process.as_ref()?.stderr.bytes;
-    let text = String::from_utf8_lossy(bytes);
+#[implements("FR-033-AC-8")]
+fn containment_detail(stderr: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(stderr);
     let line = text.lines().next()?.strip_prefix("producer-execute: ")?;
     let safe: String = line
         .chars()
@@ -623,7 +629,7 @@ fn containment_message(linux: bool, result: &ExecutionResult) -> String {
     } else {
         "engineering-assurance could not establish bounded converter containment on this host; a compatible engineering-assurance may be required"
     };
-    match containment_detail(result) {
+    match &result.containment_detail {
         Some(detail) => format!("{context}; producer-execute: {detail}"),
         None => context.to_string(),
     }
@@ -676,20 +682,18 @@ mod tests {
     #[test]
     #[trace("FR-033-AC-8")]
     fn containment_failure_uses_only_the_fixed_bounded_executor_diagnostic() {
-        let result = ExecutionResult {
-            protocol: RESULT_PROTOCOL.to_string(),
-            process: Some(Process {
-                terminal_status: None,
-                stderr: Stream {
-                    bytes: b"producer-execute: macOS kernel no-child launcher is unavailable\nsecret detail".to_vec(),
-                },
-            }),
-            state: State::ContainmentFailure,
-        };
-        let message = containment_message(false, &result);
-        assert!(message.contains("macOS kernel no-child launcher is unavailable"));
-        assert!(!message.contains("secret detail"));
-        assert!(message.contains("bounded converter containment"));
+        let detail = format!(
+            "producer-execute: first\t{}\nsecret detail",
+            "x".repeat(300)
+        );
+        let bounded = containment_detail(detail.as_bytes()).expect("prefixed diagnostic");
+        assert!(bounded.starts_with("first "));
+        assert_eq!(bounded.chars().count(), 256);
+        assert!(!bounded.contains("secret detail"));
+        assert_eq!(
+            containment_detail(b"ignored\nproducer-execute: later"),
+            None
+        );
     }
 
     #[test]
@@ -704,6 +708,7 @@ mod tests {
             protocol: RESULT_PROTOCOL.to_string(),
             process: None,
             state: State::ContainmentFailure,
+            containment_detail: None,
         };
         let error = interpret(&tool, Path::new("/r"), &result, false).expect_err("failure");
         assert!(format!("{error:#}").contains("bounded converter containment"));

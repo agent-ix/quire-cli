@@ -159,6 +159,7 @@ struct VerifiedBinding {
     record_digest: Option<String>,
 }
 
+#[implements("FR-038-AC-22")]
 fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
     let bytes = read_bounded("--verify-approval", path)?;
     let request: VerifyRequest = serde_json::from_slice(&bytes).map_err(|error| {
@@ -216,7 +217,7 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
         ));
     }
     drop(stdin);
-    let mut stdout = child.stdout.take().ok_or_else(|| {
+    let stdout = child.stdout.take().ok_or_else(|| {
         invalid_error!(
             "--verify-approval '{}': verifier stdout unavailable",
             path.display()
@@ -285,16 +286,23 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
             path.display()
         );
     }
-    for (member, expected) in [
-        ("tag", request.tag.as_str()),
-        ("record_id", request.record_id.as_str()),
-        ("record_digest", request.record_digest.as_str()),
+    for (member, actual, expected) in [
+        (
+            "tag",
+            response.tag.as_deref().map(bare_tag),
+            bare_tag(&request.tag),
+        ),
+        (
+            "record_id",
+            response.record_id.as_deref(),
+            request.record_id.as_str(),
+        ),
+        (
+            "record_digest",
+            response.record_digest.as_deref(),
+            request.record_digest.as_str(),
+        ),
     ] {
-        let actual = match member {
-            "tag" => response.tag.as_deref(),
-            "record_id" => response.record_id.as_deref(),
-            _ => response.record_digest.as_deref(),
-        };
         if actual != Some(expected) {
             invalid_request!(
                 "--verify-approval '{}': verifier result '{member}' does not match the request",
@@ -324,6 +332,10 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
     let cells = StandaloneCells::read(&verdict, path)?;
     let digest = format!("sha256:{:x}", Sha256::digest(result_bytes));
     Ok(cells.row("valid".to_string(), &digest))
+}
+
+fn bare_tag(tag: &str) -> &str {
+    tag.strip_prefix("refs/tags/").unwrap_or(tag)
 }
 
 /// Validates a release result before any converter starts (FR-040).

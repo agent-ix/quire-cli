@@ -408,11 +408,6 @@ fn export_markdown(ctx: &Ctx, args: &Args, text: &str) -> anyhow::Result<()> {
         .as_deref()
         .map(|path| custom::load(path, args.to))
         .transpose()?;
-    let approval = approval::load(
-        &args.approval,
-        &args.verify_approval,
-        args.engineering_assurance.as_deref(),
-    )?;
     let mut source = identity::resolve(
         &args.input[0],
         text,
@@ -443,6 +438,11 @@ fn export_markdown(ctx: &Ctx, args: &Args, text: &str) -> anyhow::Result<()> {
         validate::Source::Committed(&source.committed),
     )?;
 
+    let approval = approval::load(
+        &args.approval,
+        &args.verify_approval,
+        args.engineering_assurance.as_deref(),
+    )?;
     let diagrams = mermaid_blocks(&args.input[0], &source.committed);
     let converters = producer::Converters::resolve(args, !diagrams.is_empty())?;
     let identity = &source.identity;
