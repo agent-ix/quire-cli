@@ -18,6 +18,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
   input and failed verification are refused before a converter runs. (minor)
 - Converter containment failures identify the failed host capability when the
   executor supplies its bounded diagnostic. (patch)
+- On Windows, export finds default tools on PATH when their filenames end in
+  `.exe`, avoiding a tool-not-found failure. (patch)
 
 ### Quire engine and module packaging
 
