@@ -98,8 +98,10 @@ images ([FR-042](./FR-042-export-mermaid-diagrams.md)); it converts no document.
   result line. The explicit `--verify-approval` option in FR-038 may also
   launch `engineering-assurance approval-verify --request -` before conversion.
   It SHALL NOT call a converter or a shell directly.
-- If the result state is `containment_failure` on a host other than Linux, the
-  export fails as [FR-033](./FR-033-export-errors.md) defines.
+- A `containment_failure` result fails closed on every host as
+  [FR-033](./FR-033-export-errors.md) defines. A compatible executor may add
+  one fixed `producer-execute: <detail>` stderr line; Quire uses only its first
+  prefixed line, bounded and control-sanitised, for the diagnostic.
 - The command SHALL NOT embed a converter, add a converter crate dependency or
   fall back to a second converter when the first is absent.
 

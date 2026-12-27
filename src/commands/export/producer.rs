@@ -602,13 +602,30 @@ fn converter_failure(message: String) -> anyhow::Error {
     failure::classified(Outcome::Internal, anyhow::anyhow!(message))
 }
 
-/// The FR-033 message for `containment_failure`. The result carries no reason
-/// member, so the message names the state only.
-fn containment_message(linux: bool) -> &'static str {
-    if linux {
+/// A bounded, single-line native executor diagnostic, when it has the fixed
+/// prefix. Other stderr is never copied into the export diagnostic.
+fn containment_detail(result: &ExecutionResult) -> Option<String> {
+    let bytes = &result.process.as_ref()?.stderr.bytes;
+    let text = String::from_utf8_lossy(bytes);
+    let line = text.lines().next()?.strip_prefix("producer-execute: ")?;
+    let safe: String = line
+        .chars()
+        .take(256)
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    (!safe.trim().is_empty()).then(|| safe.trim().to_string())
+}
+
+/// The FR-033 message for `containment_failure`.
+fn containment_message(linux: bool, result: &ExecutionResult) -> String {
+    let context = if linux {
         "containment_failure: producer-execute could not contain the converter"
     } else {
-        "export is unsupported on this host because producer-execute containment requires Linux"
+        "engineering-assurance could not establish bounded converter containment on this host; a compatible engineering-assurance may be required"
+    };
+    match containment_detail(result) {
+        Some(detail) => format!("{context}; producer-execute: {detail}"),
+        None => context.to_string(),
     }
 }
 
@@ -627,7 +644,7 @@ fn interpret(
             tool.path.display(),
             tool.name
         ))),
-        State::ContainmentFailure => Err(converter_failure(containment_message(linux).to_string())),
+        State::ContainmentFailure => Err(converter_failure(containment_message(linux, result))),
         state => {
             let mut message = format!("{} did not complete: {}", tool.name, state.name());
             if matches!(state, State::Refused { .. }) {
@@ -658,10 +675,21 @@ mod tests {
 
     #[test]
     #[trace("FR-033-AC-8")]
-    fn containment_failure_message_depends_on_the_host() {
-        assert!(containment_message(false).contains("unsupported on this host"));
-        assert!(containment_message(true).contains("containment_failure"));
-        assert!(!containment_message(true).contains("unsupported"));
+    fn containment_failure_uses_only_the_fixed_bounded_executor_diagnostic() {
+        let result = ExecutionResult {
+            protocol: RESULT_PROTOCOL.to_string(),
+            process: Some(Process {
+                terminal_status: None,
+                stderr: Stream {
+                    bytes: b"producer-execute: macOS kernel no-child launcher is unavailable\nsecret detail".to_vec(),
+                },
+            }),
+            state: State::ContainmentFailure,
+        };
+        let message = containment_message(false, &result);
+        assert!(message.contains("macOS kernel no-child launcher is unavailable"));
+        assert!(!message.contains("secret detail"));
+        assert!(message.contains("bounded converter containment"));
     }
 
     #[test]
@@ -678,6 +706,6 @@ mod tests {
             state: State::ContainmentFailure,
         };
         let error = interpret(&tool, Path::new("/r"), &result, false).expect_err("failure");
-        assert!(format!("{error:#}").contains("unsupported on this host"));
+        assert!(format!("{error:#}").contains("bounded converter containment"));
     }
 }
