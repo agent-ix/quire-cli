@@ -26,6 +26,8 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - Uses Quire engine 0.74.0 from its release tag. The engine adds the versioned
   Filament schema bundle and improves diagnostics on malformed tables and
   incomplete evidence. (minor)
+- `quire coverage --strict` fails when an obligation table has a malformed
+  row boundary and an adjacent record would otherwise escape checking. (minor)
 - The `ix` release includes an Intel Mac package. The module packaging tool
   supports helper programs beside the main binary, accepts packages up to 512
   MiB, and records release asset names that resolve in the catalog. (minor)
