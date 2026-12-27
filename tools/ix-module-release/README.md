@@ -6,7 +6,9 @@ index, so `ix` and the releases share one format.
 
 - `package` writes one package for each platform and `ix-index.json`, from the
   files in `module/`.
-- `propose` records the release in the source list of an `agent-plugins` checkout.
+- `propose` records the release in the source list of an `agent-plugins` checkout
+  and copies its packages to `packages/` there. Keep the packages beside the
+  `--index` file.
 
 It has its own workspace and lock, because `ix-authoring` links an HTTP client that
 must never enter the dependency graph of `quire`

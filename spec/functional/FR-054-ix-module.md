@@ -39,8 +39,19 @@ release, so that `ix quire <arguments>` runs that binary.
   quire without the module files. The run shows the failed step.
 - The `propose` command SHALL record the release in the source list of an
   `agent-plugins` checkout, as the `ix.published` member of the one item that names
-  the module, and change nothing else. The release owner opens the pull request
-  from that checkout. The command takes the index of any module.
+  the module, and change nothing else in the list. The release owner opens the pull
+  request from that checkout. The command takes the index of any module.
+- The catalog index is generated beside the source list, and `ix` resolves a
+  location beside its index. `propose` SHALL therefore copy each package to
+  `packages/<module>/<version>/<file>` there and record that path as the location,
+  with the digest of the release.
+- `propose` removes no package. When a release replaces an earlier one, the
+  packages of the earlier version stay in `agent-plugins`, although the new index
+  does not name them, because an index generated before still does. The
+  checkout therefore grows with each release.
+- `propose` SHALL write nothing when a package is missing, when its bytes differ
+  from the release digest, or when the catalog already has other bytes at its
+  location.
 - The tool SHALL stay outside the quire-cli workspace, with its own lock, because
   the packager links an HTTP client that [NFR-004](../non-functional/NFR-004-no-network.md)
   keeps out of quire.
@@ -59,6 +70,7 @@ release, so that `ix quire <arguments>` runs that binary.
 | FR-054-AC-4 | `propose` writes the version and release under the item of the module, replaces an earlier release, keeps every other member and its order, and refuses a module that the list does not name exactly once. | Test |
 | FR-054-AC-5 | The release workflow runs `package` with the release version for exactly the platforms of the manifest, each with the released binary of its target, before the release files are checksummed. When it fails, the release goes on without any module file. | Test |
 | FR-054-AC-6 | On the command test cases of Quire, `ix quire <arguments>` and `quire <arguments>` give the same output, streams and exit code, except for a help flag before any subcommand, which shows the module's help, and `update` (FR-054-AC-3). | Demonstration |
+| FR-054-AC-7 | Each location that `propose` records resolves beside the source list to a copy of the package with the release digest. A missing or changed package, or other bytes already at a location, fails and writes nothing. | Test |
 
 ## Dependencies
 
