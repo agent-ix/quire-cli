@@ -13,7 +13,7 @@ use ix_authoring::{publish_package, HostSurface, InspectedModule, FIXTURE_FILE};
 use ix_marketplace::{
     write_index, ArtifactDigest, CatalogIndex, PackageLocation, TargetPlatform, INDEX_FILENAME,
 };
-use ix_module::manifest::{ModuleManifest, MANIFEST_FILE};
+use ix_module::manifest::{ModuleId, ModuleManifest, MANIFEST_FILE};
 use ix_trace_rs::implements;
 use semver::Version;
 use serde_json::{json, Value};
@@ -21,14 +21,17 @@ use sha2::{Digest, Sha256};
 
 const REQUIREMENTS_FILE: &str = "dependencies.json";
 
-/// The host of the static checks: the lowest one that the manifest admits.
-fn lowest_host() -> HostSurface {
-    HostSurface {
+/// The host of the static checks: the lowest one that the manifest admits. It
+/// lets one module claim the reserved root `flow`, as `ix` does.
+#[implements("FR-054-AC-9")]
+fn lowest_host() -> Result<HostSurface> {
+    let flow = ModuleId::try_new("agent-ix", "flow")?;
+    Ok(HostSurface {
         version: Version::new(0, 1, 0),
         protocols: Vec::new(),
         reserved_roots: BTreeSet::new(),
-        reserved_routes: BTreeMap::new(),
-    }
+        reserved_routes: BTreeMap::from([(vec!["flow".to_owned()], flow)]),
+    })
 }
 
 /// Package each `os/arch=binary` pair into `out` and list the packages, with the
@@ -77,7 +80,7 @@ pub fn package(
             read(&module.join(FIXTURE_FILE))?,
         )?;
         let platform = TargetPlatform::try_new(platform)?;
-        let inspected = InspectedModule::open(stage.path(), &platform, &lowest_host())?;
+        let inspected = InspectedModule::open(stage.path(), &platform, &lowest_host()?)?;
         publish_package(&inspected, out)?;
     }
     require(out, &version, &read(&module.join(REQUIREMENTS_FILE))?)

@@ -52,6 +52,8 @@ jobs:
           - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             musl: true
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
           - target: aarch64-apple-darwin
             os: macos-15
           - target: x86_64-pc-windows-msvc
@@ -265,6 +267,7 @@ jobs:
             --version "$VERSION" --out ix-module \
             linux/x86_64=artifacts/x86_64-unknown-linux-musl/quire \
             linux/aarch64=artifacts/aarch64-unknown-linux-musl/quire \
+            macos/x86_64=artifacts/x86_64-apple-darwin/quire \
             macos/aarch64=artifacts/aarch64-apple-darwin/quire
           mkdir -p release
           mv ix-module/* release/

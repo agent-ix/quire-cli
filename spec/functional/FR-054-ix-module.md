@@ -25,8 +25,8 @@ release, so that `ix quire <arguments>` runs that binary.
   route, so that `ix` passes every argument, stream and the exit code through.
   Two commands differ. `ix quire --help` shows the module's help, which is the rule of
   the host, and `ix quire update` names `ix update`.
-- The platforms are `linux/x86_64`, `linux/aarch64` and `macos/aarch64`. The lowest
-  host is `ix` 0.1.0, the first version of the Rust host.
+- The platforms are `linux/x86_64`, `linux/aarch64`, `macos/x86_64` and
+  `macos/aarch64`. The lowest host is `ix` 0.1.0, the first version of the Rust host.
 - `tools/ix-module-release` SHALL write each package and its `ix-index.json` with
   the packager of ix-cli ([ix-cli FR-138](ix://agent-ix/ix-cli/FR-138)), so that one
   package format and one digest exist.
@@ -37,6 +37,11 @@ release, so that `ix quire <arguments>` runs that binary.
   directory, such as a helper launcher. It is read beside the binary of each
   platform and packaged beside the entrypoint, executable. A missing program or a
   value that is not a file name fails. Quire has none.
+- `ix` reserves the `flow` root and lets only `agent-ix/flow` claim it.
+- `package` SHALL accept the `flow` root from `agent-ix/flow` alone.
+- `package` SHALL refuse any other root in the reserved list of the pinned ix-module
+  contract. The host has more assignments, such as `quire` to `agent-ix/quire`, and
+  checks them at installation. `package` does not check those.
 - The index SHALL carry the requirements of `module/dependencies.json`. Quire runs
   no other module, so it has no requirement.
 - When packaging the module fails, the release workflow SHALL publish the release of
@@ -76,6 +81,7 @@ release, so that `ix quire <arguments>` runs that binary.
 | FR-054-AC-6 | On the command test cases of Quire, `ix quire <arguments>` and `quire <arguments>` give the same output, streams and exit code, except for a help flag before any subcommand, which shows the module's help, and `update` (FR-054-AC-3). | Demonstration |
 | FR-054-AC-7 | Each location that `propose` records resolves beside the source list to a copy of the package with the release digest. A missing or changed package, or other bytes already at a location, fails and writes nothing. | Test |
 | FR-054-AC-8 | With `--beside`, each package also holds the named program of its platform, executable, beside the entrypoint. A program missing beside a binary, the entrypoint's own name and a name with a directory are refused. | Test |
+| FR-054-AC-9 | `package` accepts the `flow` root from `agent-ix/flow`. It refuses that root from another module, and another root of the ix-module reserved list from `agent-ix/flow`. | Test |
 
 ## Dependencies
 

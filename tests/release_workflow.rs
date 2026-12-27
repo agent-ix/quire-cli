@@ -302,6 +302,7 @@ fn release_packages_the_ix_module_from_the_released_binaries() {
         let target = match platform.as_str() {
             "linux/x86_64" => "x86_64-unknown-linux-musl",
             "linux/aarch64" => "aarch64-unknown-linux-musl",
+            "macos/x86_64" => "x86_64-apple-darwin",
             "macos/aarch64" => "aarch64-apple-darwin",
             other => panic!("no release target for {other}"),
         };
