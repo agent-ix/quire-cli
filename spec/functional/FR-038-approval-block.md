@@ -34,12 +34,25 @@ approval block (`in/approval.md`, [FR-035](./FR-035-default-export-template.md))
 with one entry per file. The export verifies no signature, decides no approval and
 reads no repository for it: the block is a presentation of verdicts computed
 elsewhere, in the stance of [FR-031](./FR-031-export-subcommand.md) for
-reports. Because the export does not verify, it presents every entry, whatever its
-status, as an unverified claim and never as a verified approval. No signature
-image, typed name or field a person fills in is produced.
+reports. Saved entries are unverified claims. No signature image, typed name or
+field a person fills in is produced.
+
+The command SHALL also accept repeatable `--verify-approval <PATH>` requests of
+`engineering-assurance approval-verify-request/v1`. For each request it invokes
+the selected native Engineering Assurance executable with `approval-verify
+--request -`, then validates the result. Only a result with the approval result
+protocol, `status` `approved`, `signature.status` `signed_valid`, exact `tag`,
+`record_id` and `record_digest` echoes, and `binding.record_id` and
+`binding.record_digest` both `match` is presented as `valid`. The caller supplies
+a request, never a verdict. Invalid,
+failed or mismatched verification is refused before a converter starts and
+leaves the output absent or unchanged. Saved `--approval` entries remain
+unverified. When both options are supplied, saved `--approval` entries appear
+first in their given order, followed by verified entries in their given order.
 
 ```text
 quire export <INPUT>... --to pdf|docx --output <PATH> [--approval <PATH>]...
+    [--verify-approval <REQUEST.json>]...
 ```
 
 ## Entry content
@@ -141,10 +154,11 @@ reason (EA FR-047) and once in the `nested:` segment, which also carries the nes
   compute the digest in process without starting a process.
 - Under the level-1 heading `Approval` and before the table, the command SHALL
   write, as fixed text and for every export that has an approval block, the
-  statement: `The verdicts below were computed elsewhere and are not re-verified by
-  this export. An approval covers the record named in its Record column, not this
-  document.` The command SHALL NOT compare any digest of the document with a record
-  digest, and the statement is unchanged by the verdicts supplied.
+  statement: `Saved verdicts below are unverified claims. Entries marked valid were
+  verified by Engineering Assurance against the named record and digest; they do
+  not approve this exported document.` The command SHALL NOT compare any digest of
+  the document with a record digest, and the statement is unchanged by the
+  verdicts supplied.
 - The command SHALL replace each line break, control character and Unicode
   bidirectional control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to
   U+2069) in a verdict value by a space, a Meaning value before it is written as a
@@ -177,6 +191,24 @@ reason (EA FR-047) and once in the `nested:` segment, which also carries the nes
 - The block states what the verdict file said when it was supplied. The command
   does not re-verify and does not state that the verdict is true, current or
   that it covers this document.
+- A `--verify-approval` request is a JSON object of protocol
+  `engineering-assurance.approval-verify-request/v1`, with non-empty string
+  `repository`, `tag`, `record_id`, `record_digest` and `allowed_signers`
+  members and an absolute `repository` path. Other request members are
+  preserved for the native verifier to validate. It is at most 16 MiB and is
+  passed unchanged to the selected executable's
+  `approval-verify --request -` standard input.
+- The command SHALL require a result of protocol
+  `engineering-assurance.approval-verify-result/v1`, `status` `approved`, a
+  signature object with `status` `signed_valid`, exact equality of the result's
+  `tag`, `record_id` and `record_digest` to the request, and `match` in both
+  record binding fields. Result protocol, status and binding failures are
+  refused before conversion. It SHALL render a successful live verification as
+  `valid`, with its signer, meaning, signing time and record from the native
+  result. `valid` means the named record and digest were approved; it does not
+  mean the exported document was approved.
+- For a live verified entry, the Verdict file cell's SHA-256 is computed from
+  the raw JSON bytes returned by the native verifier, not the request file.
 
 ## Acceptance Criteria
 
@@ -197,12 +229,13 @@ reason (EA FR-047) and once in the `nested:` segment, which also carries the nes
 | FR-038-AC-13 | The `in/approval.md` of an export of a standalone approval-verify fixture A alone, of A with a release result R before it and of A with R after it holds the row of A, Verdict file cell included, byte-identical in all three; the exports with R hold exactly one more row than the export without it, the row of R; and the row of A carries the values FR-038-AC-1 specifies. | Test |
 | FR-038-AC-14 | Each of these exits 3 naming the file, with no converter started: a release result with `status` `unknown`; a release result with no `status`; a `released` result without `approval`; a `released` result whose nested status is `wrong_record`; a `released` result with `reasons` `["x"]`; a `not_released` result without `reasons`, one with `reasons` `[1]` and one with `reasons` `"x"`; a release result whose `approval` is a string; a release result whose `approval` has another `protocol`. | Test |
 | FR-038-AC-15 | A `not_released` release result whose reason holds `*x* \`#pagebreak()\`{=typst}` and a pipe, and whose nested non-approved verdict has a meaning and a `reason` holding the same, shows each as literal text in PDF and DOCX, adds no table row and applies no emphasis. | Test |
-| FR-038-AC-16 | The export of a release result, run with stub `gpg` and `ssh-keygen` executables and a stub `engineering-assurance` first on `PATH` that record each call, never invokes `gpg`, `ssh-keygen` or any `engineering-assurance` subcommand other than `producer-execute` as [FR-032](./FR-032-export-converter-execution.md) requires it, starts no other process for the approval block or the Verdict file digest, and names no `--approval` file or tag in any call. | Test |
+| FR-038-AC-16 | The export of a release result without `--verify-approval`, run with stub `gpg` and `ssh-keygen` executables and a stub `engineering-assurance` first on `PATH` that record each call, never invokes `gpg`, `ssh-keygen` or any `engineering-assurance` subcommand other than `producer-execute` as [FR-032](./FR-032-export-converter-execution.md) requires it, starts no other process for the approval block or the Verdict file digest, and names no `--approval` file or tag in any call. | Test |
 | FR-038-AC-17 | A static `not_released` result with reasons `decision_owner_mismatch` and a nested `approved` approval (approver `Ada Example`, `signed_at` `2026-01-02T03:04:05Z`, meaning `reviewed and approved`, record fields present) has the Verdict cell exactly `unverified claim: not_released; reasons: ["decision_owner_mismatch"]`, Person, Signed at and Record `not available`, the Meaning `claimed: ` followed by the meaning, and neither `Ada Example` nor `2026-01-02 03:04:05 UTC` anywhere in the block. | Test |
 | FR-038-AC-18 | An export with two `--approval` arguments, a standalone verdict and a release result, lists the two entries in command-line order, whichever argument comes first. | Test |
 | FR-038-AC-19 | A fabricated verdict file whose `status` is `approved` and whose approver, record, signature and meaning are invented, with no real signed tag behind it, exports with the Verdict cell exactly `unverified claim: approved`; no Verdict cell in the table equals a bare status token. The same holds for a `released` release result with a nested `approved` approval. | Test |
 | FR-038-AC-20 | The Verdict file cell of an entry equals `sha256:` followed by the SHA-256 of the verdict file's bytes, as a test computes it independently over the file, followed, when the verdict holds a `tag_object_id`, by a single space and `tag object: ` and that id; a verdict without `tag_object_id` has the digest alone. For a `not_released` result whose nested approval is `approved` the cell holds the digest alone. | Test |
 | FR-038-AC-21 | The text under the `Approval` heading, before the table, is exactly the statement of this requirement and contains no digest, byte-identical for an export with one `approved` verdict, one `wrong_record` verdict and one release result, and appears once for an export with several entries. | Test |
+| FR-038-AC-22 | A request of protocol `engineering-assurance.approval-verify-request/v1` is sent to the selected executable as `approval-verify --request -`; a matching approved result with matching record bindings and `signature.status` `signed_valid` is shown as `valid`, while malformed requests, failed or malformed results, and mismatched tag, record id or digest are refused before any converter starts and leave a pre-existing output unchanged. A saved `--approval` input still shows `unverified claim: approved`; with both options the saved entries precede live verified entries, preserving order within each option. | Test |
 
 ## Dependencies
 

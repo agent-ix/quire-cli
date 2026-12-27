@@ -26,7 +26,11 @@ pub(super) fn run(ctx: &Ctx, args: &Args) -> anyhow::Result<()> {
         .as_deref()
         .map(|path| custom::load(path, args.to))
         .transpose()?;
-    let approval = approval::load(&args.approval)?;
+    let approval = approval::load(
+        &args.approval,
+        &args.verify_approval,
+        args.engineering_assurance.as_deref(),
+    )?;
     let sources = resolve_sources(ctx, args)?;
     let first = &sources[0];
     let identity = Identity {

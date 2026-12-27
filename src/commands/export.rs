@@ -103,6 +103,11 @@ pub struct Args {
     #[arg(long, value_name = "PATH")]
     pub approval: Vec<PathBuf>,
 
+    /// A request to verify an approval with the selected Engineering Assurance
+    /// executable. Repeatable; refused for a JSON input.
+    #[arg(long, value_name = "PATH")]
+    pub verify_approval: Vec<PathBuf>,
+
     /// Title of a bundle of several inputs; required for a bundle, refused for
     /// one input.
     #[arg(long, value_name = "TEXT")]
@@ -321,6 +326,9 @@ fn check_flags(args: &Args, class: InputClass) -> anyhow::Result<()> {
         InputClass::Json if !args.approval.is_empty() => {
             invalid_request!("--approval is refused for a JSON input");
         }
+        InputClass::Json if !args.verify_approval.is_empty() => {
+            invalid_request!("--verify-approval is refused for a JSON input");
+        }
         _ => Ok(()),
     }
 }
@@ -400,7 +408,11 @@ fn export_markdown(ctx: &Ctx, args: &Args, text: &str) -> anyhow::Result<()> {
         .as_deref()
         .map(|path| custom::load(path, args.to))
         .transpose()?;
-    let approval = approval::load(&args.approval)?;
+    let approval = approval::load(
+        &args.approval,
+        &args.verify_approval,
+        args.engineering_assurance.as_deref(),
+    )?;
     let mut source = identity::resolve(
         &args.input[0],
         text,
