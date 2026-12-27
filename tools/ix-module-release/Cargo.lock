@@ -485,7 +485,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "ix-authoring"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/ix-cli?rev=3f261120d267fc713dbc4c1fcf9867d043b939d5#3f261120d267fc713dbc4c1fcf9867d043b939d5"
+source = "git+https://github.com/agent-ix/ix-cli?rev=8b4d0e50ab831313586e862d1eb6ebfad6667d3e#8b4d0e50ab831313586e862d1eb6ebfad6667d3e"
 dependencies = [
  "ix-marketplace",
  "ix-module",
@@ -501,12 +501,12 @@ dependencies = [
 [[package]]
 name = "ix-lifecycle"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/ix-cli?rev=3f261120d267fc713dbc4c1fcf9867d043b939d5#3f261120d267fc713dbc4c1fcf9867d043b939d5"
+source = "git+https://github.com/agent-ix/ix-cli?rev=8b4d0e50ab831313586e862d1eb6ebfad6667d3e#8b4d0e50ab831313586e862d1eb6ebfad6667d3e"
 
 [[package]]
 name = "ix-marketplace"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/ix-cli?rev=3f261120d267fc713dbc4c1fcf9867d043b939d5#3f261120d267fc713dbc4c1fcf9867d043b939d5"
+source = "git+https://github.com/agent-ix/ix-cli?rev=8b4d0e50ab831313586e862d1eb6ebfad6667d3e#8b4d0e50ab831313586e862d1eb6ebfad6667d3e"
 dependencies = [
  "hex",
  "ix-lifecycle",

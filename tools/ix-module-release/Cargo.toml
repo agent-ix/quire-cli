@@ -14,8 +14,8 @@ license = "AGPL-3.0-or-later"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-ix-authoring = { git = "https://github.com/agent-ix/ix-cli", rev = "3f261120d267fc713dbc4c1fcf9867d043b939d5" }
-ix-marketplace = { git = "https://github.com/agent-ix/ix-cli", rev = "3f261120d267fc713dbc4c1fcf9867d043b939d5" }
+ix-authoring = { git = "https://github.com/agent-ix/ix-cli", rev = "8b4d0e50ab831313586e862d1eb6ebfad6667d3e" }
+ix-marketplace = { git = "https://github.com/agent-ix/ix-cli", rev = "8b4d0e50ab831313586e862d1eb6ebfad6667d3e" }
 # The revision that ix-authoring uses, so that both read one manifest type.
 ix-module = { git = "https://github.com/agent-ix/ix-module", tag = "v0.1.1" }
 ix-trace-rs = { version = "=0.1.3", git = "https://github.com/agent-ix/ix-trace-rs", tag = "v0.1.3" }
