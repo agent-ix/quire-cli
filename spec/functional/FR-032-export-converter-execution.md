@@ -41,7 +41,10 @@ images ([FR-042](./FR-042-export-mermaid-diagrams.md)); it converts no document.
   Typst is chosen over a LaTeX engine because it is one self-contained
   executable, where a LaTeX distribution is many packages.
 - Pandoc and Typst are installed by the user and found on PATH or through the
-  flags of [FR-031](./FR-031-export-subcommand.md). No converter binary,
+  flags of [FR-031](./FR-031-export-subcommand.md). On Windows, PATH lookup
+  checks each directory for the tool's `.exe` name before its bare name.
+  The same lookup applies to Engineering Assurance and mmdr. An explicit
+  flag names the exact file. No converter binary,
   template file or reference document is added to this repository or its package;
   the default template is generated at export time
   ([FR-035](./FR-035-default-export-template.md)) and an organisation template is
@@ -93,11 +96,16 @@ images ([FR-042](./FR-042-export-mermaid-diagrams.md)); it converts no document.
 
 ### B. Execution path
 
-- `quire` SHALL launch only `engineering-assurance producer-execute`, with the
-  request on stdin (`--request -`), and read its single result line. It SHALL
-  NOT call a converter, a shell or any other executable.
-- If the result state is `containment_failure` on a host other than Linux, the
-  export fails as [FR-033](./FR-033-export-errors.md) defines.
+- `quire` SHALL launch `engineering-assurance producer-execute` for converter
+  requests, with the request on stdin (`--request -`), and read its single
+  result line. The explicit `--verify-approval` option in FR-038 may also
+  launch `engineering-assurance approval-verify --request -` before conversion.
+  It SHALL NOT call a converter or a shell directly.
+- A `containment_failure` result fails closed on every host as
+  [FR-033](./FR-033-export-errors.md) defines. A compatible executor may add
+  one fixed `producer-execute: <detail>` line to its own stderr. Quire uses it
+  only if it is the first line, bounded and control-sanitised. The converter's
+  stderr inside the JSON result does not supply this diagnostic.
 - The command SHALL NOT embed a converter, add a converter crate dependency or
   fall back to a second converter when the first is absent.
 
@@ -105,14 +113,15 @@ images ([FR-042](./FR-042-export-mermaid-diagrams.md)); it converts no document.
 
 | ID | Criteria | Verification |
 | --- | --- | --- |
-| FR-032-AC-1 | With fixture executables standing in for pandoc and typst, `--to docx` produces exactly one producer-execute request, and `--to pdf` produces a pandoc request followed by a typst request; no other process is started by `quire` and no version probe is made. | Test |
+| FR-032-AC-1 | With fixture executables standing in for pandoc and typst and no `--verify-approval` input, `--to docx` produces exactly one producer-execute request, and `--to pdf` produces a pandoc request followed by a typst request; no other process is started by `quire` and no version probe is made. | Test |
 | FR-032-AC-2 | Every request used by the tests validates against the schema published by `engineering-assurance producer-execute --schema request`, names a canonical `producer.executable`, and equals the field table above. A converter reached through a symbolic link is passed as its resolved target, and a link to a non-file is reported as a missing converter. | Test |
 | FR-032-AC-3 | The pandoc request carries `--sandbox`, `--standalone`, `--from markdown-yaml_metadata_block`, `--metadata-file in/metadata.yaml`, `--preserve-tabs` (Markdown input), one template argument under `in/`, one `--output` under `out/` (DOCX) or `typ/` (PDF) and the input files `in/front.md` and `in/document.md` (plus `in/approval.md` with approvals); the typst request carries exactly `compile`, one input `typ/document.typ` and one output `out/document.pdf`. | Inspection |
 | FR-032-AC-4 | When the pandoc request does not complete, no typst request is made. | Test |
-| FR-032-AC-5 | During a run, the only child process `quire` itself starts is `engineering-assurance`. | Test |
+| FR-032-AC-5 | During a run without `--verify-approval`, the only child process `quire` itself starts is `engineering-assurance`. | Test |
 | FR-032-AC-6 | After success and after each failure of [FR-033](./FR-033-export-errors.md), the one temporary capability root no longer exists. | Test |
 | FR-032-AC-7 | With real pandoc and typst, a fixture exports to a DOCX that opens as a zip and a PDF that starts with `%PDF`. The test fails naming the missing tool if either is unavailable. | Test |
 | FR-032-AC-8 | The requests of an export with Mermaid blocks are those of FR-042-AC-2 and FR-042-AC-3; an export of a Markdown input without Mermaid blocks makes no `mmdr` request and its pandoc request carries `--lua-filter in/diagrams.lua` whose block count is 0; a JSON input makes no `mmdr` request and its pandoc request carries no `--lua-filter` and no `--preserve-tabs`. | Test |
+| FR-032-AC-9 | On Windows, default PATH lookup finds a tool installed only as `<tool>.exe` in the first matching directory. An explicit tool path selects exactly that file. | Test |
 
 ## Dependencies
 

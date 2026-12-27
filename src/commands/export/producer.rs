@@ -481,6 +481,9 @@ struct ExecutionResult {
     protocol: String,
     process: Option<Process>,
     state: State,
+    /// From the executor's own stderr, outside the JSON wire result.
+    #[serde(skip)]
+    containment_detail: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -567,13 +570,16 @@ fn execute(executor: &Tool, request: &Value) -> anyhow::Result<ExecutionResult> 
 
     match output.status.code() {
         Some(0) => {
-            let result: ExecutionResult = serde_json::from_slice(&output.stdout)
+            let mut result: ExecutionResult = serde_json::from_slice(&output.stdout)
                 .map_err(|error| executor_error(format!("unreadable result line: {error}")))?;
             if result.protocol != RESULT_PROTOCOL {
                 return Err(executor_error(format!(
                     "unexpected result protocol '{}'",
                     result.protocol
                 )));
+            }
+            if matches!(result.state, State::ContainmentFailure) {
+                result.containment_detail = containment_detail(&output.stderr);
             }
             Ok(result)
         }
@@ -602,13 +608,30 @@ fn converter_failure(message: String) -> anyhow::Error {
     failure::classified(Outcome::Internal, anyhow::anyhow!(message))
 }
 
-/// The FR-033 message for `containment_failure`. The result carries no reason
-/// member, so the message names the state only.
-fn containment_message(linux: bool) -> &'static str {
-    if linux {
+/// A bounded, single-line native executor diagnostic, when it has the fixed
+/// prefix. Other stderr is never copied into the export diagnostic.
+#[implements("FR-033-AC-8")]
+fn containment_detail(stderr: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(stderr);
+    let line = text.lines().next()?.strip_prefix("producer-execute: ")?;
+    let safe: String = line
+        .chars()
+        .take(256)
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    (!safe.trim().is_empty()).then(|| safe.trim().to_string())
+}
+
+/// The FR-033 message for `containment_failure`.
+fn containment_message(linux: bool, result: &ExecutionResult) -> String {
+    let context = if linux {
         "containment_failure: producer-execute could not contain the converter"
     } else {
-        "export is unsupported on this host because producer-execute containment requires Linux"
+        "engineering-assurance could not establish bounded converter containment on this host; a compatible engineering-assurance may be required"
+    };
+    match &result.containment_detail {
+        Some(detail) => format!("{context}; producer-execute: {detail}"),
+        None => context.to_string(),
     }
 }
 
@@ -627,7 +650,7 @@ fn interpret(
             tool.path.display(),
             tool.name
         ))),
-        State::ContainmentFailure => Err(converter_failure(containment_message(linux).to_string())),
+        State::ContainmentFailure => Err(converter_failure(containment_message(linux, result))),
         state => {
             let mut message = format!("{} did not complete: {}", tool.name, state.name());
             if matches!(state, State::Refused { .. }) {
@@ -658,10 +681,19 @@ mod tests {
 
     #[test]
     #[trace("FR-033-AC-8")]
-    fn containment_failure_message_depends_on_the_host() {
-        assert!(containment_message(false).contains("unsupported on this host"));
-        assert!(containment_message(true).contains("containment_failure"));
-        assert!(!containment_message(true).contains("unsupported"));
+    fn containment_failure_uses_only_the_fixed_bounded_executor_diagnostic() {
+        let detail = format!(
+            "producer-execute: first\t{}\nsecret detail",
+            "x".repeat(300)
+        );
+        let bounded = containment_detail(detail.as_bytes()).expect("prefixed diagnostic");
+        assert!(bounded.starts_with("first "));
+        assert_eq!(bounded.chars().count(), 256);
+        assert!(!bounded.contains("secret detail"));
+        assert_eq!(
+            containment_detail(b"ignored\nproducer-execute: later"),
+            None
+        );
     }
 
     #[test]
@@ -676,8 +708,9 @@ mod tests {
             protocol: RESULT_PROTOCOL.to_string(),
             process: None,
             state: State::ContainmentFailure,
+            containment_detail: None,
         };
         let error = interpret(&tool, Path::new("/r"), &result, false).expect_err("failure");
-        assert!(format!("{error:#}").contains("unsupported on this host"));
+        assert!(format!("{error:#}").contains("bounded converter containment"));
     }
 }

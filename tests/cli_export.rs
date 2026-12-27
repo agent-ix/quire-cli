@@ -5,8 +5,8 @@
 //! typst, written into a temporary directory, so the repository holds no
 //! converter. The ignored tests need the real tools and fail naming the missing
 //! one.
-//! The producer-execute containment path is Linux-only, so this suite is
-//! skipped on other hosts.
+//! The producer-execute integration path is exercised on Linux, where the
+//! installed executor supports this harness's containment setup.
 
 #![cfg(target_os = "linux")]
 
@@ -639,11 +639,31 @@ fn executor_errors_and_containment_failures_exit_4() {
     script(
         &rig.bin("engineering-assurance"),
         "cat >/dev/null\n\
+         echo 'producer-execute: macOS kernel no-child launcher is unavailable' >&2\n\
+         echo 'unrelated executor detail' >&2\n\
          echo '{\"protocol\":\"engineering-assurance.producer-execution-result/v1\",\"process\":null,\"state\":{\"kind\":\"containment_failure\"}}'\n",
     );
     let result = run(rig.export(&rig.fixture(), "docx", &rig.work("out.docx")));
     assert_eq!(result.status.code(), Some(4));
-    assert!(stderr(&result).contains("containment_failure"));
+    let message = stderr(&result);
+    assert!(message.contains("containment_failure"));
+    assert!(message.contains("macOS kernel no-child launcher is unavailable"));
+    assert!(!message.contains("unrelated executor detail"));
+
+    let converter_diagnostic = serde_json::json!({
+        "protocol": "engineering-assurance.producer-execution-result/v1",
+        "process": {"stderr": {"bytes": b"producer-execute: converter"}},
+        "state": {"kind": "containment_failure"},
+    });
+    script(
+        &rig.bin("engineering-assurance"),
+        &format!("cat >/dev/null\necho '{converter_diagnostic}'\n"),
+    );
+    let result = run(rig.export(&rig.fixture(), "docx", &rig.work("out.docx")));
+    assert_eq!(result.status.code(), Some(4));
+    let message = stderr(&result);
+    assert!(message.contains("could not contain the converter"));
+    assert!(!message.contains("producer-execute: converter"));
 }
 
 #[trace("FR-033-AC-6")]
@@ -4324,6 +4344,13 @@ fn with_approvals(mut command: Command, files: &[&Path]) -> Command {
     command
 }
 
+fn with_verified_approvals(mut command: Command, files: &[&Path]) -> Command {
+    for file in files {
+        command.arg("--verify-approval").arg(file);
+    }
+    command
+}
+
 fn rows(markdown: &str) -> Vec<Vec<String>> {
     markdown
         .lines()
@@ -4352,9 +4379,10 @@ fn plain(cell: &str) -> String {
 }
 
 /// The fixed statement under the `Approval` heading (FR-038).
-const APPROVAL_STATEMENT: &str = "The verdicts below were computed elsewhere and are not \
-re-verified by this export. An approval covers the record named in its Record column, not this \
-document.";
+const APPROVAL_STATEMENT: &str =
+    "Saved verdicts below are unverified claims. Entries marked valid were \
+verified by Engineering Assurance against the named record and digest; they do not approve this \
+exported document.";
 
 /// Person, Signed at, Meaning, Verdict, Verdict file and Record of each row.
 const VERDICT_COLUMN: usize = 3;
@@ -5708,6 +5736,215 @@ fn a_fabricated_approved_verdict_is_still_only_a_claim() {
     assert_eq!(table.len(), 2);
     for row in &table {
         assert_eq!(plain(&row[VERDICT_COLUMN]), "unverified claim: approved");
+    }
+}
+
+fn approval_request(rig: &Rig) -> Value {
+    serde_json::json!({
+        "protocol": "engineering-assurance.approval-verify-request/v1",
+        "repository": rig.repo().display().to_string(),
+        "tag": "approvals/v1",
+        "record_id": "REC-1",
+        "record_digest": "sha256:0123456789abcdef",
+        "allowed_signers": rig.root().join("allowed_signers").display().to_string(),
+    })
+}
+
+fn live_approval_result(status: &str, tag: &str, record_id: &str, record_digest: &str) -> Value {
+    serde_json::json!({
+        "protocol": "engineering-assurance.approval-verify-result/v1",
+        "status": status,
+        "tag": tag,
+        "record_id": record_id,
+        "record_digest": record_digest,
+        "binding": {
+            "record_id": if status == "approved" { "match" } else { "mismatch" },
+            "record_digest": if status == "approved" { "match" } else { "match" },
+        },
+        "approver": "Ada Example",
+        "meaning": ["reviewed and approved"],
+        "signed_at": "2026-01-02T03:04:05Z",
+        "tag_object_id": "0123456789abcdef0123456789abcdef01234567",
+        "signature": {"status": "signed_valid", "kind": "tag"},
+    })
+}
+
+fn install_approval_executor(rig: &Rig, result: impl std::fmt::Display) {
+    let header = format!("LOG={}\n", rig.root().join("log").display());
+    let body = format!(
+        "{header}if [ \"$1\" = approval-verify ]; then\n  echo \"$*\" >> \"$LOG/verify-argv\"\n  cat > \"$LOG/verify-request.json\"\n  printf '%s\\n' '{}' > \"$LOG/verify-result.json\"\n  cat \"$LOG/verify-result.json\"\n  exit 0\nfi\nn=$(ls \"$LOG/reqs\" | wc -l)\necho \"$*\" >> \"$LOG/argv\"\ncat > \"$LOG/reqs/$n.json\"\nexec {} producer-execute --request \"$(cat \"$LOG/reqs/$n.json\")\"\n",
+        result,
+        real_executor().display()
+    );
+    script(&rig.bin("engineering-assurance"), &body);
+}
+
+#[trace("FR-038-AC-22", "FR-040-AC-6")]
+#[test]
+fn live_verified_approvals_are_bound_and_saved_approvals_remain_claims() {
+    let rig = Rig::new();
+    let mut request = approval_request(&rig);
+    request["tag"] = serde_json::json!("refs/tags/approvals/v1");
+    let request_path = rig.root().join("verify.json");
+    let request_bytes = serde_json::to_vec(&request).expect("request JSON");
+    fs::write(&request_path, &request_bytes).expect("request file");
+    let result_value = live_approval_result(
+        "approved",
+        "approvals/v1",
+        "REC-1",
+        "sha256:0123456789abcdef",
+    );
+    install_approval_executor(&rig, &result_value);
+    let saved = verdict_file(
+        &rig,
+        "saved.json",
+        &approved("Bo Example", "2026-02-03T04:05:06Z", &["claim"]),
+    );
+    let output = rig.work("out.docx");
+    let command = with_verified_approvals(
+        with_approvals(rig.export(&rig.fixture(), "docx", &output), &[&saved]),
+        &[&request_path],
+    );
+    let result = run(command);
+    assert!(result.status.success(), "{}", stderr(&result));
+
+    assert_eq!(
+        fs::read(rig.root().join("log/verify-request.json")).expect("forwarded request"),
+        request_bytes
+    );
+    assert_eq!(
+        fs::read_to_string(rig.root().join("log/verify-argv"))
+            .expect("verifier argv")
+            .trim(),
+        "approval-verify --request -"
+    );
+    let block = rig.converter_input("approval.md");
+    let table = rows(&block);
+    assert_eq!(table.len(), 2);
+    assert_eq!(
+        plain(&table[0][VERDICT_COLUMN]),
+        "unverified claim: approved"
+    );
+    assert_eq!(table[0][0], "Bo Example");
+    assert_eq!(plain(&table[1][VERDICT_COLUMN]), "valid");
+    assert_eq!(table[1][0], "Ada Example");
+    assert_eq!(table[1][2], "\\\"reviewed and approved\\\"");
+    assert_eq!(
+        plain(&table[1][RECORD_COLUMN]),
+        "id: REC-1; digest: sha256:0123456789abcdef; tag: approvals/v1"
+    );
+    assert!(block.contains("do not approve this exported document"));
+    assert_eq!(
+        plain(&table[1][FILE_COLUMN]),
+        sha256_of(&rig.root().join("log/verify-result.json"))
+            + " tag object: 0123456789abcdef0123456789abcdef01234567"
+    );
+}
+
+#[trace("FR-038-AC-22", "FR-040-AC-6")]
+#[test]
+fn a_failed_live_verification_keeps_output_and_never_starts_a_converter() {
+    let rig = Rig::new();
+    let request = approval_request(&rig);
+    let request_path = rig.root().join("verify.json");
+    fs::write(
+        &request_path,
+        serde_json::to_vec(&request).expect("request JSON"),
+    )
+    .expect("request file");
+    let result_value = live_approval_result(
+        "wrong_record",
+        "approvals/v1",
+        "REC-1",
+        "sha256:0123456789abcdef",
+    );
+    install_approval_executor(&rig, &result_value);
+    let output = rig.work("out.docx");
+    fs::write(&output, b"keep me").expect("existing output");
+    let result = run(with_verified_approvals(
+        rig.export(&rig.fixture(), "docx", &output),
+        &[&request_path],
+    ));
+    assert_eq!(result.status.code(), Some(3), "{}", stderr(&result));
+    assert!(stderr(&result).contains("wrong_record"));
+    assert_eq!(fs::read(&output).expect("output unchanged"), b"keep me");
+    assert!(rig.calls().is_empty(), "converter started: {}", rig.calls());
+}
+
+#[trace("FR-038-AC-22", "FR-040-AC-6")]
+#[test]
+fn malformed_live_verification_requests_stop_before_the_verifier() {
+    let rig = Rig::new();
+    let request_path = rig.root().join("verify.json");
+    fs::write(&request_path, b"{").expect("invalid request");
+    let output = rig.work("out.docx");
+    fs::write(&output, b"keep me").expect("existing output");
+    install_approval_executor(&rig, "{}");
+    let result = run(with_verified_approvals(
+        rig.export(&rig.fixture(), "docx", &output),
+        &[&request_path],
+    ));
+    let message = stderr(&result);
+    assert_eq!(result.status.code(), Some(3), "{message}");
+    assert!(
+        message.contains("verify.json") && message.contains("invalid request"),
+        "{message}"
+    );
+    assert!(!rig.root().join("log/verify-argv").exists());
+    assert!(rig.requests().is_empty());
+    assert!(rig.calls().is_empty());
+    assert_eq!(fs::read(&output).expect("output unchanged"), b"keep me");
+}
+
+#[trace("FR-038-AC-22", "FR-040-AC-6")]
+#[test]
+fn malformed_or_mismatched_live_verification_results_stop_before_conversion() {
+    let rig = Rig::new();
+    let mut request = approval_request(&rig);
+    request["tag"] = serde_json::json!("refs/tags/approvals/v1");
+    let request_path = rig.root().join("verify.json");
+    fs::write(
+        &request_path,
+        serde_json::to_vec(&request).expect("request JSON"),
+    )
+    .expect("request file");
+    let output = rig.work("out.docx");
+    fs::write(&output, b"keep me").expect("existing output");
+
+    let approved = live_approval_result(
+        "approved",
+        "approvals/v1",
+        "REC-1",
+        "sha256:0123456789abcdef",
+    );
+    let mut cases = vec![(
+        "{".to_string(),
+        "verifier returned invalid JSON".to_string(),
+    )];
+    for (member, other) in [
+        ("tag", "approvals/v2"),
+        ("record_id", "REC-2"),
+        ("record_digest", "sha256:fedcba9876543210"),
+    ] {
+        let mut mismatched = approved.clone();
+        mismatched[member] = serde_json::json!(other);
+        cases.push((mismatched.to_string(), format!("'{member}' does not match")));
+    }
+    for (body, expected) in cases {
+        install_approval_executor(&rig, body);
+        let result = run(with_verified_approvals(
+            rig.export(&rig.fixture(), "docx", &output),
+            &[&request_path],
+        ));
+        let message = stderr(&result);
+        assert_eq!(result.status.code(), Some(3), "{message}");
+        assert!(
+            message.contains("verify.json") && message.contains(&expected),
+            "{message}"
+        );
+        assert!(rig.requests().is_empty());
+        assert!(rig.calls().is_empty());
+        assert_eq!(fs::read(&output).expect("output unchanged"), b"keep me");
     }
 }
 
