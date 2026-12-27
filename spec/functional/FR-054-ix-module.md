@@ -5,6 +5,8 @@ type: FR
 relationships:
   - target: "ix://agent-ix/ix-cli/FR-138"
     type: "depends_on"
+  - target: "ix://agent-ix/ix-cli/FR-116"
+    type: "depends_on"
   - target: "ix://agent-ix/ix-cli-kit/FR-018"
     type: "depends_on"
   - target: "ix://agent-ix/ix-module/FR-001"
@@ -45,17 +47,15 @@ release, so that `ix quire <arguments>` runs that binary.
   `agent-plugins` checkout, as the `ix.published` member of the one item that names
   the module, and change nothing else in the list. The release owner opens the pull
   request from that checkout. The command takes the index of any module.
-- The catalog index is generated beside the source list, and `ix` resolves a
-  location beside its index. `propose` SHALL therefore copy each package to
-  `packages/<module>/<version>/<file>` there and record that path as the location,
-  with the digest of the release.
-- `propose` removes no package. When a release replaces an earlier one, the
-  packages of the earlier version stay in `agent-plugins`, although the new index
-  does not name them, because an index generated before still does. The
-  checkout therefore grows with each release.
-- `propose` SHALL write nothing when a package is missing, when its bytes differ
-  from the release digest, or when the catalog already has other bytes at its
-  location.
+- The packages stay in the GitHub release, and `ix` gets each one there by its
+  location ([ix-cli FR-116](ix://agent-ix/ix-cli/FR-116)). `propose` SHALL
+  therefore record the name of the release asset as the location, with no
+  directory, and the digest of the release. It copies no package.
+- `propose` SHALL read each package beside the release index and write nothing when
+  a package is missing, when its bytes differ from the release digest, or when its
+  location is not one file name.
+- A published version never changes. If the list already has the version with
+  another digest for a platform, then `propose` SHALL fail and write nothing.
 - The tool SHALL stay outside the quire-cli workspace, with its own lock, because
   the packager links an HTTP client that [NFR-004](../non-functional/NFR-004-no-network.md)
   keeps out of quire.
@@ -74,10 +74,10 @@ release, so that `ix quire <arguments>` runs that binary.
 | FR-054-AC-4 | `propose` writes the version and release under the item of the module, replaces an earlier release, keeps every other member and its order, and refuses a module that the list does not name exactly once. | Test |
 | FR-054-AC-5 | The release workflow runs `package` with the release version for exactly the platforms of the manifest, each with the released binary of its target, before the release files are checksummed. When it fails, the release goes on without any module file. | Test |
 | FR-054-AC-6 | On the command test cases of Quire, `ix quire <arguments>` and `quire <arguments>` give the same output, streams and exit code, except for a help flag before any subcommand, which shows the module's help, and `update` (FR-054-AC-3). | Demonstration |
-| FR-054-AC-7 | Each location that `propose` records resolves beside the source list to a copy of the package with the release digest. A missing or changed package, or other bytes already at a location, fails and writes nothing. | Test |
+| FR-054-AC-7 | Each location that `propose` records is the file name of the package in the release, with the release digest, and no package is copied. A missing or changed package, a location with a directory, and another digest for a platform of a version that the list already has fail and write nothing. | Test |
 | FR-054-AC-8 | With `--beside`, each package also holds the named program of its platform, executable, beside the entrypoint. A program missing beside a binary, the entrypoint's own name and a name with a directory are refused. | Test |
 
 ## Dependencies
 
-- **Upstream**: `ix-cli` FR-138 (the package and index), `ix-cli-kit` FR-018 (the `ix` install source), `ix-module` FR-001 (the manifest contract)
+- **Upstream**: `ix-cli` FR-138 (the package and index) and FR-116 (where `ix` gets a package), `ix-cli-kit` FR-018 (the `ix` install source), `ix-module` FR-001 (the manifest contract)
 - **Downstream**: `agent-plugins`, whose source list the release is proposed to; `quoin` and the other Agent IX tools that release with the same tool
