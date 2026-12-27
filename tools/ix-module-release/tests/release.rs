@@ -193,6 +193,35 @@ fn the_index_carries_the_requirements_of_the_module() {
     assert_eq!(release.artifacts.len(), 2, "the packages stay listed");
 }
 
+#[trace("FR-054-AC-9")]
+#[test]
+fn only_the_flow_module_packages_the_reserved_flow_command() {
+    let source = fs::read_to_string(Path::new(MODULE).join("ix-module.toml")).expect("manifest");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let binary = dir.path().join("binary");
+    fs::write(&binary, "binary").expect("binary");
+    let pairs = [format!("linux/x86_64={}", binary.display())];
+    let packaged = |name: &str, root: &str| {
+        let module = dir.path().join(format!("{name}-{root}"));
+        fs::create_dir(&module).expect("module directory");
+        let manifest = source
+            .replace("agent-ix/quire", &format!("agent-ix/{name}"))
+            .replace("root = \"quire\"", &format!("root = \"{root}\""));
+        fs::write(module.join("ix-module.toml"), manifest).expect("manifest");
+        for file in ["ix-module-test.toml", "dependencies.json"] {
+            fs::copy(Path::new(MODULE).join(file), module.join(file)).expect("copy");
+        }
+        package(&module, "1.2.3", &module.join("out"), &pairs, &[])
+    };
+
+    packaged("flow", "flow").expect("the flow module");
+    for (name, root) in [("quire", "flow"), ("flow", "login")] {
+        let error = packaged(name, root).expect_err(root);
+        let refusal = format!("command path {root} is reserved by the host");
+        assert!(format!("{error:#}").contains(&refusal), "{error:#}");
+    }
+}
+
 const SOURCE_LIST: &str = r#"{
   "name": "agent-ix",
   "plugins": [
