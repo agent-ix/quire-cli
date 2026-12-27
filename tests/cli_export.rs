@@ -4359,7 +4359,8 @@ fn plain(cell: &str) -> String {
 }
 
 /// The fixed statement under the `Approval` heading (FR-038).
-const APPROVAL_STATEMENT: &str = "Saved verdicts below are unverified claims. Entries marked valid were \
+const APPROVAL_STATEMENT: &str =
+    "Saved verdicts below are unverified claims. Entries marked valid were \
 verified by Engineering Assurance against the named record and digest; they do not approve this \
 exported document.";
 
@@ -5791,18 +5792,26 @@ fn live_verified_approvals_are_bound_and_saved_approvals_remain_claims() {
         request_bytes
     );
     assert_eq!(
-        fs::read_to_string(rig.root().join("log/verify-argv")).expect("verifier argv").trim(),
+        fs::read_to_string(rig.root().join("log/verify-argv"))
+            .expect("verifier argv")
+            .trim(),
         "approval-verify --request -"
     );
     let block = rig.converter_input("approval.md");
     let table = rows(&block);
     assert_eq!(table.len(), 2);
-    assert_eq!(plain(&table[0][VERDICT_COLUMN]), "unverified claim: approved");
+    assert_eq!(
+        plain(&table[0][VERDICT_COLUMN]),
+        "unverified claim: approved"
+    );
     assert_eq!(table[0][0], "Bo Example");
     assert_eq!(plain(&table[1][VERDICT_COLUMN]), "valid");
     assert_eq!(table[1][0], "Ada Example");
     assert_eq!(table[1][2], "\\\"reviewed and approved\\\"");
-    assert_eq!(plain(&table[1][RECORD_COLUMN]), "id: REC-1; digest: sha256:0123456789abcdef; tag: approvals/v1");
+    assert_eq!(
+        plain(&table[1][RECORD_COLUMN]),
+        "id: REC-1; digest: sha256:0123456789abcdef; tag: approvals/v1"
+    );
     assert!(block.contains("do not approve this exported document"));
     assert_eq!(
         plain(&table[1][FILE_COLUMN]),
@@ -5817,8 +5826,11 @@ fn a_failed_live_verification_keeps_output_and_never_starts_a_converter() {
     let rig = Rig::new();
     let request = approval_request(&rig);
     let request_path = rig.root().join("verify.json");
-    fs::write(&request_path, serde_json::to_vec(&request).expect("request JSON"))
-        .expect("request file");
+    fs::write(
+        &request_path,
+        serde_json::to_vec(&request).expect("request JSON"),
+    )
+    .expect("request file");
     let result_value = live_approval_result(
         "wrong_record",
         "approvals/v1",

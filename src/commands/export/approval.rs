@@ -2,8 +2,8 @@
 //! of `engineering-assurance approval-verify`. The export verifies nothing and
 //! reads no repository here; each verdict is data that is presented as it says.
 
-use std::path::{Path, PathBuf};
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::Deserialize;
@@ -11,8 +11,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::custom::{invalid, read_bounded};
-use super::tool;
 use super::template::escape_markdown;
+use super::tool;
 use ix_trace_rs::implements;
 
 const APPROVAL_PROTOCOL: &str = "engineering-assurance.approval-verify-result/v1";
@@ -162,7 +162,10 @@ struct VerifiedBinding {
 fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
     let bytes = read_bounded("--verify-approval", path)?;
     let request: VerifyRequest = serde_json::from_slice(&bytes).map_err(|error| {
-        invalid_error!("--verify-approval '{}': invalid request: {error}", path.display())
+        invalid_error!(
+            "--verify-approval '{}': invalid request: {error}",
+            path.display()
+        )
     })?;
     if request.protocol != REQUEST_PROTOCOL {
         invalid_request!(
@@ -199,7 +202,10 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
         .spawn()
         .map_err(|error| invalid_error!("could not run approval verifier: {error}"))?;
     let mut stdin = child.stdin.take().ok_or_else(|| {
-        invalid_error!("--verify-approval '{}': verifier stdin unavailable", path.display())
+        invalid_error!(
+            "--verify-approval '{}': verifier stdin unavailable",
+            path.display()
+        )
     })?;
     if let Err(error) = stdin.write_all(&bytes) {
         let _ = child.kill();
@@ -211,7 +217,10 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
     }
     drop(stdin);
     let mut stdout = child.stdout.take().ok_or_else(|| {
-        invalid_error!("--verify-approval '{}': verifier stdout unavailable", path.display())
+        invalid_error!(
+            "--verify-approval '{}': verifier stdout unavailable",
+            path.display()
+        )
     })?;
     let mut result_bytes = Vec::new();
     if let Err(error) = stdout
@@ -228,19 +237,34 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
     if result_bytes.len() > 16 * 1024 * 1024 {
         let _ = child.kill();
         let _ = child.wait();
-        invalid_request!("--verify-approval '{}': verifier result exceeds 16 MiB", path.display());
+        invalid_request!(
+            "--verify-approval '{}': verifier result exceeds 16 MiB",
+            path.display()
+        );
     }
     let status = child.wait().map_err(|error| {
-        invalid_error!("--verify-approval '{}': could not wait for verifier: {error}", path.display())
+        invalid_error!(
+            "--verify-approval '{}': could not wait for verifier: {error}",
+            path.display()
+        )
     })?;
     if !status.success() {
-        invalid_request!("--verify-approval '{}': approval verifier failed", path.display());
+        invalid_request!(
+            "--verify-approval '{}': approval verifier failed",
+            path.display()
+        );
     }
     let response: VerifiedResponse = serde_json::from_slice(&result_bytes).map_err(|error| {
-        invalid_error!("--verify-approval '{}': verifier returned invalid JSON: {error}", path.display())
+        invalid_error!(
+            "--verify-approval '{}': verifier returned invalid JSON: {error}",
+            path.display()
+        )
     })?;
     if response.protocol.as_deref() != Some(APPROVAL_PROTOCOL) {
-        invalid_request!("--verify-approval '{}': verifier returned the wrong result protocol", path.display());
+        invalid_request!(
+            "--verify-approval '{}': verifier returned the wrong result protocol",
+            path.display()
+        );
     }
     if response.status.as_deref() != Some(APPROVED) {
         let reported = response.status.as_deref().unwrap_or("missing");
@@ -250,10 +274,16 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
             Value::String(flatten(reported)).to_string()
         );
     }
-    if response.signature.as_ref().and_then(|signature| signature.status.as_deref())
+    if response
+        .signature
+        .as_ref()
+        .and_then(|signature| signature.status.as_deref())
         != Some("signed_valid")
     {
-        invalid_request!("--verify-approval '{}': verifier did not report a signed_valid signature", path.display());
+        invalid_request!(
+            "--verify-approval '{}': verifier did not report a signed_valid signature",
+            path.display()
+        );
     }
     for (member, expected) in [
         ("tag", request.tag.as_str()),
@@ -280,13 +310,16 @@ fn verified_row(path: &Path, executable: &Path) -> anyhow::Result<Row> {
         );
     }
     if binding.and_then(|binding| binding.record_digest.as_deref()) != Some("match") {
-            invalid_request!(
+        invalid_request!(
                 "--verify-approval '{}': verifier result binding 'record_digest' does not match the request",
                 path.display()
             );
     }
     let verdict: Verdict = serde_json::from_slice(&result_bytes).map_err(|error| {
-        invalid_error!("--verify-approval '{}': unusable verifier result: {error}", path.display())
+        invalid_error!(
+            "--verify-approval '{}': unusable verifier result: {error}",
+            path.display()
+        )
     })?;
     let cells = StandaloneCells::read(&verdict, path)?;
     let digest = format!("sha256:{:x}", Sha256::digest(result_bytes));
