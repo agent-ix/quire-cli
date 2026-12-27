@@ -40,15 +40,15 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### Tests that never run, and unread criteria (PLAT-3192, PLAT-3193)
 
-- `coverage --strict` exits 1 when a criterion's only test never runs, as `matrix --strict` does. A criterion backed only by gated tests is computed `gated` and counted in the `coverage` census.
-- A strict run exits 1 when a requirement gives one criterion id on two rows (`criterion ids given on two rows`).
-- A clause set with a member its schema does not declare fails to load, so `publish-check` refuses it and names the member (PLAT-2959).
-- `coverage`, `matrix` and `relations` name a document whose criteria were not read, such as under a misspelled heading, and their `--strict` runs exit 1. A requirement with no criteria section at all is one of them.
-- `quire edit` exits 3 and writes nothing when more than one section answers to `--heading` or `--block-id`. It used to change the first one.
-- `assurance` no longer exports a `verifies` relation from a test that never runs, such as an `#[ignore]` test.
-- `coverage` and `matrix` JSON binders and `symbols` JSON records carry `gated: true` for a test that runs only under some condition, and a criterion's computed status can be `gated`. The field is left out when false.
-- Where a module declares an `in_effect` test, on a required relation or a flow step, the results of `relations`, `validate --okf` and `assurance` depend on the current UTC day: the same files can pass one day and fail the next (PLAT-3195).
-- A `<!--` inside inline code no longer opens a comment, so the headings after it are read. A `<!--` that follows other text on its line opens one only when a `-->` closes it.
+- `coverage --strict` exits 1 when a criterion's only test never runs, as `matrix --strict` does. A criterion backed only by gated tests is computed `gated` and counted in the `coverage` census. (minor)
+- A strict run exits 1 when a requirement gives one criterion id on two rows (`criterion ids given on two rows`). (minor)
+- A clause set with a member its schema does not declare fails to load, so `publish-check` refuses it and names the member (PLAT-2959). (minor)
+- `coverage`, `matrix` and `relations` name a document whose criteria were not read, such as under a misspelled heading, and their `--strict` runs exit 1. A requirement with no criteria section at all is one of them. (minor)
+- `quire edit` exits 3 and writes nothing when more than one section answers to `--heading` or `--block-id`. It used to change the first one. (minor)
+- `assurance` no longer exports a `verifies` relation from a test that never runs, such as an `#[ignore]` test. (minor)
+- `coverage` and `matrix` JSON binders and `symbols` JSON records carry `gated: true` for a test that runs only under some condition, and a criterion's computed status can be `gated`. The field is left out when false. (minor)
+- Where a module declares an `in_effect` test, on a required relation or a flow step, the results of `relations`, `validate --okf` and `assurance` depend on the current UTC day: the same files can pass one day and fail the next (PLAT-3195). (minor)
+- A `<!--` inside inline code no longer opens a comment, so the headings after it are read. A `<!--` that follows other text on its line opens one only when a `-->` closes it. (patch)
 
 ### Clause module dependencies (PLAT-3194)
 
@@ -57,6 +57,7 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ### Declared reference fields (quire-rs `dd581360`)
 
+- `extract --semantic` resolves references to corpus members supplied from other repositories, matching `validate` (PLAT-3052). (patch)
 - A frontmatter field that a module declares through
   `body_extraction.emit_edges`, such as `serves`, is read as a corpus edge.
   `extract` lists it, `assurance` exports it and reports a dangling target, and
