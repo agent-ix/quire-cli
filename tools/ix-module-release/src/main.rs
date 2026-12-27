@@ -30,12 +30,12 @@ enum Command {
         #[arg(required = true)]
         binaries: Vec<String>,
     },
-    /// Record a release and its packages in an `agent-plugins` checkout.
+    /// Record a release in the source list of an `agent-plugins` checkout.
     Propose {
         /// The `ix-index.json` of the release, with its packages beside it.
         #[arg(long)]
         index: PathBuf,
-        /// `catalog.json` of the checkout, changed in place. Packages go beside it.
+        /// `catalog.json` of the checkout, changed in place.
         #[arg(long)]
         source_list: PathBuf,
     },
