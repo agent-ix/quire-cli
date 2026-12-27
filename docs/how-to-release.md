@@ -61,7 +61,7 @@ Set the version in `Cargo.toml`, run `cargo update --workspace`, move the `[Unre
      --source-list ../agent-plugins/catalog.json
    ```
 
-   `propose` copies the packages to `packages/quire/<version>/` in `agent-plugins`; commit them with `catalog.json`. Keep the packages of earlier versions: `propose` does not remove them, and an index generated before this release still names them. The new index does not, and `agent-plugins` grows with each release. Run `ix module validate` and `ix module test` on the package of your platform. Then generate the index as the `agent-plugins` contributing guide says and open the pull request.
+   `propose` checks the packages and records their asset names and digests in `catalog.json`. The packages stay in the release `v<version>`, where `ix` gets them, so keep that release and its files. Run `ix module validate` and `ix module test` on the package of your platform. Then generate the index as the `agent-plugins` contributing guide says and open the pull request.
 
    If the step "Build the ix module packages" failed, the release has no module files. Fix the cause and propose the next release.
 

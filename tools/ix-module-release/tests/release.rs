@@ -287,12 +287,19 @@ fn a_proposal_records_the_release_and_keeps_the_rest_of_the_list() {
     assert_eq!(rest, SOURCE_LIST, "nothing else changes");
 }
 
+/// The file names of the checkout that holds the source list.
+fn checkout_files(source_list: &Path) -> Vec<String> {
+    fs::read_dir(source_list.parent().expect("checkout"))
+        .expect("checkout")
+        .map(|file| file.expect("file").file_name().into_string().expect("name"))
+        .collect()
+}
+
 #[trace("FR-054-AC-7")]
 #[test]
-fn a_proposal_names_packages_that_resolve_beside_the_list() {
+fn a_proposal_names_the_release_assets_and_copies_none() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let out = dir.path().join("out");
-    let index = release_index(&out, "1.2.3");
+    let index = release_index(&dir.path().join("out"), "1.2.3");
     let source_list = catalog(dir.path(), SOURCE_LIST);
 
     propose(&source_list, &index).expect("proposal");
@@ -302,20 +309,18 @@ fn a_proposal_names_packages_that_resolve_beside_the_list() {
     let released = CatalogIndex::read_file(&index).expect("index");
     let released = &released.entries()[0].release().expect("release").artifacts;
     for (number, platform) in ["linux-x86_64", "macos-aarch64"].iter().enumerate() {
-        let file = format!("quire-1.2.3-{platform}.tar");
-        let location = artifacts[number]["location"].as_str().expect("location");
-        assert_eq!(location, format!("packages/quire/1.2.3/{file}"));
+        assert_eq!(
+            artifacts[number]["location"],
+            format!("quire-1.2.3-{platform}.tar")
+        );
         assert_eq!(
             artifacts[number]["digest"],
             released[number].digest.as_str(),
             "the release digest is kept"
         );
-        let beside = source_list.with_file_name(location);
-        assert_eq!(
-            fs::read(beside).expect("the location resolves"),
-            fs::read(out.join(&file)).expect("package")
-        );
     }
+    assert_eq!(checkout_files(&source_list), ["catalog.json"]);
+
     let recorded = fs::read(&source_list).expect("source list");
     propose(&source_list, &index).expect("the same release again");
     assert_eq!(fs::read(&source_list).expect("source list"), recorded);
@@ -328,36 +333,58 @@ fn a_proposal_writes_nothing_when_a_package_is_missing_or_changed() {
     let out = dir.path().join("out");
     let index = release_index(&out, "1.2.3");
     let source_list = catalog(dir.path(), SOURCE_LIST);
-    let packages = source_list.with_file_name("packages");
     // The second platform fails, after the first one has passed.
     let package = out.join("quire-1.2.3-macos-aarch64.tar");
+    let refused = |cause: &str| {
+        let error = propose(&source_list, &index).expect_err(cause);
+        assert!(error.to_string().contains(cause), "{error}");
+        assert_eq!(
+            fs::read_to_string(&source_list).expect("source list"),
+            SOURCE_LIST
+        );
+    };
+
     let released = fs::read(&package).expect("package");
-
     fs::write(&package, "other bytes").expect("change");
-    let error = propose(&source_list, &index).expect_err("changed package");
-    assert!(error.to_string().contains("the release has"), "{error}");
+    refused("the release has");
     fs::remove_file(&package).expect("remove");
-    let error = propose(&source_list, &index).expect_err("missing package");
-    assert!(error.to_string().contains("reading"), "{error}");
-    assert!(!packages.exists(), "no package is copied");
+    refused("reading");
 
-    fs::write(&package, released).expect("restore");
-    let listed = packages.join("quire/1.2.3/quire-1.2.3-macos-aarch64.tar");
-    fs::create_dir_all(listed.parent().expect("parent")).expect("directory");
-    fs::write(&listed, "earlier bytes").expect("published bytes");
-    let error = propose(&source_list, &index).expect_err("other published bytes");
-    assert!(error.to_string().contains("the release has"), "{error}");
-    assert_eq!(fs::read_to_string(&listed).expect("kept"), "earlier bytes");
-    assert!(
-        !packages
-            .join("quire/1.2.3/quire-1.2.3-linux-x86_64.tar")
-            .exists(),
-        "no package is copied"
+    fs::create_dir(out.join("files")).expect("directory");
+    fs::write(out.join("files/quire-1.2.3-macos-aarch64.tar"), released).expect("package");
+    let nested = fs::read_to_string(&index).expect("index").replace(
+        "\"quire-1.2.3-macos-aarch64.tar\"",
+        "\"files/quire-1.2.3-macos-aarch64.tar\"",
     );
+    fs::write(&index, nested).expect("index");
+    refused("is not the name of a release asset");
+}
 
+#[trace("FR-054-AC-7")]
+#[test]
+fn a_proposal_never_changes_the_bytes_of_a_published_version() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let index = release_index(&dir.path().join("out"), "1.2.3");
+    let source_list = catalog(dir.path(), SOURCE_LIST);
+    propose(&source_list, &index).expect("first proposal");
+    let recorded = fs::read_to_string(&source_list).expect("source list");
+
+    let binary = dir.path().join("rebuilt");
+    fs::write(&binary, "other bytes").expect("binary");
+    let rebuilt = package(
+        Path::new(MODULE),
+        "1.2.3",
+        &dir.path().join("again"),
+        &[format!("macos/aarch64={}", binary.display())],
+        &[],
+    )
+    .expect("package");
+    let error = propose(&source_list, &rebuilt).expect_err("other bytes");
+
+    assert!(error.to_string().contains("already published"), "{error}");
     assert_eq!(
         fs::read_to_string(&source_list).expect("source list"),
-        SOURCE_LIST
+        recorded
     );
 }
 
@@ -394,6 +421,6 @@ fn a_proposal_needs_the_module_listed_exactly_once() {
         let error = propose(&source_list, &index).expect_err("not listed once");
         let expected = format!("`quire` {count} times");
         assert!(error.to_string().contains(&expected), "{error}");
-        assert!(!source_list.with_file_name("packages").exists());
+        assert_eq!(fs::read_to_string(&source_list).expect("source list"), list);
     }
 }
