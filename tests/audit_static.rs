@@ -273,12 +273,14 @@ fn launch_lines() -> Vec<(String, String)> {
     found
 }
 
-// Every place `src/` starts a process is listed. The export starts one, the
-// producer executor, so a converter has no other launch site. The other sites
-// run git, quoin, kill and the self-test runner with its binary.
+// Every place `src/` starts a process is listed. Export runs Engineering
+// Assurance for conversion and, on request, live approval verification.
+// The other sites run git, quoin, kill and the self-test runner with its binary.
 #[trace("NFR-010-M-2")]
 #[test]
-fn the_export_launches_only_the_producer_executor() {
+fn the_export_launches_only_the_producer_executor_and_approval_verifier() {
+    const APPROVAL_LAUNCH: &str = "let mut child = Command::new(executable)";
+
     let found = launch_lines();
     let export: Vec<_> = found
         .iter()
@@ -286,11 +288,28 @@ fn the_export_launches_only_the_producer_executor() {
         .collect();
     assert_eq!(
         export,
-        [&(
-            "commands/export/producer.rs".to_owned(),
-            "let mut child = Command::new(&executor.path)".to_owned()
-        )]
+        [
+            &(
+                "commands/export/approval.rs".to_owned(),
+                APPROVAL_LAUNCH.to_owned()
+            ),
+            &(
+                "commands/export/producer.rs".to_owned(),
+                "let mut child = Command::new(&executor.path)".to_owned()
+            )
+        ]
     );
+    let approval = std::fs::read_to_string(repo_root().join("src/commands/export/approval.rs"))
+        .expect("read the approval-verification launch");
+    assert_eq!(
+        approval
+            .lines()
+            .map(str::trim)
+            .skip_while(|line| *line != APPROVAL_LAUNCH)
+            .nth(1),
+        Some(r#".args(["approval-verify", "--request", "-"])"#)
+    );
+
     let elsewhere: Vec<_> = found
         .iter()
         .filter(|(file, _)| !file.starts_with("commands/export"))
@@ -299,11 +318,11 @@ fn the_export_launches_only_the_producer_executor() {
     assert_eq!(elsewhere, OTHER_LAUNCHES);
 }
 
-// The export resolves the tools it hands to the executor by name. The names are
-// the executor, the two converters and the one renderer.
+// Each resolver is listed by file and tool name, including the Engineering
+// Assurance resolver for live approval verification.
 #[trace("NFR-010-M-1")]
 #[test]
-fn the_export_resolves_only_the_declared_converters_and_renderer() {
+fn the_export_resolves_only_the_declared_tools() {
     let export = repo_root().join("src/commands/export");
     let mut sources = vec![repo_root().join("src/commands/export.rs")];
     sources.extend(
@@ -313,16 +332,24 @@ fn the_export_resolves_only_the_declared_converters_and_renderer() {
     );
     let mut resolved = Vec::new();
     for path in sources {
-        let source = std::fs::read_to_string(path).unwrap();
+        let file = path.file_name().unwrap().to_str().unwrap();
+        let source = std::fs::read_to_string(&path).unwrap();
         for call in source.split("tool::resolve(").skip(1) {
             let name = call.split('"').nth(1).expect("a literal tool name");
-            resolved.push(name.to_owned());
+            resolved.push((file.to_owned(), name.to_owned()));
         }
     }
     resolved.sort();
     assert_eq!(
         resolved,
-        ["engineering-assurance", "mmdr", "pandoc", "typst"]
+        [
+            ("approval.rs", "engineering-assurance"),
+            ("producer.rs", "engineering-assurance"),
+            ("producer.rs", "mmdr"),
+            ("producer.rs", "pandoc"),
+            ("producer.rs", "typst"),
+        ]
+        .map(|(file, name)| (file.to_owned(), name.to_owned()))
     );
 }
 
