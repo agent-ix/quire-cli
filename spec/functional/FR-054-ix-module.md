@@ -37,9 +37,10 @@ release, so that `ix quire <arguments>` runs that binary.
   directory, such as a helper launcher. It is read beside the binary of each
   platform and packaged beside the entrypoint, executable. A missing program or a
   value that is not a file name fails. Quire has none.
-- `ix` reserves the `flow` root and lets only `agent-ix/flow` claim it. `package`
-  SHALL accept that module and refuse any other module that claims a reserved root,
-  as the host does at installation.
+- `ix` reserves the `flow` root and lets only `agent-ix/flow` claim it.
+- `package` SHALL accept the `flow` root from `agent-ix/flow` alone.
+- If a module claims any other reserved root, `package` SHALL refuse the module, as
+  the host does at installation.
 - The index SHALL carry the requirements of `module/dependencies.json`. Quire runs
   no other module, so it has no requirement.
 - When packaging the module fails, the release workflow SHALL publish the release of
