@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "agent-ix-semantic-schema"
 version = "0.3.1"
-source = "git+https://github.com/agent-ix/filament-core-data?rev=0c557b802b2eac3448c275d1c6f6fd903f6da75f#0c557b802b2eac3448c275d1c6f6fd903f6da75f"
+source = "git+https://github.com/agent-ix/filament-core-data?tag=semantic-schema-v0.10.0#f609cac7924e5b201f63e63a72457b9e15910289"
 
 [[package]]
 name = "ahash"
@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "quire-cli"
-version = "0.60.0"
+version = "0.61.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1956,7 +1956,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?rev=d913744ed5b046954d043c8d7f9da51cb790e0d5#d913744ed5b046954d043c8d7f9da51cb790e0d5"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.74.0#f01ed66255315136a9b5540601ed2892f1d39606"
 dependencies = [
  "quire-code-parse",
 ]
@@ -2010,8 +2010,8 @@ dependencies = [
 
 [[package]]
 name = "quire-rs"
-version = "0.73.1"
-source = "git+https://github.com/agent-ix/quire-rs?rev=d913744ed5b046954d043c8d7f9da51cb790e0d5#d913744ed5b046954d043c8d7f9da51cb790e0d5"
+version = "0.74.0"
+source = "git+https://github.com/agent-ix/quire-rs?tag=v0.74.0#f01ed66255315136a9b5540601ed2892f1d39606"
 dependencies = [
  "agent-ix-semantic-schema",
  "cap-std",
