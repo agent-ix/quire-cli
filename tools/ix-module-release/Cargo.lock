@@ -485,11 +485,12 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "ix-authoring"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/ix-cli?rev=9075b388f2446b7be2bd3818aed8cd6d71ae29ef#9075b388f2446b7be2bd3818aed8cd6d71ae29ef"
+source = "git+https://github.com/agent-ix/ix-cli?rev=3f261120d267fc713dbc4c1fcf9867d043b939d5#3f261120d267fc713dbc4c1fcf9867d043b939d5"
 dependencies = [
  "ix-marketplace",
  "ix-module",
  "ix-trace-rs 0.1.2",
+ "rustix",
  "semver",
  "serde",
  "tempfile",
@@ -498,11 +499,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ix-lifecycle"
+version = "0.1.0"
+source = "git+https://github.com/agent-ix/ix-cli?rev=3f261120d267fc713dbc4c1fcf9867d043b939d5#3f261120d267fc713dbc4c1fcf9867d043b939d5"
+
+[[package]]
 name = "ix-marketplace"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/ix-cli?rev=9075b388f2446b7be2bd3818aed8cd6d71ae29ef#9075b388f2446b7be2bd3818aed8cd6d71ae29ef"
+source = "git+https://github.com/agent-ix/ix-cli?rev=3f261120d267fc713dbc4c1fcf9867d043b939d5#3f261120d267fc713dbc4c1fcf9867d043b939d5"
 dependencies = [
  "hex",
+ "ix-lifecycle",
  "ix-module",
  "ix-trace-rs 0.1.2",
  "jiff",
@@ -524,7 +531,7 @@ dependencies = [
 [[package]]
 name = "ix-module"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/ix-module?rev=bd0bf8202d2719db278810f4610bef95c3a28b5f#bd0bf8202d2719db278810f4610bef95c3a28b5f"
+source = "git+https://github.com/agent-ix/ix-module?tag=v0.1.1#4e8f0b6faa1942f6166ed56c406f313d73ee3805"
 dependencies = [
  "ix-trace-rs 0.1.0",
  "semver",
