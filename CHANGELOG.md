@@ -9,6 +9,29 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.61.0] — 2026-12-27
+
+### Verified approval evidence in export (PLAT-2845)
+
+- `quire export --verify-approval PATH` asks Engineering Assurance to verify the
+  signed approval before export. Repeat the flag for additional approvals. JSON
+  input and failed verification are refused before a converter runs. (minor)
+- Converter containment failures identify the failed host capability when the
+  executor supplies its bounded diagnostic. (patch)
+- On Windows, export finds default tools on PATH when their filenames end in
+  `.exe`, avoiding a tool-not-found failure. (patch)
+
+### Quire engine and module packaging
+
+- Uses Quire engine 0.74.0 from its release tag. The engine adds the versioned
+  Filament schema bundle and improves diagnostics on malformed tables and
+  incomplete evidence. (minor)
+- `quire coverage --strict` fails when an obligation table has a malformed
+  row boundary and an adjacent record would otherwise escape checking. (minor)
+- The `ix` release includes an Intel Mac package. The module packaging tool
+  supports helper programs beside the main binary, accepts packages up to 512
+  MiB, and records release asset names that resolve in the catalog. (minor)
+
 ## [0.60.0] — 2026-12-26
 
 ### `ix quire` module (AGE-2374)
