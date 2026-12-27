@@ -25,8 +25,8 @@ release, so that `ix quire <arguments>` runs that binary.
   route, so that `ix` passes every argument, stream and the exit code through.
   Two commands differ. `ix quire --help` shows the module's help, which is the rule of
   the host, and `ix quire update` names `ix update`.
-- The platforms are `linux/x86_64`, `linux/aarch64` and `macos/aarch64`. The lowest
-  host is `ix` 0.1.0, the first version of the Rust host.
+- The platforms are `linux/x86_64`, `linux/aarch64`, `macos/x86_64` and
+  `macos/aarch64`. The lowest host is `ix` 0.1.0, the first version of the Rust host.
 - `tools/ix-module-release` SHALL write each package and its `ix-index.json` with
   the packager of ix-cli ([ix-cli FR-138](ix://agent-ix/ix-cli/FR-138)), so that one
   package format and one digest exist.
