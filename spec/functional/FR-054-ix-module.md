@@ -33,6 +33,10 @@ release, so that `ix quire <arguments>` runs that binary.
 - Each package SHALL hold the manifest at the release version, `bin/quire`, and
   `ix-module-test.toml` with one case for the route, so that `ix module test` runs
   on the exact package that the catalog names.
+- `package --beside <name>` SHALL add a program that the binary starts from its own
+  directory, such as a helper launcher. It is read beside the binary of each
+  platform and packaged beside the entrypoint, executable. A missing program or a
+  value that is not a file name fails. Quire has none.
 - The index SHALL carry the requirements of `module/dependencies.json`. Quire runs
   no other module, so it has no requirement.
 - When packaging the module fails, the release workflow SHALL publish the release of
@@ -71,8 +75,9 @@ release, so that `ix quire <arguments>` runs that binary.
 | FR-054-AC-5 | The release workflow runs `package` with the release version for exactly the platforms of the manifest, each with the released binary of its target, before the release files are checksummed. When it fails, the release goes on without any module file. | Test |
 | FR-054-AC-6 | On the command test cases of Quire, `ix quire <arguments>` and `quire <arguments>` give the same output, streams and exit code, except for a help flag before any subcommand, which shows the module's help, and `update` (FR-054-AC-3). | Demonstration |
 | FR-054-AC-7 | Each location that `propose` records resolves beside the source list to a copy of the package with the release digest. A missing or changed package, or other bytes already at a location, fails and writes nothing. | Test |
+| FR-054-AC-8 | With `--beside`, each package also holds the named program of its platform, executable, beside the entrypoint. A program missing beside a binary, the entrypoint's own name and a name with a directory are refused. | Test |
 
 ## Dependencies
 
 - **Upstream**: `ix-cli` FR-138 (the package and index), `ix-cli-kit` FR-018 (the `ix` install source), `ix-module` FR-001 (the manifest contract)
-- **Downstream**: `agent-plugins`, whose source list the release is proposed to; `quoin`, which releases with the same tool
+- **Downstream**: `agent-plugins`, whose source list the release is proposed to; `quoin` and the other Agent IX tools that release with the same tool
