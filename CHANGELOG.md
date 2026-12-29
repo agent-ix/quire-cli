@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Crosswalk sets
+
+- Uses a Quire engine that reads crosswalk sets, the separate files that a
+  module lists under `crosswalk_sets`. Engine 0.75.0 comes with it. An older
+  `quire` refuses a module with that key. (minor)
+- `quire publish-check` also names restricted crosswalk sets, and each entry of
+  its JSON output has the new member `kind`. (minor)
+
 ## [0.61.0] — 2026-12-27
 
 ### Verified approval evidence in export (PLAT-2845)

@@ -7,7 +7,7 @@
 use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use ix_trace_rs::implements;
-use quire_rs::{check_publishable, RestrictedClauseSet};
+use quire_rs::{check_publishable, RestrictedClauseSet, RestrictedSetKind};
 use serde_json::json;
 
 use crate::commands::Ctx;
@@ -87,10 +87,24 @@ fn verdict_to_result(restricted: &[RestrictedClauseSet]) -> anyhow::Result<()> {
     }
     let names = restricted
         .iter()
-        .map(|set| format!("{}/{}@{}", set.authority, set.id, set.version))
+        .map(|set| {
+            let key = format!("{}/{}@{}", set.authority, set.id, set.version);
+            match set.kind {
+                RestrictedSetKind::CrosswalkSet => format!("{key} (crosswalk set)"),
+                _ => key,
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n");
     policy_refusal!("restricted clause sets:\n{names}");
+}
+
+#[implements("FR-029-AC-10")]
+fn kind(kind: RestrictedSetKind) -> &'static str {
+    match kind {
+        RestrictedSetKind::CrosswalkSet => "crosswalk_set",
+        _ => "clause_set",
+    }
 }
 
 fn restricted_json(restricted: &[RestrictedClauseSet]) -> Vec<serde_json::Value> {
@@ -98,6 +112,7 @@ fn restricted_json(restricted: &[RestrictedClauseSet]) -> Vec<serde_json::Value>
         .iter()
         .map(|set| {
             json!({
+                "kind": kind(set.kind),
                 "authority": set.authority,
                 "id": set.id,
                 "version": set.version,
@@ -118,6 +133,7 @@ mod tests {
     fn exit_code_follows_the_engine_verdict_only() {
         assert!(verdict_to_result(&[]).is_ok());
         let set = RestrictedClauseSet {
+            kind: RestrictedSetKind::ClauseSet,
             authority: "a.invalid".into(),
             id: "s".into(),
             version: "1".into(),
