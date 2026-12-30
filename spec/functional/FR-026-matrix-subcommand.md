@@ -306,6 +306,7 @@ non-strict zero-population and fully-tagged cases), 1 for every refusal above
 | FR-026-AC-18 | In every output format, `matrix` names on stderr each document and source file that the design matrix lists as not read. With `--strict` it exits 1 when there is one, or when a member's coverage report has a repeated frontmatter key or a criteria row that no count holds. Without `--strict` the exit status is unchanged. | Test |
 | FR-026-AC-19 | A criterion the engine computes `inspection-record` (quire-rs FR-050-AC-85) renders that status in Markdown, human, JSON and TSV. It is not backing: `--strict` exits 1 and names the count of such criteria, also when every other criterion passes. | Test |
 | FR-026-AC-20 | In every output format, `matrix` names on stderr a requirement whose criteria table has no row (quire-rs FR-050-AC-90) and each requirement whose number an earlier one has (quire-rs FR-050-AC-91). With `--strict` it exits 1 for each, also when every criterion that is there is tagged. Without `--strict` the exit status is unchanged. | Test |
+| FR-026-AC-21 | (PLAT-3571) In every output format, `matrix` names on stderr each test whose trace id no requirement of the corpus gives, up to ten and then the number left. The matrix has no row for it. The exit status is unchanged, also with `--strict`, because the criteria that are there are judged without it. | Test |
 
 > **PLAT-1150 change note (2026-10-05):** At quire-driver `e7f6e89`, the
 > engine already records source ranges and IDs dropped after `and`, but matrix

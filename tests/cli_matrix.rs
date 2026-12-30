@@ -1412,6 +1412,37 @@ fn a_requirement_without_a_criterion_and_a_doubled_number_fail_strict() {
     }
 }
 
+/// Tracked by PLAT-3571: a test for a requirement that is not there left no word.
+#[trace("FR-026-AC-21")]
+#[test]
+fn a_test_for_an_id_that_no_requirement_gives_is_named() {
+    let f = Fixture::with_obligations();
+    let one = fr_doc("FR-001", &[("FR-001-AC-1", "The brake is on.", "Test")]);
+    f.write("spec/FR-001-a.md", &one);
+    f.write("src/lib.rs", &rust_test("first", "FR-001-AC-1", false));
+    assert!(!stderr(&f.matrix(&["--strict"])).contains("no requirement gives"));
+
+    f.write("src/other.rs", &rust_test("ghost", "FR-099-AC-1", false));
+    for format in ["markdown", "human", "json", "tsv"] {
+        let output = f.matrix(&["--format", format, "--strict"]);
+        assert_eq!(code(&output), 0, "{format}: {}", stderr(&output));
+        let said = stderr(&output);
+        assert!(
+            said.contains("ghost") && said.contains("names FR-099-AC-1, which no requirement"),
+            "{format}: {said}"
+        );
+    }
+
+    for number in 100..112 {
+        let id = format!("FR-{number}-AC-1");
+        let name = format!("ghost_{number}");
+        f.write(&format!("src/g{number}.rs"), &rust_test(&name, &id, false));
+    }
+    let said = stderr(&f.matrix(&[]));
+    assert_eq!(said.matches("so it backs nothing").count(), 10, "{said}");
+    assert!(said.contains("3 more tests name an id"), "{said}");
+}
+
 #[cfg(unix)]
 #[trace("FR-053-AC-5")]
 #[test]
