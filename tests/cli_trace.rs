@@ -149,6 +149,7 @@ fn prefix_fold_tree(dir: &TempDir) -> String {
     dir.path().to_string_lossy().into_owned()
 }
 
+#[trace("ix://agent-ix/quire-rs/FR-051-AC-116")]
 #[test]
 fn native_rust_verifies_marker_uses_scope_module_discovery() {
     let dir = TempDir::new().expect("tempdir");
@@ -188,6 +189,7 @@ fn helper() {}
     let verifies = payload["claims"]["verifies"].as_array().expect("verifies");
     assert_eq!(verifies.len(), 1, "{payload}");
     assert_eq!(verifies[0]["symbol"], "attached_test", "{payload}");
+    assert_eq!(verifies[0]["form"], "native-rust-doc-trace", "{payload}");
 }
 
 #[test]
