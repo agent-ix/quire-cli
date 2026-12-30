@@ -131,6 +131,7 @@ fn evaluate(ctx: &Ctx, args: EvaluateArgs) -> anyhow::Result<()> {
         Record::warning("EvaluatedClauseSet", &evaluated).emit(ctx.diagnostics);
     }
     name_unknown_dimensions(ctx, set, &context);
+    name_unasked_dimensions(ctx, set, &context);
     match format {
         OutputFormat::Human => ix_cli_kit::streams::write_primary_stdout(
             render_binding_human(&report, &evaluated).as_bytes(),
@@ -179,6 +180,38 @@ fn name_unknown_dimensions(
             )
             .emit(ctx.diagnostics);
         }
+    }
+}
+
+/// Name each context dimension that the set declares and no clause asks for. A
+/// wrong value decides as little there as a right one, so nothing else shows it.
+#[implements("FR-021-AC-15")]
+fn name_unasked_dimensions(
+    ctx: &Ctx,
+    set: &quire_rs::ClauseSet,
+    context: &BTreeMap<String, String>,
+) {
+    let asked = set.asked_dimensions();
+    for (dimension, value) in context {
+        let Some(declared) = set.classification_dimensions.get(dimension) else {
+            continue;
+        };
+        if asked.contains(dimension.as_str()) {
+            continue;
+        }
+        let known = if declared.values.contains(value) {
+            String::new()
+        } else {
+            format!(
+                ", and {value:?} is none of its values: {}",
+                declared.values.join(", ")
+            )
+        };
+        Record::warning(
+            "UnaskedContextDimension",
+            &format!("no clause of the set asks for the context dimension {dimension:?}, so its value decides nothing{known}"),
+        )
+        .emit(ctx.diagnostics);
     }
 }
 

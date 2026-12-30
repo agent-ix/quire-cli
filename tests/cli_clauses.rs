@@ -1016,3 +1016,48 @@ fn a_context_dimension_that_the_set_does_not_use_is_named() {
         .contains("dimension"));
     assert_eq!(plain.stdout, odd.stdout);
 }
+
+/// Tracked by PLAT-3586: a wrong value for a declared question that no clause asks
+/// gave the same answer as a right one, without a word.
+#[test]
+#[trace("FR-021-AC-15")]
+fn a_context_dimension_that_no_clause_asks_for_is_named() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let path = PathBuf::from(&module).join("clauses/v1.json");
+    let mut changed: ClauseSet = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let region = ClassificationDimension {
+        values: vec!["north".into(), "south".into()],
+        order: Vec::new(),
+    };
+    changed
+        .classification_dimensions
+        .insert("region".into(), region);
+    fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+    let ask = |context: &[&str]| {
+        let output = evaluate_v1(&module, context);
+        assert!(output.status.success());
+        (output.stdout, String::from_utf8(output.stderr).unwrap())
+    };
+    let (answer, plain) = ask(&["--context", "impact=high", "--context", "audience=internal"]);
+    assert!(!plain.contains("asks for"), "{plain}");
+    let given = |value| {
+        let region = format!("region={value}");
+        let context = ["impact=high", "audience=internal", &region];
+        let context: Vec<_> = context.iter().flat_map(|one| ["--context", *one]).collect();
+        ask(&context)
+    };
+    let (same, right) = given("north");
+    assert_eq!(same, answer);
+    assert!(
+        right.contains("no clause of the set asks for") && right.contains("region"),
+        "{right}"
+    );
+    assert!(!right.contains("none of its values"), "{right}");
+    let (same, wrong) = given("nroth");
+    assert_eq!(same, answer);
+    assert!(
+        wrong.contains("none of its values: north, south"),
+        "{wrong}"
+    );
+}
