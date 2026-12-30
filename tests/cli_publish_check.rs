@@ -357,13 +357,13 @@ fn restricted_crosswalk_set_is_refused_and_named_as_one() {
     let module = public_module(&dir);
     let root = Path::new(&module);
     let key = |id: &str| json!({"authority": "example.invalid", "id": id, "version": "1.0.0"});
-    let set = json!({
+    let mut set = json!({
         "schemaVersion": "crosswalk-set-v1",
         "authority": "example.invalid",
         "id": "alpha-to-beta",
         "title": "Synthetic alpha to beta",
         "version": "1",
-        "rights": {"structure": "original", "text": "licensed"},
+        "rights": {"structure": "original", "text": "original"},
         "provenance": {"method": "Written for this test"},
         "from": key("alpha"),
         "to": key("beta"),
@@ -372,18 +372,26 @@ fn restricted_crosswalk_set_is_refused_and_named_as_one() {
             "rationale": SENTINEL,
         }],
     });
-    fs::write(root.join("alpha-to-beta.json"), set.to_string()).unwrap();
+    let path = root.join("alpha-to-beta.json");
+    fs::write(&path, set.to_string()).unwrap();
     let manifest = fs::read_to_string(root.join("manifest.yaml")).unwrap();
     fs::write(
         root.join("manifest.yaml"),
         manifest + "crosswalk_sets:\n  - alpha-to-beta.json\n",
     )
     .unwrap();
+    let check = || {
+        quire()
+            .args(["publish-check", "--module", &module, "--format", "json"])
+            .output()
+            .unwrap()
+    };
+    let publishable = check();
+    assert_eq!(publishable.status.code(), Some(0), "{publishable:?}");
 
-    let out = quire()
-        .args(["publish-check", "--module", &module, "--format", "json"])
-        .output()
-        .unwrap();
+    set["rights"]["text"] = json!("licensed");
+    fs::write(&path, set.to_string()).unwrap();
+    let out = check();
     assert_eq!(out.status.code(), Some(2));
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -397,4 +405,5 @@ fn restricted_crosswalk_set_is_refused_and_named_as_one() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["kind"], "crosswalk_set");
     assert_eq!(entries[0]["id"], "alpha-to-beta");
+    assert_eq!(entries[0]["text_clauses"], 1);
 }

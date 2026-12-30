@@ -1,6 +1,6 @@
-//! `quire publish-check` — refuse a module that carries restricted clause text.
+//! `quire publish-check` — refuse a module that carries a restricted clause set or crosswalk set.
 //!
-//! The engine decides which clause sets are restricted. This command loads one
+//! The engine decides which clause sets and crosswalk sets are restricted. This command loads one
 //! module, asks the engine, and maps the verdict to an exit code: no
 //! restricted set exits 0, any restricted set exits 2 naming each one.
 
@@ -90,8 +90,9 @@ fn verdict_to_result(restricted: &[RestrictedClauseSet]) -> anyhow::Result<()> {
         .map(|set| {
             let key = format!("{}/{}@{}", set.authority, set.id, set.version);
             match set.kind {
+                RestrictedSetKind::ClauseSet => key,
                 RestrictedSetKind::CrosswalkSet => format!("{key} (crosswalk set)"),
-                _ => key,
+                _ => format!("{key} (another kind of set)"),
             }
         })
         .collect::<Vec<_>>()
@@ -102,8 +103,10 @@ fn verdict_to_result(restricted: &[RestrictedClauseSet]) -> anyhow::Result<()> {
 #[implements("FR-029-AC-10")]
 fn kind(kind: RestrictedSetKind) -> &'static str {
     match kind {
+        RestrictedSetKind::ClauseSet => "clause_set",
         RestrictedSetKind::CrosswalkSet => "crosswalk_set",
-        _ => "clause_set",
+        // A later engine may restrict a kind that this command does not know.
+        _ => "unknown",
     }
 }
 

@@ -10,6 +10,8 @@ relationships:
     type: "references"
   - target: "ix://agent-ix/quire-rs/spec/functional/FR-083"
     type: "references"
+  - target: "ix://agent-ix/quire-rs/spec/functional/FR-101"
+    type: "references"
 ---
 # FR-029: quire publish-check subcommand
 
@@ -17,7 +19,7 @@ relationships:
 
 The CLI SHALL expose the engine's publishability check
 ([quire-rs FR-083](ix://agent-ix/quire-rs/FR-083)) so a publish step can refuse
-a module that carries licence-restricted clause text.
+a module that carries a licence-restricted clause set or crosswalk set.
 
 ```text
 quire publish-check --module <PATH> [--format human|json]
@@ -26,7 +28,8 @@ quire publish-check --module <PATH> [--format human|json]
 The command path-checks and strictly loads one module, calls the engine's
 `check_publishable`, and renders the result. It is a check only: it publishes,
 packs and installs nothing, and writes no file. The CLI holds no rights policy;
-which clause sets are restricted is decided entirely by the engine.
+which clause sets and crosswalk sets are restricted is decided entirely by the engine
+([quire-rs FR-101](ix://agent-ix/quire-rs/FR-101) defines a crosswalk set).
 
 No existing publish flow for modules exists in this repository (FR-022 covers
 only the CLI's own distribution), so this command is the hook point for any
@@ -45,7 +48,7 @@ module publish step.
 | FR-029-AC-7 | The exit code is a function of the engine verdict only: given a hand-built `Vec<RestrictedClauseSet>`, an empty vector maps to exit 0 and a non-empty vector maps to exit 2. | Test |
 | FR-029-AC-8 | The publish-check module source contains none of the tokens `citation_only`, `clearance_ref`, `rights` or `licensed`, so no rights policy lives in the CLI (FR-021-AC-7). | Test, Review |
 | FR-029-AC-9 | (PLAT-2959) A module whose clause set gives a clause a member the clause-set schema does not declare, such as `heading`, exits 3 and names the member and the clause id; the same set without it, with its declared `title`, exits 0. | Test |
-| FR-029-AC-10 | A crosswalk set that the engine reports as restricted is refused like a clause set: exit 2, with its line marked `(crosswalk set)`. Each entry of `restricted` carries `kind`, `clause_set` or `crosswalk_set`. | Test |
+| FR-029-AC-10 | A crosswalk set that the engine reports as restricted is refused like a clause set: exit 2, with its line marked `(crosswalk set)`. A module whose crosswalk sets are all publishable exits 0. Each entry of `restricted` carries `kind`, `clause_set` or `crosswalk_set`. For a crosswalk set, `text_clauses` is the number of its rows, each of which holds a rationale. | Test |
 
 ## Constraints
 
