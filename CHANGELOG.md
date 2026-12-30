@@ -14,13 +14,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 - Uses a Quire engine that reads crosswalk sets, the separate files that a
   module lists under `crosswalk_sets`. An older `quire` refuses a module with
   that key. (minor)
-- Engine 0.75.0 comes with it. In a module that declares `field-links`, a column
-  of a typed `Properties` table that is headed with a verb links its field to
-  other artifacts, and commands that read relations read those links. A test
-  whose trace id names a criterion of another repository in the scope is again
-  listed in the coverage matrix; 0.74.0 left it out. (minor)
 - `quire publish-check` also names restricted crosswalk sets, and each entry of
   its JSON output has the new member `kind`. (minor)
+
+## [0.62.0] — 2026-12-29
+
+- Uses Quire engine 0.75.0. Repository modules can opt in to structural
+  Rust verification markers using compiler-provided attributes on native
+  tests (PLAT-3357).
 
 ## [0.61.0] — 2026-12-27
 

@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "quire-cli"
-version = "0.61.0"
+version = "0.62.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1956,7 +1956,7 @@ dependencies = [
 [[package]]
 name = "quire-code-extraction"
 version = "0.1.0"
-source = "git+https://github.com/agent-ix/quire-rs?rev=6696406848080a4079edfe3b801a9debc88e43dd#6696406848080a4079edfe3b801a9debc88e43dd"
+source = "git+https://github.com/agent-ix/quire-rs?rev=c84d68913f62822ae5929d3530686a23fdd7af38#c84d68913f62822ae5929d3530686a23fdd7af38"
 dependencies = [
  "quire-code-parse",
 ]
@@ -2011,7 +2011,7 @@ dependencies = [
 [[package]]
 name = "quire-rs"
 version = "0.75.0"
-source = "git+https://github.com/agent-ix/quire-rs?rev=6696406848080a4079edfe3b801a9debc88e43dd#6696406848080a4079edfe3b801a9debc88e43dd"
+source = "git+https://github.com/agent-ix/quire-rs?rev=c84d68913f62822ae5929d3530686a23fdd7af38#c84d68913f62822ae5929d3530686a23fdd7af38"
 dependencies = [
  "agent-ix-semantic-schema",
  "cap-std",
