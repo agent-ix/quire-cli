@@ -149,7 +149,7 @@ fn prefix_fold_tree(dir: &TempDir) -> String {
     dir.path().to_string_lossy().into_owned()
 }
 
-#[trace("ix://agent-ix/quire-rs/FR-051-AC-116")]
+#[trace("FR-004-AC-33")]
 #[test]
 fn native_rust_verifies_marker_uses_scope_module_discovery() {
     let dir = TempDir::new().expect("tempdir");
