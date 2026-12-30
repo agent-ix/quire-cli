@@ -9,6 +9,13 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.62.1] — 2026-12-29
+
+- Intel Macs (`x86_64-apple-darwin`) are no longer built: there is no release
+  binary, npm package or `ix` module package for them. Apple silicon Macs are
+  unchanged. 0.61.0 and 0.62.0 never completed their npm publish, so npm moves
+  from 0.60.0 to this version.
+
 ## [0.62.0] — 2026-12-29
 
 - Uses Quire engine 0.75.0. Repository modules can opt in to structural
