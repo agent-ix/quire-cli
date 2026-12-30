@@ -581,7 +581,7 @@ fn it141_clause_commands_use_only_the_explicit_closed_module_set() {
 fn clause_command_delegates_semantics_to_the_engine() {
     let source = include_str!("../src/commands/clauses.rs");
     assert!(
-        source.contains("set.evaluate(&parse_context(&args.context)?)"),
+        source.contains("set.evaluate(&context)"),
         "evaluation must use the engine's clause-set operation"
     );
     assert!(
@@ -939,4 +939,80 @@ fn an_unresolved_module_set_names_the_installed_provider_and_loaded_modules() {
         stderr.contains("no installed module declares it"),
         "{stderr}"
     );
+}
+
+/// Evaluate version 1 of the synthetic set and return its output.
+fn evaluate_v1(module: &str, extra: &[&str]) -> std::process::Output {
+    quire()
+        .args(["clauses", "evaluate", "--module", module])
+        .args(["--authority", "example.test", "--set", "widget-assurance"])
+        .args(["--version", "1.0.0"])
+        .args(extra)
+        .output()
+        .expect("quire runs")
+}
+
+/// Tracked by PLAT-3551: a set with clauses taken out was used without a word.
+#[test]
+#[trace("FR-021-AC-13")]
+fn the_evaluated_data_is_named_by_its_count_and_digest() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let said = |extra: &[&str]| {
+        let output = evaluate_v1(&module, extra);
+        assert!(output.status.success());
+        let (out, err) = (
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        );
+        let place = if extra.is_empty() { &out } else { &err };
+        let line = place.lines().find(|line| line.contains("clauses, sha256:"));
+        let line = line.unwrap_or_else(|| panic!("no digest: {out}{err}"));
+        line[line.find(" clauses, sha256:").unwrap()..].to_owned()
+    };
+    let whole = said(&[]);
+    assert_eq!(whole, said(&["--format", "json"]));
+    assert_eq!(whole, said(&["--format", "tsv"]));
+    assert_eq!(whole, said(&[]));
+
+    let file = dir.path().join("module/clauses/v1.json");
+    let shipped: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let mut turned = shipped.clone();
+    turned["clauses"][0]["force"] = Value::from("recommended");
+    fs::write(&file, turned.to_string()).unwrap();
+    assert_ne!(whole, said(&[]));
+
+    let mut shorter = shipped.clone();
+    shorter["clauses"].as_array_mut().unwrap().pop();
+    fs::write(&file, shorter.to_string()).unwrap();
+    if shorter["clauses"].as_array().unwrap().is_empty() {
+        assert_eq!(evaluate_v1(&module, &[]).status.code(), Some(3));
+    } else {
+        assert_ne!(whole, said(&[]));
+    }
+
+    let mut empty = shipped;
+    empty["clauses"] = Value::Array(Vec::new());
+    fs::write(&file, empty.to_string()).unwrap();
+    let refused = evaluate_v1(&module, &[]);
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(refused.stdout.is_empty());
+    let why = String::from_utf8(refused.stderr).unwrap();
+    assert!(why.contains("holds no clause"), "{why}");
+}
+
+#[test]
+#[trace("FR-021-AC-14")]
+fn a_context_dimension_that_the_set_does_not_use_is_named() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let plain = evaluate_v1(&module, &[]);
+    let odd = evaluate_v1(&module, &["--context", "no_such_dimension=yes"]);
+    assert!(odd.status.success());
+    let why = String::from_utf8(odd.stderr).unwrap();
+    assert!(why.contains("no_such_dimension"), "{why}");
+    assert!(!String::from_utf8(plain.stderr)
+        .unwrap()
+        .contains("dimension"));
+    assert_eq!(plain.stdout, odd.stdout);
 }

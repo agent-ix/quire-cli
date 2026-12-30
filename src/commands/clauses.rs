@@ -9,10 +9,13 @@ use std::collections::BTreeMap;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use ix_cli_kit::streams::Record;
 use quire_rs::{
     clauses::ExpectedOutput, diff_clause_sets, BindingOutcome, Clause, ClauseBindingReport,
     ClauseForce, ClauseSetDiff, Registry,
 };
+
+use sha2::{Digest, Sha256};
 
 use crate::commands::Ctx;
 use quire_cli::{engine, io, safety};
@@ -110,17 +113,73 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 fn evaluate(ctx: &Ctx, args: EvaluateArgs) -> anyhow::Result<()> {
     let registry = load_registry(ctx, &args.module)?;
     let set = exact_set(&registry, &args.authority, &args.set_id, &args.version)?;
-    let report = set.evaluate(&parse_context(&args.context)?);
-    match selected_format(args.format, args.json) {
-        OutputFormat::Human => {
-            ix_cli_kit::streams::write_primary_stdout(render_binding_human(&report).as_bytes())?
-        }
+    let context = parse_context(&args.context)?;
+    // Nothing applies of a set without a clause, which reads like an answer.
+    if set.clauses.is_empty() {
+        invalid_request!(
+            "the clause set {}/{}/{} holds no clause, so nothing can be said about it",
+            set.authority,
+            set.id,
+            set.version
+        );
+    }
+    let report = set.evaluate(&context);
+    let format = selected_format(args.format, args.json);
+    let evaluated = evaluated_data(set)?;
+    if format != OutputFormat::Human {
+        // The JSON and TSV contracts have no place for it.
+        Record::warning("EvaluatedClauseSet", &evaluated).emit(ctx.diagnostics);
+    }
+    name_unknown_dimensions(ctx, set, &context);
+    match format {
+        OutputFormat::Human => ix_cli_kit::streams::write_primary_stdout(
+            render_binding_human(&report, &evaluated).as_bytes(),
+        )?,
         OutputFormat::Json => write_json(ctx, &report)?,
         OutputFormat::Tsv => {
             ix_cli_kit::streams::write_primary_stdout(render_binding_tsv(&report).as_bytes())?
         }
     }
     Ok(())
+}
+
+/// Which data was evaluated: how many clauses the set holds and a digest of
+/// what Quire read of it, because an edited set keeps its name and version.
+#[implements("FR-021-AC-13")]
+fn evaluated_data(set: &quire_rs::ClauseSet) -> anyhow::Result<String> {
+    let canonical = ix_cli_kit::json::encode_canonical(set, false)?;
+    let digest = Sha256::digest(canonical.as_bytes());
+    Ok(format!("{} clauses, sha256:{digest:x}", set.clauses.len()))
+}
+
+/// Name each context dimension that the set does not use. It decides nothing.
+#[implements("FR-021-AC-14")]
+fn name_unknown_dimensions(
+    ctx: &Ctx,
+    set: &quire_rs::ClauseSet,
+    context: &BTreeMap<String, String>,
+) {
+    for dimension in context.keys() {
+        if !set.classification_dimensions.contains_key(dimension) {
+            let known: Vec<_> = set
+                .classification_dimensions
+                .keys()
+                .map(String::as_str)
+                .collect();
+            Record::warning(
+                "UnknownContextDimension",
+                &format!(
+                    "the clause set does not use the context dimension {dimension:?}; it uses: {}",
+                    if known.is_empty() {
+                        "none".to_string()
+                    } else {
+                        known.join(", ")
+                    }
+                ),
+            )
+            .emit(ctx.diagnostics);
+        }
+    }
 }
 
 fn diff(ctx: &Ctx, args: DiffArgs) -> anyhow::Result<()> {
@@ -235,9 +294,9 @@ fn write_json<T: serde::Serialize>(ctx: &Ctx, value: &T) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn render_binding_human(report: &ClauseBindingReport) -> String {
+fn render_binding_human(report: &ClauseBindingReport, evaluated: &str) -> String {
     let mut out = format!(
-        "Clause set {}/{}/{}\n",
+        "Clause set {}/{}/{}\n{evaluated}\n",
         report.clause_set.authority, report.clause_set.id, report.clause_set.version
     );
     for clause in &report.clauses {
