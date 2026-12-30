@@ -9,6 +9,14 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+### Crosswalk sets
+
+- Uses a Quire engine that reads crosswalk sets, the separate files that a
+  module lists under `crosswalk_sets`. An older `quire` refuses a module with
+  that key. (minor)
+- `quire publish-check` also names restricted crosswalk sets, and each entry of
+  its JSON output has the new member `kind`. (minor)
+
 ## [0.62.1] — 2026-12-29
 
 - Intel Macs (`x86_64-apple-darwin`) are no longer built: there is no release

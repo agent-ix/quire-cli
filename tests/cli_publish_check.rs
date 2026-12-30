@@ -10,6 +10,7 @@ use std::path::Path;
 use quire_rs::clauses::{
     Clause, ClauseForce, ClauseSet, ClauseSetRights, StructureRights, TextRights,
 };
+use serde_json::json;
 use tempfile::TempDir;
 
 use common::quire;
@@ -171,6 +172,7 @@ fn json_format_carries_restricted_array_and_provenance() {
     assert_eq!(entries[0]["authority"], "example.invalid");
     assert_eq!(entries[0]["id"], "delta");
     assert_eq!(entries[0]["version"], "1.0.0");
+    assert_eq!(entries[0]["kind"], "clause_set");
     assert_eq!(entries[0]["text_clauses"], 1);
     assert!(body.get("engine").is_some(), "{body}");
     let stderr = String::from_utf8_lossy(&restricted.stderr);
@@ -346,4 +348,62 @@ fn an_undeclared_clause_member_is_refused_and_named() {
         "{stderr}"
     );
     assert!(!String::from_utf8_lossy(&refused.stdout).contains("no restricted clause sets"));
+}
+
+#[test]
+#[trace("FR-029-AC-10", "FR-029-AC-4")]
+fn restricted_crosswalk_set_is_refused_and_named_as_one() {
+    let dir = TempDir::new().unwrap();
+    let module = public_module(&dir);
+    let root = Path::new(&module);
+    let key = |id: &str| json!({"authority": "example.invalid", "id": id, "version": "1.0.0"});
+    let mut set = json!({
+        "schemaVersion": "crosswalk-set-v1",
+        "authority": "example.invalid",
+        "id": "alpha-to-beta",
+        "title": "Synthetic alpha to beta",
+        "version": "1",
+        "rights": {"structure": "original", "text": "original"},
+        "provenance": {"method": "Written for this test"},
+        "from": key("alpha"),
+        "to": key("beta"),
+        "rows": [{
+            "fromClause": "C-1", "toClause": "C-1", "relationship": "equal",
+            "rationale": SENTINEL,
+        }],
+    });
+    let path = root.join("alpha-to-beta.json");
+    fs::write(&path, set.to_string()).unwrap();
+    let manifest = fs::read_to_string(root.join("manifest.yaml")).unwrap();
+    fs::write(
+        root.join("manifest.yaml"),
+        manifest + "crosswalk_sets:\n  - alpha-to-beta.json\n",
+    )
+    .unwrap();
+    let check = || {
+        quire()
+            .args(["publish-check", "--module", &module, "--format", "json"])
+            .output()
+            .unwrap()
+    };
+    let publishable = check();
+    assert_eq!(publishable.status.code(), Some(0), "{publishable:?}");
+
+    set["rights"]["text"] = json!("licensed");
+    fs::write(&path, set.to_string()).unwrap();
+    let out = check();
+    assert_eq!(out.status.code(), Some(2));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("example.invalid/alpha-to-beta@1 (crosswalk set)"),
+        "{stderr}"
+    );
+    assert!(!stdout.contains(SENTINEL) && !stderr.contains(SENTINEL));
+    let body: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let entries = body["restricted"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["kind"], "crosswalk_set");
+    assert_eq!(entries[0]["id"], "alpha-to-beta");
+    assert_eq!(entries[0]["text_clauses"], 1);
 }

@@ -51,7 +51,7 @@ enum Command {
     CheckLock(commands::check_lock::Args),
     /// Evaluate or compare rights-aware module clause sets.
     Clauses(commands::clauses::Args),
-    /// Refuse a module that carries restricted clause text.
+    /// Refuse a module that carries a restricted clause set or crosswalk set.
     PublishCheck(commands::publish_check::Args),
     /// Analyze source changes and select potentially affected tests.
     Impact(commands::impact::Args),

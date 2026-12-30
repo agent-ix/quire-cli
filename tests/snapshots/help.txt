@@ -6,7 +6,7 @@ Commands:
   assurance      Emit source-grounded assurance facts through quire-rs assurance-v1
   check-lock     Check agent-ix Git dependency coherence in Cargo.lock files
   clauses        Evaluate or compare rights-aware module clause sets
-  publish-check  Refuse a module that carries restricted clause text
+  publish-check  Refuse a module that carries a restricted clause set or crosswalk set
   impact         Analyze source changes and select potentially affected tests
   selftest       Run configured tests of the normal suite against this binary
   parse          Parse a markdown document to JSON

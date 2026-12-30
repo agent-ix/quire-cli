@@ -1,10 +1,10 @@
 ---
 title: Check a module before publishing
 type: how-to
-description: Check whether a module contains restricted clause text before release.
+description: Check whether a module contains restricted clause or crosswalk text before release.
 ---
 
-Run `quire publish-check` before publishing a module to check its clause-text restrictions.
+Run `quire publish-check` before publishing a module to check the restrictions on the text of its clause sets and crosswalk sets.
 
 ## Before you start
 
@@ -12,7 +12,7 @@ Install Quire CLI 0.53.5 and make `quire` available on `PATH`. Run the example f
 
 ## Steps
 
-1. **Check the module.** The example module contains no restricted clause sets.
+1. **Check the module.** The example module contains no restricted sets.
 
    ```sh
    quire publish-check \
@@ -20,7 +20,7 @@ Install Quire CLI 0.53.5 and make `quire` available on `PATH`. Run the example f
      --format json
    ```
 
-2. **Read the result.** An empty `restricted` array means the check found no restricted clause sets. A module with restricted clause text exits 2 and names each restricted set.
+2. **Read the result.** An empty `restricted` array means the check found no restricted clause set and no restricted crosswalk set. A module with a restricted set exits 2 and names each one. In JSON, `kind` is `clause_set` or `crosswalk_set`.
 
    ```json
    {"restricted": []}
@@ -28,7 +28,7 @@ Install Quire CLI 0.53.5 and make `quire` available on `PATH`. Run the example f
 
 ## Result
 
-The command exits 0 when the module has no restricted clause sets. Human output says `no restricted clause sets`.
+The command exits 0 when the module has no restricted clause set and no restricted crosswalk set. Human output says `no restricted clause sets`.
 
 ## Next steps
 
