@@ -183,9 +183,10 @@ fn name_unknown_dimensions(
     }
 }
 
-/// Name each context dimension that the set declares and no clause asks for. A
-/// wrong value decides as little there as a right one, so nothing else shows it.
-#[implements("FR-021-AC-15")]
+/// Name each context dimension that the set declares and no clause asks for, and
+/// each value that is none of its dimension. A clause that another answer decides
+/// first says nothing about the misspelled one.
+#[implements("FR-021-AC-15", "FR-021-AC-16")]
 fn name_unasked_dimensions(
     ctx: &Ctx,
     set: &quire_rs::ClauseSet,
@@ -196,16 +197,22 @@ fn name_unasked_dimensions(
         let Some(declared) = set.classification_dimensions.get(dimension) else {
             continue;
         };
+        let is_known = declared.values.contains(value);
+        let known = declared.values.join(", ");
         if asked.contains(dimension.as_str()) {
+            if !is_known {
+                Record::warning(
+                    "UnknownContextValue",
+                    &format!("{value:?} is none of the values of the context dimension {dimension:?}: {known}"),
+                )
+                .emit(ctx.diagnostics);
+            }
             continue;
         }
-        let known = if declared.values.contains(value) {
+        let known = if is_known {
             String::new()
         } else {
-            format!(
-                ", and {value:?} is none of its values: {}",
-                declared.values.join(", ")
-            )
+            format!(", and {value:?} is none of its values: {known}")
         };
         Record::warning(
             "UnaskedContextDimension",

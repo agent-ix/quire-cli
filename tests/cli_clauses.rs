@@ -1061,3 +1061,31 @@ fn a_context_dimension_that_no_clause_asks_for_is_named() {
         "{wrong}"
     );
 }
+
+/// Tracked by PLAT-3586: another answer decided the clause, and nobody read the
+/// misspelled one.
+#[trace("FR-021-AC-16")]
+#[test]
+fn a_misspelled_answer_is_named_when_another_one_decides() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let said = |context: &[&str]| {
+        let context: Vec<_> = context.iter().flat_map(|one| ["--context", *one]).collect();
+        let output = evaluate_v1(&module, &context);
+        assert!(output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    for (impact, audience, wrong) in [
+        ("high", "internal", None),
+        ("hihg", "internal", Some("hihg")),
+        ("high", "intrenal", Some("intrenal")),
+        ("low", "intrenal", Some("intrenal")),
+    ] {
+        let said = said(&[&format!("impact={impact}"), &format!("audience={audience}")]);
+        let words = "is none of the values of the context dimension";
+        assert_eq!(said.contains(words), wrong.is_some(), "{said}");
+        if let Some(wrong) = wrong {
+            assert!(said.contains(&format!("{wrong:?} {words}")), "{said}");
+        }
+    }
+}
