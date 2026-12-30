@@ -73,6 +73,7 @@ fn set(version: &str, changed: bool) -> ClauseSet {
             approval_roles: vec!["reviewer".into()],
             styles: BTreeMap::new(),
             not_excludable: None,
+            source_digests: None,
             applicability: Some(ApplicabilityExpr::All {
                 terms: vec![
                     ApplicabilityExpr::AtLeast {
@@ -101,6 +102,7 @@ fn set(version: &str, changed: bool) -> ClauseSet {
             approval_roles: Vec::new(),
             styles: BTreeMap::new(),
             not_excludable: None,
+            source_digests: None,
             applicability: None,
             expected_outputs: Vec::new(),
             needs: Default::default(),
@@ -1088,4 +1090,61 @@ fn a_misspelled_answer_is_named_when_another_one_decides() {
             assert!(said.contains(&format!("{wrong:?} {words}")), "{said}");
         }
     }
+}
+
+// FR-021-AC-17.
+#[trace("FR-021-AC-17")]
+#[test]
+fn it_diff_shows_explanations_that_changed_while_the_rule_did_not() {
+    let edition = |version: &str, explanation: &str| {
+        let mut set = catalog_set(version, false, BTreeMap::new());
+        set.clauses[0].source_digests = Some(quire_rs::clauses::SourceDigests {
+            rule: Some(format!("sha256:{}", "a".repeat(64))),
+            explanation: Some(format!("sha256:{}", explanation.repeat(64))),
+        });
+        set
+    };
+    let dir = TempDir::new().unwrap();
+    let module = module_with_sets(&dir, &edition("1.0.0", "b"), &edition("2.0.0", "c"));
+    let view = |format| {
+        let output = run_diff(&module, format);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let payload: Value = serde_json::from_str(&view("json")).unwrap();
+    assert_eq!(payload["changed"], serde_json::json!([]));
+    assert_eq!(
+        payload["sourceWords"],
+        serde_json::json!({
+            "rule": { "changed": [], "notCompared": 0 },
+            "explanation": { "changed": ["W-1"], "notCompared": 0 }
+        })
+    );
+    assert_conforms(&payload, "clause-diff-v1.schema.json");
+    let human = view("human");
+    assert!(
+        human.contains("Added: 0  Removed: 0  Changed: 0\n"),
+        "{human}"
+    );
+    assert!(
+        human.contains("Explanations with other words at the source: 1  Not compared: 0\n"),
+        "{human}"
+    );
+    assert!(
+        human.contains("\nexplanation words changed\tW-1\n"),
+        "{human}"
+    );
+    let tsv = view("tsv");
+    assert!(
+        tsv.contains("\nexplanation_words_changed\tW-1\t\t\t\t\t\t\n"),
+        "{tsv:?}"
+    );
+
+    // A version without digests: the view says that nobody compared.
+    let dir = TempDir::new().unwrap();
+    let plain = catalog_set("2.0.0", false, BTreeMap::new());
+    let module = module_with_sets(&dir, &edition("1.0.0", "b"), &plain);
+    let human = String::from_utf8(run_diff(&module, "human").stdout).unwrap();
+    let line = "Explanations with other words at the source: 0  Not compared: 1\n";
+    assert!(human.contains(line), "{human}");
 }

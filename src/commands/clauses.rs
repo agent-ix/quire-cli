@@ -405,6 +405,14 @@ fn render_diff_human(report: &ClauseSetDiff) -> String {
         catalog.removed.len(),
         catalog.changed.len()
     ));
+    let words = &report.source_words;
+    for (part, found) in [("Rules", &words.rule), ("Explanations", &words.explanation)] {
+        out.push_str(&format!(
+            "{part} with other words at the source: {}  Not compared: {}\n",
+            found.changed.len(),
+            found.not_compared
+        ));
+    }
     for clause in &report.added {
         out.push_str(&format!("added\t{}\n", clause.id));
     }
@@ -413,6 +421,11 @@ fn render_diff_human(report: &ClauseSetDiff) -> String {
     }
     for clause in &report.changed {
         out.push_str(&format!("changed\t{}\n", clause.clause_id));
+    }
+    for (part, found) in [("rule", &words.rule), ("explanation", &words.explanation)] {
+        for id in &found.changed {
+            out.push_str(&format!("{part} words changed\t{id}\n"));
+        }
     }
     for entry in &catalog.added {
         out.push_str(&format!(
@@ -495,6 +508,15 @@ fn render_diff_tsv(report: &ClauseSetDiff) -> String {
             Some(&clause.before.force),
             Some(&clause.after.force),
         );
+    }
+    let words = &report.source_words;
+    for (change, found) in [
+        ("rule_words_changed", &words.rule),
+        ("explanation_words_changed", &words.explanation),
+    ] {
+        for id in &found.changed {
+            out.push_str(&format!("{change}\t{}\t\t\t\t\t\t\n", tsv_cell(id)));
+        }
     }
     let catalog = &report.output_catalog;
     for entry in &catalog.added {

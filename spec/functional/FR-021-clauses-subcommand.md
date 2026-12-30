@@ -54,6 +54,7 @@ ambient search paths or environment configuration.
 | FR-021-AC-14 | (PLAT-3551) `evaluate` names on stderr each `--context` dimension that the set does not use, with those it uses, and evaluates as before. | Test |
 | FR-021-AC-15 | (PLAT-3586) `evaluate` names on stderr each `--context` dimension that the set declares and no clause asks for, and says that its value decides nothing. When the value is none of the declared ones, it says so and lists them. The report and the exit code stay the same. | Test |
 | FR-021-AC-16 | (PLAT-3586) `evaluate` names on stderr each `--context` value that is none of the declared ones of a dimension that a clause asks for, with the declared ones, also when another answer decides each clause. The report and the exit code stay the same. | Test |
+| FR-021-AC-17 | (PLAT-3522) The human, TSV and JSON `diff` views show each clause whose rule or explanation has another digest at the source, apart from the changed clauses. The human and the JSON view also give, for the rules and for the explanations, the number of clauses that could not be compared, because a version has no digest of them. | Test |
 
 ## Constraints
 
