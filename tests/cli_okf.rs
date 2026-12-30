@@ -691,3 +691,56 @@ fn okf_warns_on_a_type_that_differs_only_in_letter_case() {
         }
     }
 }
+
+// FR-014-AC-21: a bundle without a record is no clean bundle.
+#[trace("FR-014-AC-21")]
+#[test]
+fn a_bundle_without_a_record_says_that_nothing_was_checked() {
+    const RECORD: &str = "---\nid: X-1\ntype: weird\n---\n# x\nbody\n";
+    const INDEX: &str = "---\ntype: index\nokf_version: \"1.0\"\n---\n# Root\n\n## Contents\n";
+    let run = |args: &[&std::ffi::OsStr], strict: bool| {
+        let mut command = quire();
+        command.args(["validate", "--okf"]).args(args);
+        command.arg("--module").arg(validate_module());
+        if strict {
+            command.arg("--strict");
+        }
+        let output = command.output().unwrap();
+        assert!(output.stdout.is_empty());
+        let named = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.code(), named)
+    };
+    let nothing = "no record was checked [no-record]";
+    let vault = std::ffi::OsStr::new("--vault");
+    for files in [&[("x.txt", "x")][..], &[("index.md", INDEX)]] {
+        let dir = bundle(files);
+        for args in [
+            vec![dir.path().as_os_str()],
+            vec![dir.path().as_os_str(), vault],
+        ] {
+            let (code, named) = run(&args, false);
+            assert_eq!(code, Some(0), "{named}");
+            let line = format!("{}: {nothing}", dir.path().display());
+            assert!(named.contains(&line), "{named}");
+            let (code, named) = run(&args, true);
+            assert_eq!(code, Some(3), "{named}");
+            assert!(named.contains(&line), "{named}");
+        }
+    }
+    // The bundle with a record does not speak for the one without.
+    let (full, empty) = (bundle(&[("X-1.md", RECORD)]), bundle(&[("x.txt", "x")]));
+    let (_, named) = run(&[full.path().as_os_str()], false);
+    assert!(!named.contains("no-record"), "{named}");
+    let both = [full.path().as_os_str(), empty.path().as_os_str()];
+    let (_, named) = run(&both, false);
+    assert_eq!(named.matches("no-record").count(), 1, "{named}");
+    assert!(named.contains(&format!("{}: {nothing}", empty.path().display())));
+
+    let members = bundle(&[("a/spec/X-1.md", RECORD), ("b/spec/x.txt", "x")]);
+    let member = |name: &str| format!("--repo=acme/{name}={}", members.path().join(name).display());
+    let (a, b) = (member("a"), member("b"));
+    let (code, named) = run(&[a.as_ref(), b.as_ref()], false);
+    assert_eq!(code, Some(0), "{named}");
+    assert_eq!(named.matches("no-record").count(), 1, "{named}");
+    assert_eq!(run(&[a.as_ref(), b.as_ref()], true).0, Some(3));
+}

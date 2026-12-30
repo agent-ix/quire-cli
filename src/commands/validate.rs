@@ -526,6 +526,7 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
     let mut errors = 0usize;
     let mut warnings = 0usize;
     let mut unread = Vec::new();
+    let mut empty = Vec::new();
     for (document_root, reference_root) in roots {
         let document_root =
             safety::validate_document_dir("bundle", &document_root.display().to_string())
@@ -543,12 +544,40 @@ fn run_okf(ctx: &Ctx, args: &Args, scope: &Path, registry: &Registry) -> anyhow:
         let report =
             quire_rs::validate_bundle(&spec, registry, posture, &document_root, &reference_root);
         surface_bundle(ctx, &report);
+        if !holds_a_record(&spec, &document_root) {
+            empty.push(document_root.clone());
+        }
         errors += report.errors.len();
         warnings += report.warnings.len();
         unread.extend(unread_paths(spec.diagnostics()));
     }
 
-    okf_verdict(args, errors, warnings, &unread)
+    warn_of_nothing_checked(ctx, &empty);
+    okf_verdict(args, errors, warnings + empty.len(), &unread)
+}
+
+/// Whether the corpus holds a record below `document_root`: a typed document
+/// that is more than the index of its folder.
+fn holds_a_record(spec: &quire_rs::Spec, document_root: &Path) -> bool {
+    let mut documents = spec.documents().iter();
+    documents.any(|document| {
+        document.concept_type().is_some()
+            && document.path.starts_with(document_root)
+            && document
+                .path
+                .file_name()
+                .is_none_or(|name| name != "index.md")
+    })
+}
+
+/// Say of each bundle without a record that nothing in it was checked: no
+/// finding is not the same as a clean bundle there.
+#[implements("FR-014-AC-21")]
+fn warn_of_nothing_checked(ctx: &Ctx, empty: &[PathBuf]) {
+    for root in empty {
+        let message = format!("{}: no record was checked [no-record]", root.display());
+        ix_cli_kit::streams::Record::warning("ValidationWarning", &message).emit(ctx.diagnostics);
+    }
 }
 
 /// `validate --okf --repo` (quire-rs FR-085): every member's documents are
@@ -564,10 +593,17 @@ fn run_okf_corpus(ctx: &Ctx, args: &Args, registry: &Registry) -> anyhow::Result
     let report = quire_rs::validate_corpus(&corpus.spec, registry, posture, &corpus.root_pairs())
         .map_err(|e| invalid_error!("{e}"))?;
     surface_bundle(ctx, &report);
+    let empty: Vec<PathBuf> = corpus
+        .root_pairs()
+        .iter()
+        .map(|(document_root, _)| document_root.to_path_buf())
+        .filter(|document_root| !holds_a_record(&corpus.spec, document_root))
+        .collect();
+    warn_of_nothing_checked(ctx, &empty);
     okf_verdict(
         args,
         report.errors.len(),
-        report.warnings.len(),
+        report.warnings.len() + empty.len(),
         &unread_paths(corpus.spec.diagnostics()),
     )
 }

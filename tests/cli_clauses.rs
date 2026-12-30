@@ -73,6 +73,7 @@ fn set(version: &str, changed: bool) -> ClauseSet {
             approval_roles: vec!["reviewer".into()],
             styles: BTreeMap::new(),
             not_excludable: None,
+            source_digests: None,
             applicability: Some(ApplicabilityExpr::All {
                 terms: vec![
                     ApplicabilityExpr::AtLeast {
@@ -101,6 +102,7 @@ fn set(version: &str, changed: bool) -> ClauseSet {
             approval_roles: Vec::new(),
             styles: BTreeMap::new(),
             not_excludable: None,
+            source_digests: None,
             applicability: None,
             expected_outputs: Vec::new(),
             needs: Default::default(),
@@ -581,7 +583,7 @@ fn it141_clause_commands_use_only_the_explicit_closed_module_set() {
 fn clause_command_delegates_semantics_to_the_engine() {
     let source = include_str!("../src/commands/clauses.rs");
     assert!(
-        source.contains("set.evaluate(&parse_context(&args.context)?)"),
+        source.contains("set.evaluate(&context)"),
         "evaluation must use the engine's clause-set operation"
     );
     assert!(
@@ -939,4 +941,210 @@ fn an_unresolved_module_set_names_the_installed_provider_and_loaded_modules() {
         stderr.contains("no installed module declares it"),
         "{stderr}"
     );
+}
+
+/// Evaluate version 1 of the synthetic set and return its output.
+fn evaluate_v1(module: &str, extra: &[&str]) -> std::process::Output {
+    quire()
+        .args(["clauses", "evaluate", "--module", module])
+        .args(["--authority", "example.test", "--set", "widget-assurance"])
+        .args(["--version", "1.0.0"])
+        .args(extra)
+        .output()
+        .expect("quire runs")
+}
+
+/// Tracked by PLAT-3551: a set with clauses taken out was used without a word.
+#[test]
+#[trace("FR-021-AC-13")]
+fn the_evaluated_data_is_named_by_its_count_and_digest() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let said = |extra: &[&str]| {
+        let output = evaluate_v1(&module, extra);
+        assert!(output.status.success());
+        let (out, err) = (
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        );
+        let place = if extra.is_empty() { &out } else { &err };
+        let line = place.lines().find(|line| line.contains("clauses, sha256:"));
+        let line = line.unwrap_or_else(|| panic!("no digest: {out}{err}"));
+        line[line.find(" clauses, sha256:").unwrap()..].to_owned()
+    };
+    let whole = said(&[]);
+    assert_eq!(whole, said(&["--format", "json"]));
+    assert_eq!(whole, said(&["--format", "tsv"]));
+    assert_eq!(whole, said(&[]));
+
+    let file = dir.path().join("module/clauses/v1.json");
+    let shipped: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let mut turned = shipped.clone();
+    turned["clauses"][0]["force"] = Value::from("recommended");
+    fs::write(&file, turned.to_string()).unwrap();
+    assert_ne!(whole, said(&[]));
+
+    let mut shorter = shipped.clone();
+    shorter["clauses"].as_array_mut().unwrap().pop();
+    fs::write(&file, shorter.to_string()).unwrap();
+    if shorter["clauses"].as_array().unwrap().is_empty() {
+        assert_eq!(evaluate_v1(&module, &[]).status.code(), Some(3));
+    } else {
+        assert_ne!(whole, said(&[]));
+    }
+
+    let mut empty = shipped;
+    empty["clauses"] = Value::Array(Vec::new());
+    fs::write(&file, empty.to_string()).unwrap();
+    let refused = evaluate_v1(&module, &[]);
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(refused.stdout.is_empty());
+    let why = String::from_utf8(refused.stderr).unwrap();
+    assert!(why.contains("holds no clause"), "{why}");
+}
+
+#[test]
+#[trace("FR-021-AC-14")]
+fn a_context_dimension_that_the_set_does_not_use_is_named() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let plain = evaluate_v1(&module, &[]);
+    let odd = evaluate_v1(&module, &["--context", "no_such_dimension=yes"]);
+    assert!(odd.status.success());
+    let why = String::from_utf8(odd.stderr).unwrap();
+    assert!(why.contains("no_such_dimension"), "{why}");
+    assert!(!String::from_utf8(plain.stderr)
+        .unwrap()
+        .contains("dimension"));
+    assert_eq!(plain.stdout, odd.stdout);
+}
+
+/// Tracked by PLAT-3586: a wrong value for a declared question that no clause asks
+/// gave the same answer as a right one, without a word.
+#[test]
+#[trace("FR-021-AC-15")]
+fn a_context_dimension_that_no_clause_asks_for_is_named() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let path = PathBuf::from(&module).join("clauses/v1.json");
+    let mut changed: ClauseSet = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let region = ClassificationDimension {
+        values: vec!["north".into(), "south".into()],
+        order: Vec::new(),
+    };
+    changed
+        .classification_dimensions
+        .insert("region".into(), region);
+    fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+    let ask = |context: &[&str]| {
+        let output = evaluate_v1(&module, context);
+        assert!(output.status.success());
+        (output.stdout, String::from_utf8(output.stderr).unwrap())
+    };
+    let (answer, plain) = ask(&["--context", "impact=high", "--context", "audience=internal"]);
+    assert!(!plain.contains("asks for"), "{plain}");
+    let given = |value| {
+        let region = format!("region={value}");
+        let context = ["impact=high", "audience=internal", &region];
+        let context: Vec<_> = context.iter().flat_map(|one| ["--context", *one]).collect();
+        ask(&context)
+    };
+    let (same, right) = given("north");
+    assert_eq!(same, answer);
+    assert!(
+        right.contains("no clause of the set asks for") && right.contains("region"),
+        "{right}"
+    );
+    assert!(!right.contains("none of its values"), "{right}");
+    let (same, wrong) = given("nroth");
+    assert_eq!(same, answer);
+    assert!(
+        wrong.contains("none of its values: north, south"),
+        "{wrong}"
+    );
+}
+
+/// Tracked by PLAT-3586: another answer decided the clause, and nobody read the
+/// misspelled one.
+#[trace("FR-021-AC-16")]
+#[test]
+fn a_misspelled_answer_is_named_when_another_one_decides() {
+    let dir = TempDir::new().unwrap();
+    let module = module(&dir);
+    let said = |context: &[&str]| {
+        let context: Vec<_> = context.iter().flat_map(|one| ["--context", *one]).collect();
+        let output = evaluate_v1(&module, &context);
+        assert!(output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    for (impact, audience, wrong) in [
+        ("high", "internal", None),
+        ("hihg", "internal", Some("hihg")),
+        ("high", "intrenal", Some("intrenal")),
+        ("low", "intrenal", Some("intrenal")),
+    ] {
+        let said = said(&[&format!("impact={impact}"), &format!("audience={audience}")]);
+        let words = "is none of the values of the context dimension";
+        assert_eq!(said.contains(words), wrong.is_some(), "{said}");
+        if let Some(wrong) = wrong {
+            assert!(said.contains(&format!("{wrong:?} {words}")), "{said}");
+        }
+    }
+}
+
+// FR-021-AC-17.
+#[trace("FR-021-AC-17")]
+#[test]
+fn it_diff_shows_explanations_that_changed_while_the_rule_did_not() {
+    let edition = |version: &str, explanation: &str| {
+        let mut set = catalog_set(version, false, BTreeMap::new());
+        set.clauses[0].source_digests = Some(quire_rs::clauses::SourceDigests {
+            rule: Some(format!("sha256:{}", "a".repeat(64))),
+            explanation: Some(format!("sha256:{}", explanation.repeat(64))),
+        });
+        set
+    };
+    let dir = TempDir::new().unwrap();
+    let module = module_with_sets(&dir, &edition("1.0.0", "b"), &edition("2.0.0", "c"));
+    let view = |format| {
+        let output = run_diff(&module, format);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let payload: Value = serde_json::from_str(&view("json")).unwrap();
+    assert_eq!(payload["changed"], serde_json::json!([]));
+    assert_eq!(
+        payload["sourceWords"],
+        serde_json::json!({
+            "rule": { "changed": [], "notCompared": 0 },
+            "explanation": { "changed": ["W-1"], "notCompared": 0 }
+        })
+    );
+    assert_conforms(&payload, "clause-diff-v1.schema.json");
+    let human = view("human");
+    assert!(
+        human.contains("Added: 0  Removed: 0  Changed: 0\n"),
+        "{human}"
+    );
+    assert!(
+        human.contains("Explanations with other words at the source: 1  Not compared: 0\n"),
+        "{human}"
+    );
+    assert!(
+        human.contains("\nexplanation words changed\tW-1\n"),
+        "{human}"
+    );
+    let tsv = view("tsv");
+    assert!(
+        tsv.contains("\nexplanation_words_changed\tW-1\t\t\t\t\t\t\n"),
+        "{tsv:?}"
+    );
+
+    // A version without digests: the view says that nobody compared.
+    let dir = TempDir::new().unwrap();
+    let plain = catalog_set("2.0.0", false, BTreeMap::new());
+    let module = module_with_sets(&dir, &edition("1.0.0", "b"), &plain);
+    let human = String::from_utf8(run_diff(&module, "human").stdout).unwrap();
+    let line = "Explanations with other words at the source: 0  Not compared: 1\n";
+    assert!(human.contains(line), "{human}");
 }

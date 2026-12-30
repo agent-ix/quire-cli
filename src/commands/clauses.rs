@@ -9,10 +9,13 @@ use std::collections::BTreeMap;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use ix_cli_kit::streams::Record;
 use quire_rs::{
     clauses::ExpectedOutput, diff_clause_sets, BindingOutcome, Clause, ClauseBindingReport,
     ClauseForce, ClauseSetDiff, Registry,
 };
+
+use sha2::{Digest, Sha256};
 
 use crate::commands::Ctx;
 use quire_cli::{engine, io, safety};
@@ -110,17 +113,113 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
 fn evaluate(ctx: &Ctx, args: EvaluateArgs) -> anyhow::Result<()> {
     let registry = load_registry(ctx, &args.module)?;
     let set = exact_set(&registry, &args.authority, &args.set_id, &args.version)?;
-    let report = set.evaluate(&parse_context(&args.context)?);
-    match selected_format(args.format, args.json) {
-        OutputFormat::Human => {
-            ix_cli_kit::streams::write_primary_stdout(render_binding_human(&report).as_bytes())?
-        }
+    let context = parse_context(&args.context)?;
+    // Nothing applies of a set without a clause, which reads like an answer.
+    if set.clauses.is_empty() {
+        invalid_request!(
+            "the clause set {}/{}/{} holds no clause, so nothing can be said about it",
+            set.authority,
+            set.id,
+            set.version
+        );
+    }
+    let report = set.evaluate(&context);
+    let format = selected_format(args.format, args.json);
+    let evaluated = evaluated_data(set)?;
+    if format != OutputFormat::Human {
+        // The JSON and TSV contracts have no place for it.
+        Record::warning("EvaluatedClauseSet", &evaluated).emit(ctx.diagnostics);
+    }
+    name_unknown_dimensions(ctx, set, &context);
+    name_unasked_dimensions(ctx, set, &context);
+    match format {
+        OutputFormat::Human => ix_cli_kit::streams::write_primary_stdout(
+            render_binding_human(&report, &evaluated).as_bytes(),
+        )?,
         OutputFormat::Json => write_json(ctx, &report)?,
         OutputFormat::Tsv => {
             ix_cli_kit::streams::write_primary_stdout(render_binding_tsv(&report).as_bytes())?
         }
     }
     Ok(())
+}
+
+/// Which data was evaluated: how many clauses the set holds and a digest of
+/// what Quire read of it, because an edited set keeps its name and version.
+#[implements("FR-021-AC-13")]
+fn evaluated_data(set: &quire_rs::ClauseSet) -> anyhow::Result<String> {
+    let canonical = ix_cli_kit::json::encode_canonical(set, false)?;
+    let digest = Sha256::digest(canonical.as_bytes());
+    Ok(format!("{} clauses, sha256:{digest:x}", set.clauses.len()))
+}
+
+/// Name each context dimension that the set does not use. It decides nothing.
+#[implements("FR-021-AC-14")]
+fn name_unknown_dimensions(
+    ctx: &Ctx,
+    set: &quire_rs::ClauseSet,
+    context: &BTreeMap<String, String>,
+) {
+    for dimension in context.keys() {
+        if !set.classification_dimensions.contains_key(dimension) {
+            let known: Vec<_> = set
+                .classification_dimensions
+                .keys()
+                .map(String::as_str)
+                .collect();
+            Record::warning(
+                "UnknownContextDimension",
+                &format!(
+                    "the clause set does not use the context dimension {dimension:?}; it uses: {}",
+                    if known.is_empty() {
+                        "none".to_string()
+                    } else {
+                        known.join(", ")
+                    }
+                ),
+            )
+            .emit(ctx.diagnostics);
+        }
+    }
+}
+
+/// Name each context dimension that the set declares and no clause asks for, and
+/// each value that is none of its dimension. A clause that another answer decides
+/// first says nothing about the misspelled one.
+#[implements("FR-021-AC-15", "FR-021-AC-16")]
+fn name_unasked_dimensions(
+    ctx: &Ctx,
+    set: &quire_rs::ClauseSet,
+    context: &BTreeMap<String, String>,
+) {
+    let asked = set.asked_dimensions();
+    for (dimension, value) in context {
+        let Some(declared) = set.classification_dimensions.get(dimension) else {
+            continue;
+        };
+        let is_known = declared.values.contains(value);
+        let known = declared.values.join(", ");
+        if asked.contains(dimension.as_str()) {
+            if !is_known {
+                Record::warning(
+                    "UnknownContextValue",
+                    &format!("{value:?} is none of the values of the context dimension {dimension:?}: {known}"),
+                )
+                .emit(ctx.diagnostics);
+            }
+            continue;
+        }
+        let known = if is_known {
+            String::new()
+        } else {
+            format!(", and {value:?} is none of its values: {known}")
+        };
+        Record::warning(
+            "UnaskedContextDimension",
+            &format!("no clause of the set asks for the context dimension {dimension:?}, so its value decides nothing{known}"),
+        )
+        .emit(ctx.diagnostics);
+    }
 }
 
 fn diff(ctx: &Ctx, args: DiffArgs) -> anyhow::Result<()> {
@@ -235,9 +334,9 @@ fn write_json<T: serde::Serialize>(ctx: &Ctx, value: &T) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn render_binding_human(report: &ClauseBindingReport) -> String {
+fn render_binding_human(report: &ClauseBindingReport, evaluated: &str) -> String {
     let mut out = format!(
-        "Clause set {}/{}/{}\n",
+        "Clause set {}/{}/{}\n{evaluated}\n",
         report.clause_set.authority, report.clause_set.id, report.clause_set.version
     );
     for clause in &report.clauses {
@@ -306,6 +405,14 @@ fn render_diff_human(report: &ClauseSetDiff) -> String {
         catalog.removed.len(),
         catalog.changed.len()
     ));
+    let words = &report.source_words;
+    for (part, found) in [("Rules", &words.rule), ("Explanations", &words.explanation)] {
+        out.push_str(&format!(
+            "{part} with other words at the source: {}  Not compared: {}\n",
+            found.changed.len(),
+            found.not_compared
+        ));
+    }
     for clause in &report.added {
         out.push_str(&format!("added\t{}\n", clause.id));
     }
@@ -314,6 +421,11 @@ fn render_diff_human(report: &ClauseSetDiff) -> String {
     }
     for clause in &report.changed {
         out.push_str(&format!("changed\t{}\n", clause.clause_id));
+    }
+    for (part, found) in [("rule", &words.rule), ("explanation", &words.explanation)] {
+        for id in &found.changed {
+            out.push_str(&format!("{part} words changed\t{id}\n"));
+        }
     }
     for entry in &catalog.added {
         out.push_str(&format!(
@@ -396,6 +508,15 @@ fn render_diff_tsv(report: &ClauseSetDiff) -> String {
             Some(&clause.before.force),
             Some(&clause.after.force),
         );
+    }
+    let words = &report.source_words;
+    for (change, found) in [
+        ("rule_words_changed", &words.rule),
+        ("explanation_words_changed", &words.explanation),
+    ] {
+        for id in &found.changed {
+            out.push_str(&format!("{change}\t{}\t\t\t\t\t\t\n", tsv_cell(id)));
+        }
     }
     let catalog = &report.output_catalog;
     for entry in &catalog.added {

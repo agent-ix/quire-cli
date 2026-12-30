@@ -153,6 +153,38 @@ fn emit_report_diagnostics(ctx: &Ctx, report: &CoverageReport) {
             })
             .emit(ctx.diagnostics);
     }
+    emit_untracked(ctx, report);
+}
+
+/// Name the tests whose id no requirement gives: no view has a row for them.
+#[implements("FR-026-AC-21")]
+fn emit_untracked(ctx: &Ctx, report: &CoverageReport) {
+    const NAMED: usize = 10;
+    for test in report.untracked_symbols.iter().take(NAMED) {
+        let locus = test
+            .line
+            .map_or(test.path.clone(), |line| format!("{}:{line}", test.path));
+        let message = format!(
+            "{locus}: `{}` names {}, which no requirement gives, so it backs nothing",
+            test.symbol, test.trace_id
+        );
+        ix_cli_kit::streams::Record::warning("UntrackedSymbol", &message)
+            .with_fields(ix_cli_kit::streams::DiagnosticFields {
+                reason: Some("untracked-symbol"),
+                path: Some(&test.path),
+                line: test.line,
+                subject: Some(&test.trace_id),
+                ..Default::default()
+            })
+            .emit(ctx.diagnostics);
+    }
+    let left = report.untracked_symbols.len().saturating_sub(NAMED);
+    if left > 0 {
+        let message = format!(
+            "{left} more tests name an id that no requirement gives; `quire coverage` lists them"
+        );
+        ix_cli_kit::streams::Record::warning("UntrackedSymbol", &message).emit(ctx.diagnostics);
+    }
 }
 
 /// Compute the design matrix and collect parent groups over every member

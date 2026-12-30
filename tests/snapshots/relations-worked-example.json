@@ -195,5 +195,12 @@
         }
       ]
     }
+  ],
+  "unread_documents": [
+    {
+      "path": "spec/RULE-003.md",
+      "reason": "criteria-not-read",
+      "message": "it states no criterion: the table under 'Acceptance Criteria' has no row"
+    }
   ]
 }

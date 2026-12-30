@@ -240,10 +240,17 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     }
 
     if args.strict {
+        // A scope can have both: input left out, and therefore no row at all.
+        let no_rows = report.totals.total == 0 && report.totals.retired == 0;
         if !left_out.is_empty() {
             partial_report!(
-                "coverage left input out: {} (--strict)",
-                unread::describe(&left_out)
+                "coverage left input out: {} (--strict){}",
+                unread::describe(&left_out),
+                if no_rows {
+                    "; the declared traceability model matched no rows in this scope"
+                } else {
+                    ""
+                }
             );
         }
         if !unread_measurements.is_empty() {
@@ -256,7 +263,7 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
         // where the two lists below are empty for the *wrong* reason. Checked
         // first, and reported as itself — a gate told "0 unbacked rows" learns
         // the opposite of the truth.
-        if report.totals.total == 0 && report.totals.retired == 0 {
+        if no_rows {
             partial_report!(
                 "the declared traceability model matched no rows in this scope, \
                  so nothing was reconciled (--strict); check that the model's \

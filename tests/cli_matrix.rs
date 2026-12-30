@@ -1367,6 +1367,82 @@ fn an_inspection_record_renders_and_is_not_backing() {
     );
 }
 
+/// Every criterion that is there is tagged, and one requirement has none, or
+/// one number is given to two requirements that say the opposite.
+#[trace("FR-026-AC-20")]
+#[test]
+fn a_requirement_without_a_criterion_and_a_doubled_number_fail_strict() {
+    let one = fr_doc("FR-001", &[("FR-001-AC-1", "The brake is on.", "Test")]);
+    let none = fr_doc("FR-002", &[]);
+    let opposite = fr_doc("FR-001", &[("FR-001-AC-1", "The brake is off.", "Test")]);
+    for (second, named, reason) in [
+        (
+            none,
+            "not read: spec/FR-002-b.md: it states no criterion",
+            "documents that were not read",
+        ),
+        (
+            opposite,
+            "spec/FR-002-b.md: FR-001 is the id of spec/FR-001-a.md too",
+            "requirement numbers given to two documents",
+        ),
+    ] {
+        let f = Fixture::with_obligations();
+        f.write("src/lib.rs", &rust_test("first", "FR-001-AC-1", false));
+        f.write("spec/FR-001-a.md", &one);
+        let alone = f.matrix(&["--strict"]);
+        assert_eq!(code(&alone), 0, "{}", stderr(&alone));
+        f.write("spec/FR-002-b.md", &second);
+        for format in ["markdown", "human", "json", "tsv"] {
+            let plain = f.matrix(&["--format", format]);
+            assert_eq!(code(&plain), 0, "{format}: {}", stderr(&plain));
+            assert!(
+                stderr(&plain).contains(named),
+                "{format}: {}",
+                stderr(&plain)
+            );
+            let strict = f.matrix(&["--format", format, "--strict"]);
+            assert_eq!(code(&strict), 1, "{format}: {}", stderr(&strict));
+            assert!(
+                stderr(&strict).contains(reason),
+                "{format}: {}",
+                stderr(&strict)
+            );
+        }
+    }
+}
+
+/// Tracked by PLAT-3571: a test for a requirement that is not there left no word.
+#[trace("FR-026-AC-21")]
+#[test]
+fn a_test_for_an_id_that_no_requirement_gives_is_named() {
+    let f = Fixture::with_obligations();
+    let one = fr_doc("FR-001", &[("FR-001-AC-1", "The brake is on.", "Test")]);
+    f.write("spec/FR-001-a.md", &one);
+    f.write("src/lib.rs", &rust_test("first", "FR-001-AC-1", false));
+    assert!(!stderr(&f.matrix(&["--strict"])).contains("no requirement gives"));
+
+    f.write("src/other.rs", &rust_test("ghost", "FR-099-AC-1", false));
+    for format in ["markdown", "human", "json", "tsv"] {
+        let output = f.matrix(&["--format", format, "--strict"]);
+        assert_eq!(code(&output), 0, "{format}: {}", stderr(&output));
+        let said = stderr(&output);
+        assert!(
+            said.contains("ghost") && said.contains("names FR-099-AC-1, which no requirement"),
+            "{format}: {said}"
+        );
+    }
+
+    for number in 100..112 {
+        let id = format!("FR-{number}-AC-1");
+        let name = format!("ghost_{number}");
+        f.write(&format!("src/g{number}.rs"), &rust_test(&name, &id, false));
+    }
+    let said = stderr(&f.matrix(&[]));
+    assert_eq!(said.matches("so it backs nothing").count(), 10, "{said}");
+    assert!(said.contains("3 more tests name an id"), "{said}");
+}
+
 #[cfg(unix)]
 #[trace("FR-053-AC-5")]
 #[test]

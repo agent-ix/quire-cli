@@ -373,8 +373,14 @@ pub fn run(ctx: &Ctx, args: Args) -> anyhow::Result<()> {
     }
 
     if args.strict {
-        fail_on_left_out(&left_out)?;
-        let problems = strict_problems(&report);
+        // Both at once: input left out does not hide what the rows show.
+        let mut problems = strict_problems(&report);
+        if !left_out.is_empty() {
+            problems.insert(
+                0,
+                format!("relations left input out: {}", unread::describe(&left_out)),
+            );
+        }
         if !problems.is_empty() {
             partial_report!("{} (--strict)", problems.join("; "));
         }
