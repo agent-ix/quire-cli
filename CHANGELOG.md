@@ -9,6 +9,12 @@ output schemas (see `spec/non-functional/NFR-006-cli-stability.md`).
 
 ## [Unreleased]
 
+## [0.62.0] — 2026-12-29
+
+- Uses Quire engine 0.75.0. Repository modules can opt in to structural
+  Rust verification markers using compiler-provided attributes on native
+  tests (PLAT-3357).
+
 ## [0.61.0] — 2026-12-27
 
 ### Verified approval evidence in export (PLAT-2845)

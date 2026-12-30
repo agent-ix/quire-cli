@@ -149,6 +149,49 @@ fn prefix_fold_tree(dir: &TempDir) -> String {
     dir.path().to_string_lossy().into_owned()
 }
 
+#[trace("FR-004-AC-33")]
+#[test]
+fn native_rust_verifies_marker_uses_scope_module_discovery() {
+    let dir = TempDir::new().expect("tempdir");
+    let local_module = dir.path().join(".ix/modules/native-rust-trace");
+    fs::create_dir_all(&local_module).expect("mkdir module");
+    fs::write(
+        local_module.join("manifest.yaml"),
+        r#"name: native-rust-trace
+manifest_version: 1.0.0
+version: 1.0.0
+traceability:
+  trace_tags:
+    markers:
+    - name: native-rust-doc-trace
+      language: rust
+      syntax: rust_attribute
+      pattern: '#\[\s*doc\s*=\s*"Trace:\s*([A-Z0-9, -]+)"\s*\]'
+"#,
+    )
+    .expect("write manifest");
+    fs::write(
+        dir.path().join("lib.rs"),
+        r#"
+#[test]
+#[doc = "Trace: FR-901-AC-1"]
+fn attached_test() {}
+
+#[doc = "Trace: FR-901-AC-1"]
+fn helper() {}
+"#,
+    )
+    .expect("write source");
+    let scope = dir.path().to_str().expect("UTF-8 scope");
+    let out = run(&["trace", "--scope", scope, "--id", "FR-901-AC-1", "--json"]);
+    assert_eq!(out.code, Some(0), "stderr: {}", out.stderr);
+    let payload: Value = serde_json::from_str(&out.stdout).expect("json");
+    let verifies = payload["claims"]["verifies"].as_array().expect("verifies");
+    assert_eq!(verifies.len(), 1, "{payload}");
+    assert_eq!(verifies[0]["symbol"], "attached_test", "{payload}");
+    assert_eq!(verifies[0]["form"], "native-rust-doc-trace", "{payload}");
+}
+
 #[test]
 fn claims_and_citations_are_structurally_separate_json_subtrees() {
     // Upstream trace-search criterion 1, the whole reason this tool exists. `.claims` and
